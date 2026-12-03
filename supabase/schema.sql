@@ -67,6 +67,12 @@ begin
 end $$;
 -- No delete policies: history cannot be deleted from the app.
 
+-- Table privileges. Row-level security decides which rows; these grants let the
+-- signed-in role reach the tables at all. Newer Supabase projects do not add them
+-- automatically. Nothing is granted to visitors who are not signed in.
+grant usage on schema public to authenticated;
+grant select, insert, update on public.clients, public.checks, public.runs, public.process_status to authenticated;
+
 -- Core checks.
 insert into public.checks (code, name, how, type, origin) values
   ('C1','Flag matches the live page','Fail if the live page or the sheet evidence contradicts the flag.','ai','Core'),
