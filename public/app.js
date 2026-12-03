@@ -24,7 +24,8 @@ const PROCFIX = {
 };
 let api = null;
 let S = { user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
-  sheet:{client:"",name:"",baseUrl:"",rows:[],results:null,mode:"",runId:null} };
+  showPaste:false, recovery:false, profiles:{},
+  sheet:{client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null} };
 
 /* ---------- calculations ---------- */
 const chk = id => S.checks.find(c => c.id === id);
@@ -92,9 +93,9 @@ V.overview = () => { const rs = fRuns(), ms = months(rs), cur = ms[ms.length-1],
   return `
   <div class="grid g4">
     <div class="card tile"><span class="l">Deliverables checked</span><div class="row"><span class="n">${rs.length}</span>${spark(ms.map(m=>inM(m).length),"var(--s1)")}</div><span class="small muted">${cur?inM(cur).length+" in "+mLabel(cur):"No runs yet"} · ${fmt(rows)} rows in total</span></div>
-    <div class="card tile"><span class="l">Rows passing first time</span><div class="row"><span class="n">${all==null?"n/a":all+"%"}</span>${spark(ms.map(m=>rate(inM(m))),"var(--s1)")}</div><span class="small muted">${cur?mLabel(cur)+": "+rate(inM(cur))+"%":""} ${prev?delta(rate(inM(cur)),rate(inM(prev))," pts")+" vs "+mLabel(prev):""}</span></div>
+    <div class="card tile"><span class="l">First-time pass rate · target 95%</span><div class="row"><span class="n">${all==null?"n/a":all+"%"}</span>${spark(ms.map(m=>rate(inM(m))),"var(--s1)")}</div><span class="small muted">${cur?mLabel(cur)+": "+rate(inM(cur))+"%":""} ${prev?delta(rate(inM(cur)),rate(inM(prev))," pts")+" vs "+mLabel(prev):""}</span></div>
     <div class="card tile"><span class="l">Errors caught before the client</span><div class="row"><span class="n">${caught}</span>${spark(ms.map(m=>inM(m).reduce((s,r)=>s+Object.values(r.fails).reduce((a,b)=>a+b,0),0)),"var(--s1)")}</div><span class="small muted">${cur?caughtCur+" in "+mLabel(cur):""} · ${S.checks.filter(c=>c.on).length} active checks</span></div>
-    <div class="card tile"><span class="l">Open process failures</span><div class="row"><span class="n">${pf.length}</span>${pf.length?`<span class="pill crit">Needs an owner</span>`:`<span class="pill good">Clear</span>`}</div><span class="small muted">Same check failing in 3 or more runs</span></div>
+    <div class="card tile"><span class="l">Repeat problems open · target 0</span><div class="row"><span class="n">${pf.length}</span>${pf.length?`<span class="pill crit">Needs an owner</span>`:`<span class="pill good">Clear</span>`}</div><span class="small muted">Same check failing in 3 or more runs</span></div>
   </div>
   <div class="grid g21">
     <div class="card"><div class="row"><div><h2>Rows passing first time</h2><span class="small muted">Share of rows that cleared every check on the first run, by month</span></div></div>
@@ -112,15 +113,15 @@ V.overview = () => { const rs = fRuns(), ms = months(rs), cur = ms[ms.length-1],
     <div class="card"><h2>Process failures to act on</h2>
       ${pf.length ? pf.slice(0,5).map(p=>`<div class="row"><span><b>${esc(p.check.name)}</b><br><span class="small muted">${esc(p.client)} · ${p.rows} rows</span></span><span class="pill crit">${p.runs} of ${p.of} runs</span></div>`).join("")+`<a href="#failures" class="small">Open process failures</a>` : `<p class="muted">No check has failed in three or more runs for the same client.</p>`}</div>
   </div>
-  <div class="card"><h2>Recent runs</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Deliverable</th><th>Rows</th><th>Passed first time</th><th>Run by</th><th>Status</th></tr></thead><tbody>
-    ${rs.slice(-7).reverse().map(r=>`<tr><td class="num">${esc(fmtD(r.date))}</td><td>${esc(r.client)}</td><td>${esc(r.name)}</td><td class="num">${r.rows}</td><td><span class="pill ${tone(pct(r.pass,r.rows))}">${pct(r.pass,r.rows)}%</span></td><td class="small muted">${esc(r.by||"")}</td><td>${r.cleared?`<span class="pill good">Cleared to send</span>`:`<span class="pill crit">Blocked</span>`}</td></tr>`).join("")}
+  <div class="card"><h2>Recent runs</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Deliverable</th><th>Rows</th><th>Passed first time</th><th>Run by</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rs.slice(-7).reverse().map(r=>`<tr><td class="num">${esc(fmtD(r.date))}</td><td>${esc(r.client)}</td><td>${esc(r.name)}</td><td class="num">${r.rows}</td><td><span class="pill ${tone(pct(r.pass,r.rows))}">${pct(r.pass,r.rows)}%</span></td><td class="small muted">${esc(r.by||"")}</td><td>${r.cleared?`<span class="pill good">Cleared to send</span>`:`<span class="pill crit">Blocked</span>`}</td><td><button type="button" data-act="openRun" data-id="${r.id}">Open</button></td></tr>`).join("")}
   </tbody></table></div></div>`;
 };
 
 V.checks = () => { const mx = Math.max(1,...S.checks.map(c=>failTotal(c.id)));
   return `
   <p class="muted" style="max-width:70ch">Each check is a test that runs on every row of every deliverable. When a client catches something the gate missed, it becomes a check and cannot slip through the same way again.</p>
-  <div class="grid g3">${S.checks.map(c=>`<div class="card"><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div><h3>${esc(c.name)}</h3><span class="small muted">${esc(c.id)} · ${c.type==="rule"?"Rule, same result every time":"AI check"}</span></div><input type="checkbox" class="switch" id="on-${c.id}" data-toggle="${c.id}" ${c.on?"checked":""} aria-label="Active: ${esc(c.name)}"></div>
+  <div class="grid g3">${S.checks.map(c=>`<div class="card"><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><div><h3>${esc(c.name)}</h3><span class="small muted">${esc(c.id)} · ${c.type==="rule"?"Rule, same result every time":"AI check"} · ${sev(c.id)}</span></div><input type="checkbox" class="switch" id="on-${c.id}" data-toggle="${c.id}" ${c.on?"checked":""} aria-label="Active: ${esc(c.name)}"></div>
     <p class="small">${esc(c.how)}</p>
     <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><div class="bar"><i class="data" style="width:${Math.round(failTotal(c.id)/mx*100)}%"></i></div></div><span class="small num"><b>${failTotal(c.id)}</b> caught</span></div>
     <span class="pill ${c.origin==="Core"?"neutral":"warn"}" style="align-self:flex-start;white-space:normal">${esc(c.origin)}</span></div>`).join("")}</div>
@@ -135,13 +136,16 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
   const first = rs.length ? pct(rs[0].pass,rs[0].rows) : null, last = rs.length ? pct(rs[rs.length-1].pass,rs[rs.length-1].rows) : null;
   return `
   <div class="row"><label style="min-width:240px">Client<select id="histClient">${S.clients.map(x=>`<option ${x===c?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
+  ${c?`<form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the gate should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct domains, competitors, things this client has objected to before. The AI checks read this on every run for this client.</p></div>
+    <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
+    <div class="row"><span class="small muted" id="profileStatus" role="status">Do not paste passwords or anything confidential here.</span><button type="submit">Save</button></div></form>`:""}
   ${rs.length ? `<div class="grid g21">
     <div class="card"><div class="row"><div><h2>${esc(c)}: rows passing first time</h2><span class="small muted">One point per run</span></div>${rs.length>1?`<span class="pill ${last>=first?"good":"crit"}">${last>=first?"Up":"Down"} ${Math.abs(last-first)} points since the first run</span>`:""}</div>
       ${lineChart("hist", rs.map(r=>fmtD(r.date,true)), [{name:c,color:cColor(c),pts:rs.map(r=>pct(r.pass,r.rows))}], "First-time pass rate per run for "+c)}</div>
     <div class="card"><h2>Rows failed, by check</h2>
       ${used.length ? used.map(k=>{const n=rs.reduce((s,r)=>s+(r.fails[k.id]||0),0);return `<div class="stack" style="gap:4px"><div class="row"><span>${esc(k.name)}</span><b class="num">${n}</b></div><div class="bar"><i class="data" style="width:${Math.round(n/max*100)}%"></i></div></div>`}).join("") : `<p class="muted">No failed rows on record.</p>`}</div></div>
-  <div class="card"><h2>Runs</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Deliverable</th><th>Rows</th><th>Passed first time</th><th>Checks that failed</th><th>Run by</th><th>Status</th></tr></thead><tbody>
-    ${rs.slice().reverse().map(r=>`<tr><td class="num">${esc(fmtD(r.date))}</td><td>${esc(r.name)}</td><td class="num">${r.rows}</td><td class="num">${r.pass} (${pct(r.pass,r.rows)}%)</td><td class="small">${Object.entries(r.fails).filter(([,n])=>n).map(([id,n])=>`${esc((chk(id)||{}).name||id)} × ${n}`).join("<br>")||"None"}</td><td class="small muted">${esc(r.by||"")}</td><td>${r.cleared?`<span class="pill good">Cleared to send</span>`:`<span class="pill crit">Blocked</span>`}</td></tr>`).join("")}
+  <div class="card"><h2>Runs</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Deliverable</th><th>Rows</th><th>Passed first time</th><th>Checks that failed</th><th>Run by</th><th>Status</th><th></th></tr></thead><tbody>
+    ${rs.slice().reverse().map(r=>`<tr><td class="num">${esc(fmtD(r.date))}</td><td>${esc(r.name)}</td><td class="num">${r.rows}</td><td class="num">${r.pass} (${pct(r.pass,r.rows)}%)</td><td class="small">${Object.entries(r.fails).filter(([,n])=>n).map(([id,n])=>`${esc((chk(id)||{}).name||id)} × ${n}`).join("<br>")||"None"}</td><td class="small muted">${esc(r.by||"")}</td><td>${r.cleared?`<span class="pill good">Cleared to send</span>`:`<span class="pill crit">Blocked</span>`}</td><td><button type="button" data-act="openRun" data-id="${r.id}">Open</button></td></tr>`).join("")}
   </tbody></table></div></div>` : `<div class="card"><p class="muted">No runs yet for this client. Run the gate on one of its sheets.</p></div>`}`;
 };
 
@@ -153,7 +157,7 @@ V.failures = () => { const pf = processFailures();
     <p class="small"><b>Likely cause and fix.</b> ${esc(PROCFIX[p.check.id] || "This error keeps coming back after it was first caught. Add the check to the QC template so it is done before the sheet reaches review.")}</p></div>`}).join("")}</div>` : `<div class="card"><p class="muted">No check has failed in three or more runs for the same client.</p></div>`}`;
 };
 
-/* ---------- gate view (live pages) ---------- */
+/* ---------- check a sheet ---------- */
 const SAMPLE_ROWS = [
   {url:"/blog/weekend-getaways-near-mumbai",flag:"No stay section",rec:"Add a stay section",snap:"H2s: Lonavala | Alibaug | Igatpuri | Where to stay: our villas near Mumbai | FAQs",sessions:4200},
   {url:"/blog/monsoon-treks-maharashtra",flag:"Thin content, under 600 words",rec:"Move the post to Draft until it is rewritten",snap:"Word count 540. Indexed. Ranks for monsoon treks near pune.",sessions:3100},
@@ -164,46 +168,143 @@ const SAMPLE_ROWS = [
   {url:"/blog/new-year-villas",flag:"Meta description missing",rec:"Write a meta description",snap:"Meta description: Ring in the new year at a private villa with a pool, a chef and space for the whole group.",sessions:1900},
   {url:"/blog/udaipur-lake-view-stays",flag:"Broken images",rec:"Delete the post",snap:"3 of 9 images return 404. Indexed.",sessions:1800}
 ];
-V.gate = () => { const sh = S.sheet, res = sh.results, act = S.checks.filter(c=>c.on);
-  let out = "", open = 0;
-  if(res){ const vs = res.map(verdict), c = k => vs.filter(v=>v===k).length; open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
-    const risk = res.filter(x=>!x.done && x.res.C2 && x.res.C2.s==="fail").reduce((s,x)=>{const r=sh.rows.find(y=>y.id===x.id);return s+(r?Number(r.sessions)||0:0)},0);
-    const read = res.filter(x=>x.page && x.page.ok).length;
-    const parts = [{label:"Pass",n:c("pass"),color:"var(--good)",cls:"good"},{label:"Fix before sending",n:c("fix"),color:"var(--warn)",cls:"warn"},{label:"False flag",n:c("false_flag"),color:"var(--crit)",cls:"crit"},{label:"Needs a manual check",n:c("manual"),color:"var(--muted)",cls:"neutral"}];
-    out = `<div class="card"><div class="row"><h2>Gate result</h2>${open?`<span class="pill crit">Blocked · ${open} row${open===1?"":"s"} open</span>`:`<span class="pill good">Cleared to send</span>`}</div>
-      <div class="row" style="justify-content:flex-start;gap:28px">${donut(parts)}
-        <div class="stack" style="gap:6px;min-width:200px">${parts.map(p=>`<div class="row" style="gap:18px"><span class="pill ${p.cls}">${p.label}</span><b class="num">${p.n}</b></div>`).join("")}</div>
-        <div class="stack" style="gap:2px"><span class="small muted">Monthly sessions at risk in open rows</span><span class="tile"><span class="n">${fmt(risk)}</span></span><span class="small muted">${read} of ${res.length} live pages read. ${sh.mode==="ai"?"Rule checks and AI checks ran.":"Rule checks ran. AI checks did not run."}</span></div></div>
-      ${sh.aiError?`<p class="note warn">AI checks did not run: ${esc(sh.aiError)}</p>`:""}
-      <div class="row"><span class="small muted">This run is saved to client history.</span><span class="row">${res.some((x,i)=>vs[i]==="false_flag"&&!x.done)?`<button class="primary" type="button" data-act="dropFalse">Remove false flags from the sheet</button>`:""}<button type="button" data-act="copyReport">Copy report</button></span></div></div>
-      ${res.map((x,i)=>{const row=sh.rows.find(y=>y.id===x.id); if(!row) return ""; const L=VL[vs[i]];
-        const lines = Object.entries(x.res).filter(([,r])=>r.s!=="pass").map(([id,r])=>`<div><span class="pill ${r.s==="fail"?"crit":"neutral"}">${r.s==="fail"?"Failed":"Not decided"}</span> <b>${esc((chk(id)||{}).name||id)}</b>${r.note?": "+esc(r.note):""}</div>`).join("");
-        return `<div class="card verdict ${vs[i]==="manual"?"":vs[i]}"><div class="row"><span class="mono">${esc(row.url)}</span><span class="row"><span class="pill ${L[1]}">${L[0]}</span>${x.done?`<span class="pill good">Resolved</span>`:(vs[i]==="fix"||vs[i]==="manual")?`<button type="button" data-act="markFixed" data-id="${x.id}">Mark resolved</button>`:""}</span></div>
-        <dl class="kv"><dt>Our flag</dt><dd>${esc(row.flag)}</dd><dt>Our recommendation</dt><dd>${esc(row.rec||"Not stated")}</dd>
-        <dt>Live page</dt><dd>${x.page ? `<span class="pill ${x.page.ok?"good":"crit"}">${x.page.ok?"Read":"Not read"}</span> ${esc(x.page.note)}${x.page.title?` Title: ${esc(x.page.title)}.`:""}${x.page.ok?` ${fmt(x.page.words)} words.`:""}` : `<span class="pill neutral">Not read</span> No full URL. Add the site URL above to read live pages.`}</dd>
-        <dt>Checks</dt><dd class="stack" style="gap:4px">${lines || `All ${Object.keys(x.res).length} checks passed`}</dd>
-        ${x.objection?`<dt>Client will likely ask</dt><dd>${esc(x.objection)}</dd>`:""}${x.evidence?`<dt>What to do</dt><dd>${esc(x.evidence)}</dd>`:""}</dl></div>`}).join("")}`;
-  }
-  const noBase = sh.rows.length && !sh.baseUrl && sh.rows.some(r=>!/^https?:\/\//i.test(r.url));
-  return `
-  <div class="steps"><span class="${sh.rows.length?"d":""}"><b>1</b>Load the sheet</span><span class="${res?"d":""}"><b>2</b>Read live pages and run ${act.length} checks</span><span class="${res&&!open?"d":""}"><b>3</b>Clear to send</span></div>
-  <div class="card"><div class="row"><div><h2>${sh.rows.length ? esc(sh.name||"Untitled deliverable") : "Load a deliverable"}</h2><span class="small muted">${sh.rows.length ? `${esc(sh.client||"No client set")} · ${sh.rows.length} rows · ${act.length} active checks` : "Upload a QC sheet or audit, then run the gate."}</span></div><button class="primary" type="button" data-act="runGate" id="runGate" ${sh.rows.length?"":"disabled"}>${res?"Run the gate again":"Run the gate"}</button></div>
-    <div class="drop stack">
-      <div class="grid g3"><label>Deliverable name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog QC sheet, December"></label>
-        <label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Client name"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
-        <label>Site URL, if the sheet has paths only<input id="impBase" data-sheet="baseUrl" value="${esc(sh.baseUrl)}" placeholder="https://www.example.com"></label></div>
-      <div class="grid g2"><label>Upload the sheet (CSV or Excel)<input type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls"></label>
-        <label>Or paste rows from Google Sheets or Excel, with the header row<textarea id="impPaste" style="min-height:44px"></textarea></label></div>
-      <div class="row"><span class="small muted" id="impStatus">Columns needed: URL and Flag. Optional: Recommendation, Page evidence, Sessions. Up to 40 rows. Importing replaces the current sheet.</span><span class="row"><button type="button" data-act="loadSample">Load sample rows</button><button type="button" data-act="importPaste">Import pasted rows</button></span></div>
-      ${sh.rows.length?`<label style="max-width:420px">Optional: Search Console pages export, to fill sessions from clicks<input type="file" id="gscFile" accept=".csv,.xlsx,.xls"></label>`:""}
-    </div>
-    ${S.importNote?`<p class="note warn">${esc(S.importNote)}</p>`:""}
-    ${noBase?`<p class="note warn">Some rows have a path instead of a full URL. Add the site URL above, or the live pages will not be read.</p>`:""}
-    ${sh.rows.length ? `<div class="scroll"><table><thead><tr><th>URL</th><th>Flag</th><th>Recommendation</th><th>Evidence in the sheet</th><th>Sessions / month</th></tr></thead><tbody>
-    ${sh.rows.map(r=>`<tr><td class="mono">${esc(r.url)}</td><td>${esc(r.flag)}</td><td>${esc(r.rec)}</td><td class="small muted">${esc(r.snap)}</td><td class="num">${fmt(r.sessions)}</td></tr>`).join("")}
-    </tbody></table></div>` : ""}
-  </div>${out}`;
+const VORDER = ["false_flag","fix","manual","pass"];
+const VHEAD = {
+  false_flag:["Remove these rows","The live page or the evidence contradicts the flag. Sending these costs credibility."],
+  fix:["Fix before sending","The row is not safe to send as written."],
+  manual:["Verification required","The gate could not decide these rows from the evidence. A person has to check them."],
+  pass:["Safe to send","Every check passed."]
 };
+const STAMP = {pass:"Pass",fix:"Fix",false_flag:"False flag",manual:"Verify"};
+const plural = (n, one, many) => `${n} ${n===1?one:many}`;
+function fullUrl(row){ const sh = S.sheet; try{ if(/^https?:\/\//i.test(row.url)) return new URL(row.url).toString(); if(sh.baseUrl) return new URL(row.url, sh.baseUrl).toString(); }catch(e){} return ""; }
+function pageLine(x){
+  if(x.page && x.page.ok) return `Read just now.${x.page.title?` Title: “${esc(x.page.title)}”.`:""} ${fmt(x.page.words)} words.${/JavaScript/.test(x.page.note)?" The page returned very little HTML, so it may build its content with JavaScript.":""}`;
+  if(x.page) return `Could not be read: ${esc(x.page.note)}.`;
+  if(S.sheet.sample) return "Not opened. Sample rows are fictional and have no live site, so the gate used the evidence written in the sheet.";
+  return api.kind==="demo" ? "Not opened. This preview cannot open websites; the hosted tool reads each live page." : "Not opened, because the row has no full URL.";
+}
+function exhibit(x, row, v){ const u = fullUrl(row), all = Object.entries(x.res).filter(([,r])=>r.s!=="pass");
+  // When the AI did not run at all, say so once instead of once per check.
+  const noAi = all.filter(([,r])=>r.s==="skip" && /^AI (check did not run|is not connected)/.test(r.note||"")), bad = all.filter(e=>!noAi.includes(e));
+  return `<article class="exhibit ${v}${x.done?" done":""}">
+    <header><span class="rowno">ROW ${String(row.id).padStart(2,"0")}</span><span class="mono url">${/^https:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(row.url)}</a>`:esc(row.url)}</span>${x.done?`<span class="pill good">Resolved</span>`:""}<span class="stamp ${v}">${STAMP[v]}</span></header>
+    <div class="cols">
+      <div><h4>What the sheet says</h4><p><b>Flag.</b> ${esc(row.flag)}</p><p><b>Recommendation.</b> ${esc(row.rec||"None given")}</p>${Number(row.sessions)?`<p class="small muted num">${fmt(row.sessions)} sessions a month</p>`:""}</div>
+      <div><h4>What the gate found</h4><p>${pageLine(x)}</p>
+        ${bad.length ? `<ul class="clean">${bad.map(([id,r])=>`<li><span class="${r.s==="fail"?"failed":"undecided"}">${r.s==="fail"?`Failed · ${sev(id)}`:"Verification required"}:</span> ${RULE[id]?`<span class="mono">${RULE[id]}</span> `:""}${esc((chk(id)||{}).name||id)}${r.note?`. ${esc(r.note)}`:""}</li>`).join("")}</ul>` : noAi.length ? "" : `<p class="small muted">All ${Object.keys(x.res).length} checks passed.</p>`}
+        ${noAi.length?`<p class="small muted">${plural(noAi.length,"AI check","AI checks")} did not run for this row, so a person has to verify: ${noAi.map(([id])=>esc((chk(id)||{}).name||id)).join("; ")}.</p>`:""}</div>
+    </div>
+    ${x.objection||x.evidence?`<footer>${x.objection?`<p><b>The client will ask:</b> ${esc(x.objection)}</p>`:""}${x.evidence?`<p><b>Do this:</b> ${esc(x.evidence)}</p>`:""}</footer>`:""}
+    ${!x.done && (v==="fix"||v==="manual")?`<div class="acts noprint"><button type="button" data-act="markFixed" data-id="${x.id}">Mark resolved</button></div>`:""}
+  </article>`; }
+function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), c = k => vs.filter(v=>v===k).length;
+  const open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length, nChecks = res.length ? Object.keys(res[0].res).length : 0;
+  const risk = res.filter(x=>!x.done && x.res.C2 && x.res.C2.s==="fail").reduce((s,x)=>{const r=sh.rows.find(y=>y.id===x.id);return s+(r?Number(r.sessions)||0:0)},0);
+  const read = res.filter(x=>x.page && x.page.ok).length;
+  const said = [c("false_flag")?`${plural(c("false_flag"),"row is","rows are")} wrong and should be removed`:"", c("fix")?`${plural(c("fix"),"row needs","rows need")} a fix`:"", c("manual")?`${plural(c("manual"),"row needs","rows need")} a person to check`:"", c("pass")?`${plural(c("pass"),"row is","rows are")} safe`:""].filter(Boolean).join(". ");
+  const groups = VORDER.map(k => { const items = res.map((x,i)=>({x,v:vs[i]})).filter(o=>o.v===k); if(!items.length) return "";
+    const cards = items.map(o=>{const row=sh.rows.find(y=>y.id===o.x.id); return row?exhibit(o.x,row,o.v):""}).join("");
+    const head = `<header><h2>${VHEAD[k][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${VHEAD[k][1]}</span></header>`;
+    return k==="pass" ? `<details class="group safe"><summary>${VHEAD[k][0]} (${items.length}). Show these rows</summary><div class="group" style="margin-top:10px">${cards}</div></details>` : `<section class="group">${head}${cards}</section>`; }).join("");
+  const q = qcScore();
+  return `<div class="card report" id="report">
+      <div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
+        <p class="headline" style="font-family:var(--display);font-weight:800;line-height:1.05"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
+        <p>${said}.</p>
+        <p><span class="stamp ${q.decision[2]}" style="font-size:13px;padding:2px 11px">${q.decision[0]}</span>${q.decision[1]?` <span class="small muted" style="margin-left:6px">${q.decision[1]}</span>`:""}</p></div>
+        <div class="stack" style="gap:0;align-items:flex-end"><span style="font-family:var(--display);font-stretch:72%;font-weight:800;font-size:56px;line-height:1" class="num">${q.score==null?"n/a":q.score}<span class="muted" style="font-size:22px">${q.score==null?"":"/100"}</span></span><h4>QC score</h4></div></div>
+      <div class="counts"><div><b>${q.open.Critical}</b><span class="pill crit">Critical</span></div><div><b>${q.open.Major}</b><span class="pill warn">Major</span></div><div><b>${q.open.Minor}</b><span class="pill neutral">Minor</span></div><div><b>${q.verify}</b><span class="small muted">checks to verify by hand</span></div><div><b>${fmt(risk)}</b><span class="small muted">sessions a month at risk in open rows</span></div></div>
+      <p class="small muted">${plural(res.length,"row","rows")} checked against ${plural(nChecks,"check","checks")}. ${api.kind==="demo"||sh.sample?"":`${read} of ${res.length} live pages read. `}${sh.mode==="ai"?"Rule checks and AI checks ran.":"Rule checks ran. AI checks did not run."} Saved to client history.</p>
+      ${sh.aiError?`<p class="note warn">AI checks did not run: ${esc(sh.aiError)}</p>`:""}
+      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${res.some((x,i)=>vs[i]==="false_flag"&&!x.done)?`<button class="primary" type="button" data-act="dropFalse">Remove the false flags</button>`:""}
+        <button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download report (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy summary</button></span></div>
+    </div>${groups}${qcHtml()}`; }
+V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c=>c.on).length;
+  const needBase = n && !sh.sample && api.kind!=="demo" && sh.rows.some(r=>!/^https?:\/\//i.test(r.url));
+  return `
+  <div class="card noprint"><div class="stack" style="gap:4px"><h2>Check a deliverable</h2><p class="muted">Paste the link to your QC sheet or audit. The gate opens every page in it and runs ${plural(act,"check","checks")} on each row.</p></div>
+    <div class="grid g2"><label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Who is this deliverable for?"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
+      <label>Deliverable name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog QC sheet, December"></label></div>
+    <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/..." aria-label="Google Sheets or Google Drive link" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Get the sheet</button></form>
+    <p class="small muted" id="impStatus" role="status">The sheet must be shared as “Anyone with the link can view”, and needs a URL column and a Flag column. Recommendation, Page evidence and Sessions are optional.</p>
+    <div class="row" style="justify-content:flex-start"><span class="small muted">No link?</span>
+      <label class="filebtn">Upload a file<input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls"></label>
+      <button type="button" data-act="togglePaste">${S.showPaste?"Hide paste box":"Paste rows"}</button><button type="button" data-act="loadSample">Try sample rows</button></div>
+    ${S.showPaste?`<label>Rows copied from Google Sheets or Excel, with the header row<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use these rows</button></div>`:""}
+  </div>
+  ${n ? `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled deliverable")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(n,"row","rows")} loaded</span></div><button class="primary" type="button" data-act="runGate" id="runGate">${sh.results?"Run the gate again":"Run the gate"}</button></div>
+    ${S.importNote?`<p class="note">${esc(S.importNote)}</p>`:""}
+    ${needBase?`<label>These rows have paths, not full URLs. Which website are they on?<input id="impBase" data-sheet="baseUrl" type="url" value="${esc(sh.baseUrl)}" placeholder="https://www.example.com"></label>`:""}
+    <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
+    <details><summary>Show the ${plural(n,"row","rows")}</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>URL</th><th>Flag</th><th>Recommendation</th><th>Evidence in the sheet</th><th>Sessions / month</th></tr></thead><tbody>
+      ${sh.rows.map(r=>`<tr><td class="mono">${esc(r.url)}</td><td>${esc(r.flag)}</td><td>${esc(r.rec)}</td><td class="small muted">${esc(r.snap)}</td><td class="num">${fmt(r.sessions)}</td></tr>`).join("")}
+    </tbody></table></div></details>
+    <details><summary>Add Search Console clicks (optional)</summary><label style="margin-top:8px;max-width:440px">Upload the Pages export from Search Console. Sessions in each row are replaced with clicks for that URL.<input type="file" id="gscFile" accept=".csv,.xlsx,.xls"></label></details>
+  </div>` : ""}
+  ${sh.results ? reportHtml() : ""}`;
+};
+
+/* ---------- agency QC checklist, severity and sign-off ---------- */
+const SEV = {C1:"Critical",C2:"Critical",C3:"Major",C4:"Major",C5:"Major",C6:"Critical",C7:"Major",C8:"Major",C9:"Minor"};
+const sev = id => SEV[id] || "Major";
+// Where each built-in check sits in the agency's QC rule list.
+const RULE = {C1:"SE02",C2:"SE20",C3:"SE21",C4:"EV08",C5:"ST14",C6:"SE14",C7:"EV01",C8:"SE23",C9:"ST02"};
+// Built-in checks added after the first release. They are created on first load if the workspace does not have them yet.
+const EXTRA_CORE = [
+  {code:"C8",name:"Recommendation is not already done",how:"Fail if the live page or the evidence shows that what the recommendation asks for is already in place.",type:"ai"},
+  {code:"C9",name:"Recommendation is specific to this page",how:"Fail if the recommendation is generic and could be pasted onto any page without change.",type:"ai"}
+];
+const WEIGHT = {Critical:3,Major:2,Minor:1};
+// QC score: share of check results that pass, weighted by severity. Results that could not be decided are left out.
+function qcScore(){ const res = S.sheet.results || []; let earned = 0, possible = 0; const open = {Critical:0,Major:0,Minor:0}; let verify = 0;
+  res.forEach(x => Object.entries(x.res).forEach(([id,r]) => { const w = WEIGHT[sev(id)];
+    if(r.s === "skip"){ if(!x.done) verify++; return; }
+    possible += w; if(r.s === "pass" || x.done) earned += w; else open[sev(id)]++; }));
+  const score = possible ? Math.round(earned/possible*100) : null;
+  const decision = open.Critical ? ["Rejected","An unresolved critical error rejects the deliverable, whatever the score.","false_flag"]
+    : verify ? ["Verification required","Some checks could not be decided. A person has to verify them.","manual"]
+    : score == null ? ["Verification required","No check could be decided.","manual"]
+    : score >= 95 ? ["Approved, subject to sign-off","","pass"] : score >= 85 ? ["Minor corrections required","","fix"] : score >= 70 ? ["Major corrections required","","fix"] : ["Rejected","The score is below 70.","false_flag"];
+  return {score, open, verify, decision}; }
+const QC = [
+  ["Brand and client identity",["Correct client and brand name","Client logo is present and correct","Agency logo is present wherever required","Logo quality, size and positioning are correct","Brand colours and guidelines are followed","Correct product and service names are used","No other client's name, logo or data is present","Correct website, domain and target market are mentioned"]],
+  ["Design and formatting",["Consistent font family throughout the document","Consistent font sizes and heading hierarchy","Proper alignment and spacing","Consistent colours, tables and borders","No overlapping text or images","No unnecessary blank pages or sections","Screenshots are clear, readable and properly cropped","Page numbers, headers and footers are correct","Consistent date, currency and number formats","Document is readable in its final exported format"]],
+  ["Content and language",["No spelling or grammatical errors","No duplicate content, paragraphs or recommendations","No incomplete sentences or placeholder text","No unnecessary AI-generated or generic statements","Professional and client-appropriate language","Correct product specifications and brand information","No contradictory statements across sections","All claims are supported by evidence","Executive summary accurately reflects the detailed report"]],
+  ["Data accuracy and validation",["Data matches the original source","Correct reporting period and comparison period","No duplicate rows, URLs or keywords","Percentage growth and decline calculations are correct","Totals, averages and formulas are verified","Previous month and current month data are correctly labelled","No incorrect or misleading metrics","Data sources are clearly mentioned","Charts and graphs match the actual data","Missing data is marked N/A rather than assumed to be zero","No outdated screenshots or historical data presented as current","Correct property, domain, country and device filters are applied"]],
+  ["SEO and technical audit",["Correct URLs and website versions are audited","SEO issues are manually validated before reporting","Title tags, meta descriptions and H1 findings are accurate","Indexing and crawlability findings are verified","Canonical and robots.txt recommendations are correct","Sitemap recommendations are validated","HTTP status codes and redirect findings are correct","Core Web Vitals data and its source are verified","Search intent and keyword mapping are relevant","Keyword cannibalisation findings are validated","Traffic, ranking and backlink data are accurate","Technical recommendations are practically implementable","No recommendation risks existing traffic without impact assessment","Issue priority and affected URL counts are correct","False-positive audit findings are removed"]],
+  ["AI SEO, GEO and AEO",["Correct AI platforms and models are mentioned","Prompts are relevant to the client's business","Brand mentions and citations are correctly identified","AI visibility calculations use a defined methodology","Brand mentions, citations and clicks are not treated as the same metric","Competitor comparisons use comparable prompts and conditions","AI-generated responses and claims are verified","Screenshots include relevant prompt, platform and date","No unsupported AI visibility or growth claims","Recommendations are specific to the brand","Reporting methodology is consistent across comparison periods"]],
+  ["Strategy and recommendations",["Recommendations are aligned with client objectives","Recommendations are based on actual findings","Business impact is clearly explained","Recommendations are not generic or repetitive","Correct priority is assigned: P0, P1 or P2","Actionables have clear ownership and timelines","Dependencies and implementation risks are mentioned","Previously completed activities are not recommended again","Recommendations align with the approved project scope","Projected outcomes are not presented as guaranteed results"]],
+  ["Reporting and performance",["Key highlights and wins are clearly mentioned","Negative performance and challenges are explained","Month-on-month comparisons are accurate","Completed, ongoing and pending activities are separated","Deliverables match the committed scope","Activity counts match the execution tracker","Efforts and actual outcomes are clearly differentiated","Client-side dependencies are highlighted","Next steps and upcoming actionables are included","Report demonstrates business value, not just activity counts"]],
+  ["Links, screenshots and supporting evidence",["All hyperlinks are working","Links point to the correct pages","Screenshots belong to the correct client","Screenshots support the respective findings","All referenced documents are accessible","No broken or deleted URLs are included as live deliverables","Client has appropriate viewing permissions","Confidential information and credentials are removed"]],
+  ["Final delivery and approval",["File name follows the standard naming convention","Correct and latest document version is attached","Internal remarks, comments and suggestions are removed","Hidden sheets and internal costing data are checked","No draft watermark or placeholder remains","Final PDF, PPT or spreadsheet is opened and reviewed","All previously raised QC corrections are resolved","Document is reviewed by someone other than its creator","Correct client email or communication group is selected","Final approval is received before sharing"]]
+];
+const QC_TOTAL = QC.reduce((s,q)=>s+q[1].length,0);
+// Checklist items the gate verifies by itself: item id -> check code.
+const QC_AUTO = {"3.8":"C4","5.10":"C6","5.13":"C2","5.15":"C1","9.6":"C7"};
+const LEVELS = [["L1","Self QC","Document creator: content, formatting, data, links and basic accuracy."],["L2","Technical and data QC","Subject matter expert: SEO findings, calculations, evidence and recommendations."],["L3","Final business QC","Strategy lead or project owner: brand alignment, client expectations and business value."]];
+function qcAuto(id){ const code = QC_AUTO[id], res = S.sheet.results; if(!code || !res || !res.length || !res[0].res[code]) return null;
+  return res.every(x => x.done || (x.res[code] && x.res[code].s === "pass")); }
+function qcTicked(id){ const a = qcAuto(id); return a == null ? Boolean((S.sheet.qc||{})[id]) : a; }
+function qcCount(){ let n = 0; QC.forEach((q,si)=>q[1].forEach((_,ii)=>{ if(qcTicked(`${si+1}.${ii+1}`)) n++; })); return n; }
+function gateOpen(){ const res = S.sheet.results || []; return res.filter(x => verdict(x) !== "pass" && !x.done).length; }
+function signBlock(level){ const ap = S.sheet.approvals || {}, i = LEVELS.findIndex(l=>l[0]===level);
+  if(gateOpen()) return "Clear every open row first.";
+  if(i > 0 && !ap[LEVELS[i-1][0]]) return `${LEVELS[i-1][0]} has to sign first.`;
+  if(level === "L2" && api.kind !== "demo" && ap.L1 && ap.L1.by === S.user.name) return "L2 must be a different person from L1. Ask a teammate to sign in and open this run from Clients.";
+  return ""; }
+function qcHtml(){ const sh = S.sheet, ap = sh.approvals || {}, done = qcCount(), p = Math.round(done/QC_TOTAL*100), approved = Boolean(ap.L3);
+  return `<div class="card" id="signoff"><div class="row" style="align-items:flex-start"><div class="stack" style="gap:4px"><h2>Sign-off</h2><p class="small muted">Three people approve a deliverable before it goes to the client. The gate has to be clear first.</p></div>${approved?`<span class="stamp pass" style="font-size:14px;padding:3px 12px">Approved for client delivery</span>`:""}</div>
+      <div class="grid g3">${LEVELS.map(l=>{ const a = ap[l[0]], why = a ? "" : signBlock(l[0]);
+        return `<div class="stack" style="border:1px solid var(--line);border-radius:10px;padding:12px;gap:6px"><h4>${l[0]} · ${l[1]}</h4><p class="small muted">${l[2]}</p>
+          ${a ? `<p><span class="pill good">Signed</span> ${esc(a.by)} · ${esc(fmtD(a.at))}</p>` : `<div class="noprint"><button type="button" class="${why?"":"primary"}" data-act="approve" data-id="${l[0]}" ${why?"disabled":""}>Sign ${l[0]} as ${esc(S.user.name)}</button></div>${why?`<p class="small muted">${esc(why)}</p>`:""}`}</div>`; }).join("")}</div>
+      <details ${done&&!approved?"open":""}><summary>QC checklist: ${done} of ${QC_TOTAL} done (${p}%)</summary>
+        <div class="stack" style="margin-top:10px"><div class="bar" role="img" aria-label="${p}%"><i class="good" style="width:${p}%"></i></div>
+        <p class="small muted">The gate ticks the items it can verify by itself. A person ticks the rest. Skip what does not apply to this kind of deliverable.</p>
+        ${QC.map((q,si)=>{ const ids = q[1].map((_,ii)=>`${si+1}.${ii+1}`), n = ids.filter(qcTicked).length;
+          return `<details><summary>${si+1}. ${q[0]} <span class="muted num">(${n}/${ids.length})</span></summary><div class="stack" style="gap:6px;margin:8px 0 4px 4px">
+            ${q[1].map((t,ii)=>{ const id = ids[ii], auto = qcAuto(id);
+              return `<label style="flex-direction:row;align-items:flex-start;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="qc-${si+1}-${ii+1}" style="width:auto;margin-top:4px" ${auto==null?`data-qc="${id}"`:"disabled"} ${qcTicked(id)?"checked":""}><span>${esc(t)}${auto==null?"":` <span class="pill ${auto?"good":"crit"}">${auto?"Checked by the gate":"Gate found a problem"}</span>`}</span></label>`; }).join("")}</div></details>`; }).join("")}</div></details></div>`; }
 
 /* ---------- data ---------- */
 const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
@@ -212,7 +313,8 @@ async function loadAll(){ S.error = "";
     const [c,k,r,p] = await Promise.all([api.list("clients"),api.list("checks"),api.list("runs"),api.list("process_status")]);
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
-    S.clients = c.map(x=>x.name); S.clientIds = {}; c.forEach(x => { S.clientIds[x.name] = x.id; });
+    S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
+    for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
     S.checks = k.map(x=>({id:x.code,dbid:x.id,name:x.name,how:x.how,type:x.type,origin:x.origin,on:x.active})).sort((a,b)=>codeNum(a.id)-codeNum(b.id));
     S.runs = r.filter(x=>byId[x.client_id]).map(x=>({id:x.id,client:byId[x.client_id],name:x.name,date:String(x.run_date).slice(0,10),rows:x.row_count,pass:x.pass_count,fails:x.fails||{},cleared:x.cleared,mode:x.mode,by:x.by_name||"",at:String(x.created_at||"")}))
       .sort((a,b)=>(a.date+a.at).localeCompare(b.date+b.at));
@@ -225,60 +327,102 @@ async function ensureClient(name){ if(S.clientIds[name]) return S.clientIds[name
 function fail(e){ S.error = e && e.message ? e.message : String(e); render(); }
 
 /* ---------- gate run ---------- */
-function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results} }; }
+function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results, qc: sh.qc||{}, approvals: sh.approvals||{}, baseUrl: sh.baseUrl||"", mode: sh.mode||"", aiError: sh.aiError||""} }; }
 function syncRun(){ const sh = S.sheet; if(!sh.runId || !sh.results) return; const st = runState(), run = S.runs.find(r=>r.id===sh.runId); if(run) run.cleared = st.cleared;
   api.update("runs", sh.runId, st).catch(fail); }
+async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent = "Opening..."; }
+  try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
+    if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
+    S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id};
+    S.importNote = ""; if(location.hash === "#gate") render(); else location.hash = "gate";
+  }catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Open"; } fail(e); } }
 async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) return;
+  const base = $("#impBase"); if(base) sh.baseUrl = base.value.trim();
+  if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first, so the run is saved to the right client."); const c = $("#impClient"); if(c) c.focus(); return; }
+  if(sh.baseUrl && !/^https?:\/\//i.test(sh.baseUrl)){ setStatus("#gateStatus","The website must start with https://"); return; }
+  setStatus("#gateStatus","");
   const act = S.checks.filter(c=>c.on).map(c=>({code:c.id,name:c.name,how:c.how,type:c.type}));
-  if(!act.length){ setStatus("#impStatus","Turn on at least one check in the checks library."); return; }
+  if(!act.length){ setStatus("#gateStatus","Turn on at least one check on the Checks page."); return; }
   btn.disabled = true; const got = []; let mode = "ai", aiError = "";
   try{
     for(let i = 0; i < n; i += 6){ btn.textContent = `Reading pages and checking rows ${i+1} to ${Math.min(i+6,n)} of ${n}...`;
-      const data = await api.fn("run-gate",{rows:sh.rows.slice(i,i+6),baseUrl:sh.baseUrl,checks:act});
+      const data = await api.fn("run-gate",{rows:sh.rows.slice(i,i+6),baseUrl:sh.baseUrl,checks:act,clientProfile:(S.profiles||{})[sh.client]||""});
       if(!data || !Array.isArray(data.results)) throw new Error("The server returned an unexpected reply.");
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } }
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id);
       return o ? {id:r.id,res:o.res||{},objection:String(o.objection||""),evidence:String(o.evidence||""),page:o.page||null,done:false}
                : {id:r.id,res:{C0:{s:"skip",note:"No result came back for this row."}},objection:"",evidence:"",page:null,done:false}; });
-    sh.mode = mode; sh.aiError = aiError;
+    sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {};
     const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
     const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
     const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length;
     const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails,cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,cleared:st.cleared,mode,by:S.user.name,at:""});
-    S.importNote = ""; render();
-  }catch(e){ btn.disabled = false; btn.textContent = "Run the gate"; setStatus("#impStatus","The gate could not run: " + e.message); }
+    S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"});
+  }catch(e){ btn.disabled = false; btn.textContent = "Run the gate"; setStatus("#gateStatus","The gate could not run: " + e.message); }
 }
-function reportText(){ const sh = S.sheet; return `${sh.name}, ${sh.client}\n\n` + sh.results.map(x=>{const row=sh.rows.find(y=>y.id===x.id); if(!row) return "";
-  const f = Object.entries(x.res).filter(([,r])=>r.s!=="pass").map(([id,r])=>`  - ${(chk(id)||{}).name||id}: ${r.s==="fail"?"failed":"not decided"}${r.note?". "+r.note:""}`).join("\n");
-  return `${row.url}\nVerdict: ${VL[verdict(x)][0]}${x.done?" (resolved)":""}\nFlag: ${row.flag}\nRecommendation: ${row.rec}\n${f?f+"\n":""}${x.objection?"Client will likely ask: "+x.objection+"\n":""}${x.evidence?"What to do: "+x.evidence+"\n":""}`}).join("\n"); }
+/* ---------- report output ---------- */
+function summaryText(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), c = k => vs.filter(v=>v===k).length, open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
+  const q = qcScore();
+  const lines = [`${sh.name}, ${sh.client} (${fmtD(today())})`, `QC score: ${q.score==null?"n/a":q.score+"/100"}. Decision: ${q.decision[0]}.`, `Open issues: ${q.open.Critical} critical, ${q.open.Major} major, ${q.open.Minor} minor. ${q.verify} to verify by hand.`, open ? `Verdict: do not send yet. ${plural(open,"row","rows")} still open.` : "Verdict: cleared to send.",
+    `Pass ${c("pass")} · Fix ${c("fix")} · False flag ${c("false_flag")} · Check by hand ${c("manual")}`, ""];
+  VORDER.filter(k=>k!=="pass").forEach(k => { const items = res.filter((x,i)=>vs[i]===k); if(!items.length) return; lines.push(VHEAD[k][0].toUpperCase());
+    items.forEach(x => { const row = sh.rows.find(y=>y.id===x.id); if(!row) return;
+      const why = Object.entries(x.res).filter(([,r])=>r.s==="fail").map(([id,r])=>`${(chk(id)||{}).name||id}${r.note?": "+r.note:""}`).join("; ");
+      lines.push(`- ${row.url}${x.done?" (resolved)":""}`, `  Flag: ${row.flag}`, ...(why?[`  Problem: ${why}`]:[]), ...(x.evidence?[`  Do this: ${x.evidence}`]:[])); });
+    lines.push(""); });
+  return lines.join("\n").trim(); }
+function csvCell(v){ v = String(v == null ? "" : v); if(/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
+function reportCsv(){ const sh = S.sheet, head = ["Row","URL","Verdict","Resolved","Flag","Recommendation","Sessions per month","Live page","Highest severity","Failed checks","Verification required","Client will ask","Do this"];
+  const rows = sh.results.map(x => { const row = sh.rows.find(y=>y.id===x.id); if(!row) return null; const e = Object.entries(x.res);
+    return [row.id, fullUrl(row)||row.url, STAMP[verdict(x)], x.done?"Yes":"", row.flag, row.rec, row.sessions||"", x.page ? (x.page.ok ? `Read. ${x.page.title||""}` : `Not read: ${x.page.note}`) : "Not opened",
+      (["Critical","Major","Minor"].find(s=>e.some(([id,r])=>r.s==="fail"&&sev(id)===s))||""),
+      e.filter(([,r])=>r.s==="fail").map(([id,r])=>`${RULE[id]?RULE[id]+" ":""}${(chk(id)||{}).name||id} [${sev(id)}]${r.note?": "+r.note:""}`).join(" | "), e.filter(([,r])=>r.s==="skip").map(([id])=>(chk(id)||{}).name||id).join(" | "), x.objection, x.evidence]; }).filter(Boolean);
+  return [head].concat(rows).map(r=>r.map(csvCell).join(",")).join("\r\n"); }
+function copyText(text, btn, done){ const old = btn.textContent; const ok = () => { btn.textContent = done; setTimeout(()=>{ btn.textContent = old; }, 1600); }, no = () => { btn.textContent = "Copy failed"; };
+  try{ navigator.clipboard.writeText(text).then(ok, no); }catch(e){ no(); } }
+function downloadFile(name, text, type){ const a = document.createElement("a"), url = URL.createObjectURL(new Blob(["﻿" + text], {type}));
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 2000); }
+const fileSafe = s => String(s||"report").replace(/[^A-Za-z0-9 ._-]+/g," ").replace(/\s+/g," ").trim().slice(0,60) || "report";
 
 /* ---------- import ---------- */
 function textToAoa(t){ const lines = t.split(/\r?\n/);
   if(lines[0].includes("\t")) return lines.map(l=>l.split("\t"));
   if(window.XLSX){ const wb = XLSX.read(t,{type:"string"}); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false}); }
   return lines.map(l=>l.split(",")); }
+function bytesToAoa(bytes){ if(!window.XLSX) return textToAoa(new TextDecoder().decode(bytes));
+  const wb = XLSX.read(bytes,{type:"array"}); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false}); }
 function fileToAoa(file){ return new Promise((resolve,reject) => { const r = new FileReader();
-  r.onload = () => { try{
-      if(window.XLSX){ const wb = XLSX.read(new Uint8Array(r.result),{type:"array"}); resolve(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false})); }
-      else resolve(textToAoa(new TextDecoder().decode(r.result)));
-    }catch(e){ reject(new Error("That file could not be read. Save it as CSV or .xlsx and try again.")); } };
+  r.onload = () => { try{ resolve(bytesToAoa(new Uint8Array(r.result))); }catch(e){ reject(new Error("That file could not be read. Save it as CSV or .xlsx and try again.")); } };
   r.onerror = () => reject(new Error("That file could not be read."));
   r.readAsArrayBuffer(file); }); }
 const cellOf = (r,i) => i<0 ? "" : String(r[i]==null?"":r[i]).trim();
-function setRows(rows, note){ const sh = S.sheet; S.sheet = {client:sh.client,name:sh.name,baseUrl:sh.baseUrl,rows:rows.map((r,k)=>Object.assign({id:k+1},r)),results:null,mode:"",runId:null}; S.importNote = note || ""; }
-function importAoa(aoa){ aoa = (aoa||[]).filter(r=>r && r.some(c=>String(c==null?"":c).trim()));
-  if(aoa.length<2) return "No rows found. Include the header row and at least one data row.";
+function setRows(rows, note, extra){ const sh = S.sheet; S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:sh.baseUrl,link:"",sample:false,rows:rows.map((r,k)=>Object.assign({id:k+1},r)),results:null,mode:"",runId:null}, extra||{}); S.importNote = note || ""; }
+function importAoa(aoa, extra){ aoa = (aoa||[]).filter(r=>r && r.some(c=>String(c==null?"":c).trim()));
+  if(aoa.length<2) return "No rows found. The sheet needs a header row and at least one row under it.";
   const head = Array.from(aoa[0], c=>String(c==null?"":c)), used = new Set();
   const find = re => { const i = head.findIndex((h,j)=>!used.has(j) && re.test(h)); if(i>=0) used.add(i); return i; };
   const iSnap = find(/evidence|heading|snapshot|page text|content/i), iSes = find(/session|click|traffic|visit/i), iRec = find(/recommend|action|suggest|fix/i),
         iFlag = find(/flag|issue|remark|observation|finding|problem|comment/i), iUrl = find(/url|link|page|blog/i);
-  if(iUrl<0 || iFlag<0) return "Could not find a URL column and a Flag column. Name the columns URL, Flag, Recommendation, Page evidence and Sessions.";
+  if(iUrl<0 || iFlag<0) return `Could not find ${iUrl<0?"a URL column":""}${iUrl<0&&iFlag<0?" and ":""}${iFlag<0?"a Flag column":""}. The header row has: ${head.filter(Boolean).slice(0,8).join(", ")||"nothing"}. Name the columns URL and Flag.`;
   const body = aoa.slice(1).filter(r=>cellOf(r,iUrl) && cellOf(r,iFlag));
   if(!body.length) return "No rows had both a URL and a flag.";
   const rows = body.slice(0,40).map(r=>({url:cellOf(r,iUrl),flag:cellOf(r,iFlag),rec:cellOf(r,iRec),snap:cellOf(r,iSnap),sessions:Number(cellOf(r,iSes).replace(/[^0-9.]/g,""))||0}));
-  setRows(rows, `Imported ${rows.length} row${rows.length===1?"":"s"}${body.length>40?` (the first 40 of ${body.length})`:""}.${iSes<0?" No sessions column was found, so traffic risk cannot be measured unless you add a Search Console export.":""}`);
+  setRows(rows, `${body.length>40?`Using the first 40 of ${body.length} rows. `:""}${iSes<0?"No sessions column was found, so traffic risk cannot be measured unless you add Search Console clicks.":""}`.trim(), extra);
   return ""; }
+async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), link = input.value.trim();
+  if(!link){ setStatus("#impStatus","Paste the link to the sheet first."); input.focus(); return; }
+  btn.disabled = true; btn.textContent = "Getting the sheet..."; setStatus("#impStatus","Asking Google for the file.");
+  try{
+    const data = await api.fn("fetch-sheet",{url:link});
+    if(!data || !data.base64) throw new Error("The server returned an unexpected reply.");
+    const bin = atob(data.base64), bytes = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes);
+    const err = importAoa(aoa, {link});
+    if(err){ btn.disabled = false; btn.textContent = "Get the sheet"; setStatus("#impStatus", err); return; }
+    render();
+  }catch(e){ btn.disabled = false; btn.textContent = "Get the sheet"; setStatus("#impStatus", e.message); }
+}
 const normPath = u => { let p = String(u||"").trim(); try{ p = new URL(p, "https://x.invalid").pathname; }catch(e){} return p.replace(/\/+$/,"") || "/"; };
 function mergeGsc(aoa){ aoa = (aoa||[]).filter(r=>r && r.length);
   if(aoa.length<2) return "The export has no rows.";
@@ -303,48 +447,66 @@ async function addCheck(){ const text = $("#ckText").value.trim(), client = $("#
 }
 
 /* ---------- auth + shell ---------- */
-function authView(){ const up = S.authTab === "up";
-  return `<div class="login">
-    <section class="pitch"><div class="logo"><i>V</i>Client ka Vakil</div>
-      <div class="stack" style="gap:16px"><h1>Your client should not be your fact-checker.</h1><p>Every audit, QC sheet and deck goes through the same gate before it is sent. The gate opens each live page, removes wrong flags, stops risky recommendations, and turns every error a client catches into a test that runs forever.</p></div>
-      <div class="proof"><div><b>1</b><span>Upload the sheet</span></div><div><b>2</b><span>Live pages are read and every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
-    </section>
-    <section class="signin"><form class="box" id="authForm" novalidate>
+function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "reset";
+  const form = reset ? `
+      <h1>Reset your password</h1><p class="muted">Enter your work email. You will get a link to set a new password.</p>
+      <label>Work email<input id="auEmail" type="email" autocomplete="email" required></label>
+      <p class="small" id="authMsg" role="alert" style="min-height:18px;color:var(--crit)"></p>
+      <button class="primary" type="submit" id="authBtn">Send the reset link</button>
+      <p class="small"><button type="button" class="link" data-act="authTab" data-id="in">Back to sign in</button></p>` : `
       <h1>${up?"Create your account":"Sign in"}</h1>
       <div class="tabs"><button type="button" class="${up?"":"on"}" data-act="authTab" data-id="in">Sign in</button><button type="button" class="${up?"on":""}" data-act="authTab" data-id="up">Create account</button></div>
       ${up?`<label>Full name<input id="auName" autocomplete="name" required></label>
       <label>Role<select id="auRole"><option>SEO</option><option>Content</option><option>Account management</option><option>Delivery lead</option><option>Other</option></select></label>`:""}
       <label>Work email<input id="auEmail" type="email" autocomplete="email" required></label>
-      <label>Password<input id="auPass" type="password" autocomplete="${up?"new-password":"current-password"}" required minlength="8"></label>
+      <label>Password${up?" (at least 8 characters)":""}<input id="auPass" type="password" autocomplete="${up?"new-password":"current-password"}" required minlength="8"></label>
+      ${up?`<label>Type the password again<input id="auPass2" type="password" autocomplete="new-password" required minlength="8"></label>`:""}
+      <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="auShow" style="width:auto">Show password</label>
       <p class="small" id="authMsg" role="alert" style="min-height:18px;color:var(--crit)"></p>
       <button class="primary" type="submit" id="authBtn">${up?"Create account":"Sign in"}</button>
-      <p class="small muted">${api.kind==="local"?"This is the local version. Accounts and data are stored on this computer, in data/db.json.":"Accounts are managed by Supabase Auth."}</p>
-    </form></section></div>`; }
+      ${!up && api.canReset?`<p class="small"><button type="button" class="link" data-act="authTab" data-id="reset">Forgot your password?</button></p>`:""}
+      <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
+  return `<div class="login">
+    <section class="pitch"><div class="logo"><i>V</i>Client ka Vakil</div>
+      <div class="stack" style="gap:0"><h1>Your client should not be your fact-checker.</h1><p style="margin-top:32px">Every audit, QC sheet and deck goes through the same gate before it is sent. The gate opens each live page, strikes out wrong flags, stops risky recommendations, and turns every error a client catches into a test that runs forever.</p></div>
+      <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read and every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
+    </section>
+    <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
+const TITLES = {overview:"Overview",gate:"Check a sheet",checks:"Checks",history:"Clients",failures:"Repeat problems"};
 function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
-  const r = route(), title = NAV.find(n=>n[0]===r)[1], pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
+  const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
     <aside class="rail"><div class="logo"><i>V</i>Client ka Vakil</div>
-      <nav>${NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${n[1]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
-      <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="local"?"Local workspace":"Team workspace"} · ${S.clients.length} client${S.clients.length===1?"":"s"}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
-    <div class="col"><header class="top"><h1>${title}</h1>
+      <nav>${NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
+      <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
+    <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
-        ${r!=="gate"?`<a href="#gate"><button class="primary" type="button">Run the gate</button></a>`:""}
+        ${r!=="gate"?`<a href="#gate"><button class="primary" type="button">Check a sheet</button></a>`:""}
         <span class="userchip"><span class="avatar">${esc(S.user.name.split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase())}</span><span><b>${esc(S.user.name)}</b><br><span class="muted small">${esc(S.user.role||S.user.email)}</span></span></span>
         <button type="button" data-act="signout">Sign out</button></div></header>
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
-        ${empty?`<div class="card"><h2>Welcome, ${esc(S.user.name.split(/\s+/)[0])}. No deliverable has been through the gate yet.</h2><p class="muted">Upload a QC sheet or audit. The gate reads each live page, runs ${S.checks.filter(c=>c.on).length} checks on every row and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Run the gate on your first sheet</button></a></div></div>`:V[r]()}</div></main></div></div>`;
+        ${S.recovery?`<form id="newPassForm" class="card noprint"><h2>Set a new password</h2><div class="grid g2"><label>New password (at least 8 characters)<input id="npPass" type="password" autocomplete="new-password" required minlength="8"></label><label>Type it again<input id="npPass2" type="password" autocomplete="new-password" required minlength="8"></label></div><div class="row"><span class="small" id="npMsg" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Save the new password</button></div></form>`:""}
+        ${empty?`<div class="card"><h2>Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been through the gate yet.</span></h2><p class="muted">Paste the link to a QC sheet or audit. The gate reads each live page, runs ${plural(S.checks.filter(c=>c.on).length,"check","checks")} on every row and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first sheet</button></a></div></div>`:V[r]()}</div></main></div></div>`;
 }
 function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "overview"; }
 function setStatus(id, text){ const el = $(id); if(el) el.textContent = text; }
 window.addEventListener("hashchange", () => { render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
 async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); S.aiOn = await api.aiOn(); S.booted = true; render(); }
-async function submitAuth(){ const up = S.authTab === "up", msg = $("#authMsg"), btn = $("#authBtn");
-  const email = $("#auEmail").value.trim(), password = $("#auPass").value;
+async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
+  msg.style.color = "var(--crit)";
+  if(tab === "reset"){
+    if(!email){ msg.textContent = "Enter your email."; return; }
+    btn.disabled = true;
+    try{ await api.resetPassword(email); msg.style.color = "var(--good)"; msg.textContent = "If an account exists for that email, a reset link is on its way. Check your inbox."; }
+    catch(e){ msg.textContent = e.message; }
+    btn.disabled = false; return; }
+  const password = $("#auPass").value;
   if(!email || !password || (up && !$("#auName").value.trim())){ msg.textContent = "Fill in every field."; return; }
   if(up && password.length < 8){ msg.textContent = "Use a password of at least 8 characters."; return; }
+  if(up && password !== $("#auPass2").value){ msg.textContent = "The two passwords do not match."; return; }
   btn.disabled = true; msg.textContent = "";
   try{
     if(up){ const out = await api.signUp({email,password,name:$("#auName").value.trim(),role:$("#auRole").value});
@@ -352,6 +514,10 @@ async function submitAuth(){ const up = S.authTab === "up", msg = $("#authMsg"),
     else await enter(await api.signIn(email,password));
   }catch(e){ btn.disabled = false; msg.textContent = e.message; }
 }
+async function submitNewPassword(){ const a = $("#npPass").value, b = $("#npPass2").value, msg = $("#npMsg");
+  if(a.length < 8){ msg.textContent = "Use a password of at least 8 characters."; return; }
+  if(a !== b){ msg.textContent = "The two passwords do not match."; return; }
+  try{ await api.updatePassword(a); S.recovery = false; render(); }catch(e){ msg.textContent = e.message; } }
 
 /* ---------- chart hover ---------- */
 document.addEventListener("mousemove", ev => { const box = ev.target.closest && ev.target.closest(".chart"); document.querySelectorAll(".chart .tip").forEach(t => { if(!box || t.parentNode !== box){ t.hidden = true; const l = t.parentNode.querySelector(".xh"); if(l) l.setAttribute("visibility","hidden"); } });
@@ -363,30 +529,42 @@ document.addEventListener("mousemove", ev => { const box = ev.target.closest && 
   tip.hidden = false; const left = px / W * rc.width; tip.style.left = (left > rc.width/2 ? left - tip.offsetWidth - 12 : left + 12) + "px"; tip.style.top = "8px"; });
 
 /* ---------- events ---------- */
+const blankSheet = () => ({client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null});
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if(!b) return; const a = b.dataset.act, id = b.dataset.id, sh = S.sheet;
   if(a==="authTab"){ S.authTab = id; render(); }
-  else if(a==="signout"){ api.signOut().finally(() => { S.user = null; S.sheet = {client:"",name:"",baseUrl:"",rows:[],results:null,mode:"",runId:null}; render(); }); }
+  else if(a==="demoEnter"){ b.disabled = true; api.signIn().then(enter); }
+  else if(a==="signout"){ api.signOut().finally(() => { S.user = null; S.recovery = false; S.sheet = blankSheet(); render(); }); }
   else if(a==="refresh"){ b.disabled = true; loadAll().then(render); }
   else if(a==="dismiss"){ S.error = ""; render(); }
   else if(a==="runGate") runGate(b);
-  else if(a==="loadSample"){ setRows(SAMPLE_ROWS, "Sample rows loaded. They are fictional and have no live site, so the gate uses the evidence written in the sheet."); if(!S.sheet.name) S.sheet.name = "Sample blog QC sheet"; if(!S.sheet.client) S.sheet.client = "Sample client"; render(); }
+  else if(a==="openRun") openRun(id, b);
+  else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; syncRun(); render(); }
+  else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
+  else if(a==="loadSample"){ setRows(SAMPLE_ROWS, "Sample rows. They are fictional and have no live site, so the gate uses the evidence written in the sheet.", {sample:true,baseUrl:""}); if(!S.sheet.name) S.sheet.name = "Sample blog QC sheet"; if(!S.sheet.client) S.sheet.client = "Sample client"; render(); }
   else if(a==="dropFalse"){ const ids = sh.results.filter(x=>verdict(x)==="false_flag").map(x=>x.id);
     sh.rows = sh.rows.filter(r=>!ids.includes(r.id)); sh.results = sh.results.filter(x=>!ids.includes(x.id)); syncRun(); render(); }
   else if(a==="markFixed"){ const x = sh.results.find(y=>String(y.id)===id); if(x) x.done = true; syncRun(); render(); }
-  else if(a==="copyReport"){ try{ navigator.clipboard.writeText(reportText()).then(()=>{ b.textContent="Copied"; },()=>{ b.textContent="Copy failed"; }); }catch(e){ b.textContent="Copy failed"; } }
+  else if(a==="copyReport") copyText(summaryText(), b, "Copied");
+  else if(a==="downloadCsv"){ if(api.kind==="demo") copyText(reportCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} gate report`) + ".csv", reportCsv(), "text/csv;charset=utf-8"); }
+  else if(a==="printReport") window.print();
   else if(a==="importPaste"){ const t = $("#impPaste").value; if(!t.trim()){ setStatus("#impStatus","Paste the rows first, including the header row."); return; }
-    const err = importAoa(textToAoa(t)); if(err) setStatus("#impStatus",err); else render(); }
+    const err = importAoa(textToAoa(t)); if(err) setStatus("#impStatus",err); else { S.showPaste = false; render(); } }
 });
-document.addEventListener("submit", ev => { ev.preventDefault(); if(ev.target.id==="checkForm") addCheck(); else if(ev.target.id==="authForm") submitAuth(); });
+document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.target.id;
+  if(id==="profileForm"){ const c = S.histClient, text = $("#profileText").value.trim().slice(0,2000);
+    api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
+  if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
   if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
+  else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }
   else if(t.dataset && t.dataset.sheet){ S.sheet[t.dataset.sheet] = t.value.trim(); }
+  else if(t.dataset && t.dataset.qc){ S.sheet.qc = S.sheet.qc || {}; S.sheet.qc[t.dataset.qc] = t.checked; syncRun(); render(); }
   else if(t.dataset && t.dataset.toggle){ const c = chk(t.dataset.toggle); if(c){ c.on = t.checked; api.update("checks", c.dbid, {active:c.on}).catch(fail); } }
   else if(t.dataset && t.dataset.proc){ const [client,code] = t.dataset.proc.split("|"); S.proc[t.dataset.proc] = t.value; render();
     api.setProc({client_id:S.clientIds[client],check_code:code,status:t.value}).catch(fail); }
-  else if(t.id==="impFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else render(); }).catch(e => setStatus("#impStatus",e.message)); }
-  else if(t.id==="gscFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = mergeGsc(aoa); if(err) setStatus("#impStatus",err); else render(); }).catch(e => setStatus("#impStatus",e.message)); }
+  else if(t.id==="impFile" && t.files && t.files[0]){ const f = t.files[0]; fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = f.name.replace(/\.[^.]+$/,""); render(); } }).catch(e => setStatus("#impStatus",e.message)); }
+  else if(t.id==="gscFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = mergeGsc(aoa); if(err) setStatus("#gateStatus",err); else render(); }).catch(e => setStatus("#gateStatus",e.message)); }
 });
 
 /* ---------- boot ---------- */
@@ -403,6 +581,7 @@ document.addEventListener("change", ev => { const t = ev.target;
       if(!window.supabase) await new Promise((res,rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"; s.onload = res; s.onerror = () => rej(new Error("Could not load the Supabase library.")); document.head.appendChild(s); });
     }
     api = window.VakilApi.create();
+    if(api.onRecovery) api.onRecovery(() => { S.recovery = true; render(); });
     const user = await api.session();
     if(user) await enter(user); else { S.booted = true; render(); }
   }catch(e){ $("#root").innerHTML = `<p style="padding:24px">The app could not start: ${esc(e.message)}</p>`; }

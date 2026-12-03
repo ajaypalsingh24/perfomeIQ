@@ -85,3 +85,33 @@ const okRes = await gateFn.POST(req("good")); assert.equal(okRes.status, 200);
 const okBody = await okRes.json();
 assert.equal(okBody.results[0].page.ok, true); assert.equal(okBody.mode, "rules"); assert.match(okBody.aiError, /ANTHROPIC_API_KEY/);
 console.log("Vercel function tests passed.");
+
+// --- Google Sheets / Drive links ---
+const { sheetSource, fetchSheet } = await import("../supabase/functions/_shared/sheet.js");
+const SID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd";
+assert.equal(sheetSource(`https://docs.google.com/spreadsheets/d/${SID}/edit#gid=42`).url, `https://docs.google.com/spreadsheets/d/${SID}/export?format=csv&gid=42`);
+assert.equal(sheetSource(`https://docs.google.com/spreadsheets/d/${SID}/edit?usp=sharing`).url, `https://docs.google.com/spreadsheets/d/${SID}/export?format=csv`);
+assert.equal(sheetSource(`https://drive.google.com/file/d/${SID}/view`).kind, "file");
+assert.equal(sheetSource("https://evil.example/spreadsheets/d/" + SID), null);
+assert.equal(sheetSource("http://docs.google.com/spreadsheets/d/" + SID), null);
+assert.equal(sheetSource("https://docs.google.com/spreadsheets/d/e/short"), null);
+assert.equal((await fetchSheet({ url: "not a link" })).status, 400);
+const CSV = "URL,Flag\n/a,Thin – content\n";
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u.includes("/export?format=csv&gid=1")) return new Response(null, { status: 307, headers: { location: "https://doc-0a-sheets.googleusercontent.com/export/abc" } });
+  if (u === "https://doc-0a-sheets.googleusercontent.com/export/abc") return new Response(CSV, { status: 200, headers: { "content-type": "text/csv" } });
+  if (u.includes("/export?format=csv&gid=2")) return new Response(null, { status: 302, headers: { location: "https://accounts.google.com/ServiceLogin?x=1" } });
+  if (u.includes("/export?format=csv&gid=3")) return new Response(null, { status: 302, headers: { location: "https://evil.example/steal" } });
+  if (u.includes("/export?format=csv&gid=4")) return new Response("<html>Sign in</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  throw new Error("unexpected fetch " + u);
+};
+const link = (gid) => ({ url: `https://docs.google.com/spreadsheets/d/${SID}/edit#gid=${gid}` });
+const got = await fetchSheet(link(1));
+assert.equal(got.status, 200);
+assert.equal(new TextDecoder().decode(Uint8Array.from(atob(got.body.base64), (ch) => ch.charCodeAt(0))), CSV);
+assert.equal((await fetchSheet(link(2))).status, 403);
+assert.match((await fetchSheet(link(2))).body.error, /Anyone with the link/);
+assert.equal((await fetchSheet(link(3))).status, 502);
+assert.equal((await fetchSheet(link(4))).status, 403);
+console.log("Sheet link tests passed.");

@@ -7,8 +7,11 @@ create extension if not exists "pgcrypto";
 create table if not exists public.clients (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
+  profile text,                              -- what the AI checks should know about this client
   created_at timestamptz not null default now()
 );
+-- For workspaces created before client notes existed:
+alter table public.clients add column if not exists profile text;
 
 create table if not exists public.checks (
   id uuid primary key default gen_random_uuid(),
@@ -81,7 +84,9 @@ insert into public.checks (code, name, how, type, origin) values
   ('C4','Evidence is available','Fail if the live page could not be read and the row has no evidence of its own.','rule','Core'),
   ('C5','Recommendation is stated','Fail if the row has no recommendation.','rule','Core'),
   ('C6','Stronger URL is kept when two pages overlap','When a row flags duplicate or cannibalising pages, fail if the recommendation removes or noindexes the page that ranks higher.','ai','Core'),
-  ('C7','URL in the deliverable is live','Fail if the URL does not return a 200 page.','rule','Core')
+  ('C7','URL in the deliverable is live','Fail if the URL does not return a 200 page.','rule','Core'),
+  ('C8','Recommendation is not already done','Fail if the live page or the evidence shows that what the recommendation asks for is already in place.','ai','Core'),
+  ('C9','Recommendation is specific to this page','Fail if the recommendation is generic and could be pasted onto any page without change.','ai','Core')
 on conflict (code) do nothing;
 
 -- OPTIONAL: only allow sign-ups from your company domain.

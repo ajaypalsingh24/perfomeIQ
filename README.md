@@ -1,14 +1,20 @@
 # Client ka Vakil
 
-A deliverable QA gate for agencies. Upload a QC sheet or audit and the gate:
+A deliverable QA gate for agencies. Paste the link to a QC sheet or audit and the gate:
 
-1. opens every live URL in the sheet and reads the title, meta description, headings, word count, links and images,
-2. runs a library of checks on every row (fixed rules plus AI checks),
-3. blocks the sheet until wrong flags are removed and risky recommendations are fixed,
-4. saves the run, so each client has a pass/fail history,
-5. raises a **process failure** when the same check fails in three or more runs for one client.
+1. fetches the sheet from Google Sheets or Drive (or takes an upload or pasted rows),
+2. opens every live URL in it and reads the title, meta description, headings, word count, links and images,
+3. runs a library of checks on every row: fixed rules plus AI checks that review as the client's toughest stakeholder,
+4. produces a QC report: a score out of 100, issues by severity (Critical, Major, Minor), a decision, and for every row the problem, what the client will ask and what to do,
+5. blocks the deliverable until wrong flags are removed and open rows are resolved,
+6. takes three sign-offs (L1 self QC, L2 technical and data QC, L3 final business QC) and tracks the agency's 103-item QC checklist, ticking the items it can verify by itself,
+7. saves the run, so each client has a pass/fail history and repeat problems are raised as process failures.
 
-When a client catches an error the gate missed, you add it as a new check and it runs on every future deliverable.
+When a client catches an error the gate missed, you add it as a new check and it runs on every future deliverable. Each client can have notes that the AI checks read on every run.
+
+### What it does not do yet
+
+It reviews sheets row by row. It does not read PDFs, decks or Word files, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API. Those parts of the QC checklist are ticked by people.
 
 ## Run it on your computer (localhost)
 
@@ -39,10 +45,10 @@ The model defaults to `claude-sonnet-5-5`. Set `ANTHROPIC_MODEL` in `.env` to ch
 
 ### Try it
 
-1. Go to **Run the gate**.
-2. Upload a sheet (CSV or Excel) or paste rows from Google Sheets. Needed columns: **URL** and **Flag**. Optional: **Recommendation**, **Page evidence**, **Sessions**. `public/sample-sheet.csv` shows the format.
-3. If the sheet has paths like `/blog/post` instead of full URLs, fill in **Site URL**.
-4. Optional: upload a Search Console pages export to fill sessions from clicks.
+1. Go to **Check a sheet** and enter the client name.
+2. Paste a Google Sheets or Drive link and press **Get the sheet**. The file must be shared as "Anyone with the link can view". Or upload a CSV or Excel file, or paste rows. Needed columns: **URL** and **Flag**. Optional: **Recommendation**, **Page evidence**, **Sessions**. `public/sample-sheet.csv` shows the format.
+3. If the sheet has paths like `/blog/post` instead of full URLs, the tool asks which website they are on.
+4. Optional: add a Search Console pages export to fill sessions from clicks.
 5. Press **Run the gate**.
 
 ### Let teammates on the same Wi-Fi open it
@@ -64,7 +70,7 @@ public/                  the app (plain HTML, CSS and JavaScript; no build step)
   api.js                 data layer with the two backends (local server, Supabase)
   app.js                 screens and logic
 server/local.mjs         local server: sign-up/sign-in, data, live page reading, AI calls
-api/                     Vercel functions: config, run-gate, make-check
+api/                     Vercel functions: config, run-gate, make-check, fetch-sheet
 lib/vercel.js            helpers for the Vercel functions
 supabase/
   schema.sql             tables and row-level security for the hosted version
@@ -72,6 +78,7 @@ supabase/
   functions/_shared/     gate logic shared by the local server, Vercel and Supabase functions
   functions/run-gate/    Supabase edge function (only needed without Vercel)
   functions/make-check/  Supabase edge function (only needed without Vercel)
+  functions/fetch-sheet/ Supabase edge function (only needed without Vercel)
 test/gate.test.mjs       offline test
 ```
 
@@ -136,10 +143,23 @@ git push -u origin main
 
 `.gitignore` already keeps `.env` and `data/` out of the repository. Check `git status` before the first commit to confirm neither is listed.
 
+## Client notes (one-time database update for older workspaces)
+
+Client notes need a `profile` column on the `clients` table. `schema.sql` now creates it. If your Supabase project was set up before this, run this once in the SQL editor:
+
+```sql
+alter table public.clients add column if not exists profile text;
+```
+
+## Password reset (hosted version)
+
+"Forgot your password?" sends a Supabase reset email. For the link in that email to come back to the app, set Authentication > URL configuration > Site URL to your app's address.
+
 ## Security notes
 
 - Passwords are hashed with scrypt and a per-user salt (local server) or handled by Supabase Auth (hosted).
 - The page reader refuses private and local addresses, including after redirects. It does not defend against DNS rebinding; if you host this publicly, put an egress allowlist or proxy in front of it.
+- A Google link is only readable when the file is shared by link, which means anyone holding the link can open it. For confidential client sheets, upload the file instead.
 - Text read from web pages is passed to the AI as data, with an instruction not to follow anything written in it. Treat AI verdicts as a reviewer's opinion: a person still resolves each open row.
 - Client data in a sheet is sent to the Claude API when AI checks run. Check your client agreements before using real sheets.
 - Hosted versions: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.

@@ -9,6 +9,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { callClaude, makeCheck, runGateBatch } from "../supabase/functions/_shared/gate.js";
+import { fetchSheet } from "../supabase/functions/_shared/sheet.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "public");
@@ -37,6 +38,8 @@ const CORE_CHECKS = [
   ["C5", "Recommendation is stated", "Fail if the row has no recommendation.", "rule"],
   ["C6", "Stronger URL is kept when two pages overlap", "When a row flags duplicate or cannibalising pages, fail if the recommendation removes or noindexes the page that ranks higher.", "ai"],
   ["C7", "URL in the deliverable is live", "Fail if the URL does not return a 200 page.", "rule"],
+  ["C8", "Recommendation is not already done", "Fail if the live page or the evidence shows that what the recommendation asks for is already in place.", "ai"],
+  ["C9", "Recommendation is specific to this page", "Fail if the recommendation is generic and could be pasted onto any page without change.", "ai"],
 ];
 const DEMO_RUNS = [
   ["Northwind Finance", "Technical audit", "2026-07-18", 14, 8, { C4: 4, C1: 2 }], ["Hillcrest Stays", "Blog QC sheet, July", "2026-07-24", 20, 9, { C1: 6, C2: 3, C3: 2 }],
@@ -102,7 +105,7 @@ function tooMany(ip) {
 
 // --- tables ---
 const TABLES = {
-  clients: ["name"],
+  clients: ["name", "profile"],
   checks: ["code", "name", "how", "type", "origin", "active"],
   runs: ["client_id", "name", "run_date", "row_count", "pass_count", "fails", "cleared", "mode", "results", "by_name"],
 };
@@ -161,7 +164,7 @@ async function api(req, res, url) {
 
   if (parts[1] === "fn" && req.method === "POST") {
     const b = await readBody(req);
-    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : { status: 404, body: { error: "Unknown function" } };
+    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : { status: 404, body: { error: "Unknown function" } };
     return send(res, out.status, out.body);
   }
 
@@ -180,6 +183,10 @@ async function api(req, res, url) {
       return send(res, 405, { error: "Method not allowed" });
     }
     if (!TABLES[table]) return send(res, 404, { error: "Unknown table" });
+    if (req.method === "GET" && table === "runs" && parts[3]) {
+      const row = db.runs.find((r) => r.id === parts[3]);
+      return row ? send(res, 200, row) : send(res, 404, { error: "Not found" });
+    }
     if (req.method === "GET") {
       const rows = table === "runs" ? db.runs.map(({ results, ...r }) => r) : db[table]; // results are large; not needed for lists
       return send(res, 200, rows);
