@@ -64,3 +64,24 @@ const mk = await makeCheck({ text: "We redirected a page with a live campaign" }
 assert.equal(mk.status, 200); assert.match(mk.body.how, /^Fail if/);
 assert.equal((await makeCheck({ text: "" }, ask)).status, 400);
 console.log("All gate tests passed.");
+
+// --- Vercel functions ---
+process.env.SUPABASE_URL = "https://proj.supabase.test"; process.env.SUPABASE_ANON_KEY = "anon"; delete process.env.ANTHROPIC_API_KEY;
+const cfgFn = await import("../api/config.js");
+const cfgRes = await (await cfgFn.GET()).json();
+assert.equal(cfgRes.BACKEND, "supabase"); assert.equal(cfgRes.FUNCTIONS, "api"); assert.equal(cfgRes.AI, false);
+assert.ok(!JSON.stringify(cfgRes).includes("service"), "no secret keys in public config");
+const gateFn = await import("../api/run-gate.js");
+globalThis.fetch = async (url, opt) => {
+  const u = String(url);
+  if (u === "https://proj.supabase.test/auth/v1/user") return opt.headers.Authorization === "Bearer good" ? Response.json({ id: "u1" }) : new Response("{}", { status: 401 });
+  if (u === "https://site.test/blog/a") return new Response(HTML, { status: 200, headers: { "content-type": "text/html" } });
+  throw new Error("unexpected fetch " + u);
+};
+const req = (token) => new Request("https://app.test/api/run-gate", { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: JSON.stringify({ rows: [rows[0]], baseUrl: "https://site.test", checks }) });
+assert.equal((await gateFn.POST(req(""))).status, 401);
+assert.equal((await gateFn.POST(req("bad"))).status, 401);
+const okRes = await gateFn.POST(req("good")); assert.equal(okRes.status, 200);
+const okBody = await okRes.json();
+assert.equal(okBody.results[0].page.ok, true); assert.equal(okBody.mode, "rules"); assert.match(okBody.aiError, /ANTHROPIC_API_KEY/);
+console.log("Vercel function tests passed.");

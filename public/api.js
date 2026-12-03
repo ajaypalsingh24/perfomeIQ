@@ -49,12 +49,21 @@
       },
       async signIn(email, password) { const r = await sb.auth.signInWithPassword({ email, password }); if (r.error) throw new Error(r.error.message); return toUser(r.data.user); },
       async signOut() { await sb.auth.signOut(); },
-      async aiOn() { return null; }, // not exposed by the edge functions
+      async aiOn() { return typeof cfg.AI === "boolean" ? cfg.AI : null; },
       async list(t) { return ok(await sb.from(t).select(t === "runs" ? "id,client_id,name,run_date,row_count,pass_count,fails,cleared,mode,by_name,created_at" : "*")); },
       async insert(t, o) { return ok(await sb.from(t).insert(o).select().single()); },
       async update(t, id, o) { return ok(await sb.from(t).update(o).eq("id", id)); },
       async setProc(o) { return ok(await sb.from("process_status").upsert(o)); },
       async fn(n, b) {
+        if (cfg.FUNCTIONS === "api") { // functions hosted next to the web app (Vercel)
+          const s = await sb.auth.getSession(), token = s.data.session && s.data.session.access_token;
+          if (!token) throw new Error("Your session has ended. Sign in again.");
+          const res = await fetch("/api/" + n, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(b) });
+          let data = null;
+          try { data = await res.json(); } catch (e) { /* empty body */ }
+          if (!res.ok) throw new Error((data && data.error) || "Request failed (" + res.status + ")");
+          return data;
+        }
         const r = await sb.functions.invoke(n, { body: b });
         if (r.error) {
           let msg = r.error.message;

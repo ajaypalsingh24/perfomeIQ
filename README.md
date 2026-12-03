@@ -40,7 +40,7 @@ The model defaults to `claude-sonnet-5-5`. Set `ANTHROPIC_MODEL` in `.env` to ch
 ### Try it
 
 1. Go to **Run the gate**.
-2. Upload a sheet (CSV or Excel) or paste rows from Google Sheets. Needed columns: **URL** and **Flag**. Optional: **Recommendation**, **Page evidence**, **Sessions**. `web/sample-sheet.csv` shows the format.
+2. Upload a sheet (CSV or Excel) or paste rows from Google Sheets. Needed columns: **URL** and **Flag**. Optional: **Recommendation**, **Page evidence**, **Sessions**. `public/sample-sheet.csv` shows the format.
 3. If the sheet has paths like `/blog/post` instead of full URLs, fill in **Site URL**.
 4. Optional: upload a Search Console pages export to fill sessions from clicks.
 5. Press **Run the gate**.
@@ -60,48 +60,68 @@ Runs the gate logic offline with a stand-in network and a stand-in AI reply.
 ## What is in the box
 
 ```
-web/                     the app (plain HTML, CSS and JavaScript; no build step)
-  config.js              which backend to use: "local" or "supabase"
-  api.js                 data layer with the two backends
+public/                  the app (plain HTML, CSS and JavaScript; no build step)
+  api.js                 data layer with the two backends (local server, Supabase)
   app.js                 screens and logic
 server/local.mjs         local server: sign-up/sign-in, data, live page reading, AI calls
+api/                     Vercel functions: config, run-gate, make-check
+lib/vercel.js            helpers for the Vercel functions
 supabase/
   schema.sql             tables and row-level security for the hosted version
   seed_demo.sql          optional fictional demo data
-  functions/_shared/     gate logic shared by the local server and the edge functions
-  functions/run-gate/    edge function: read pages, run checks
-  functions/make-check/  edge function: turn a client objection into a check
+  functions/_shared/     gate logic shared by the local server, Vercel and Supabase functions
+  functions/run-gate/    Supabase edge function (only needed without Vercel)
+  functions/make-check/  Supabase edge function (only needed without Vercel)
 test/gate.test.mjs       offline test
 ```
 
-## Deploy it (two options)
+The web app asks `/api/config` which backend to use, so the same code runs on localhost and on Vercel with no file edits.
 
-### Option A: host the local server as it is (fastest)
+## Deploy on Vercel (with Supabase as the database)
 
-The local server is a normal Node app. Any host that runs Node and gives you a persistent disk works (Render, Railway, Fly.io, a VPS).
+Vercel runs the web app and the functions. It has no disk to keep data on, so accounts and history live in a Supabase project.
 
-- Start command: `npm start`
-- Environment: `HOST=0.0.0.0`, `PORT` (if the host sets one), `ANTHROPIC_API_KEY`, `ALLOWED_EMAIL_DOMAIN`
-- Mount a persistent disk at `data/`. Without one, accounts and history are lost on every redeploy.
-- Put it behind HTTPS (most hosts do this for you). Passwords are sent to the server on sign-in, so do not run it on plain HTTP outside your own network.
+> The functions are covered by the offline tests. The full path (Supabase sign-up, tables, a live Vercel deploy) has not been run end to end yet; check it on first deploy.
 
-Good for a hackathon demo and a small team. Data is one JSON file, so it is not built for many people writing at once.
+**1. Database and login (Supabase)**
 
-### Option B: Supabase + static hosting (proper database and auth)
+1. Create a project at supabase.com.
+2. Open the SQL editor and run `supabase/schema.sql`. Optionally run `supabase/seed_demo.sql` for fictional demo data.
+3. Authentication settings: decide whether new users must confirm their email. For a demo, turning confirmation off lets people sign in straight after sign-up.
+4. Project settings > API: copy the **Project URL** and the **anon public** key.
 
-> This path has not been run against a live Supabase project yet. The gate logic it uses is the same code the local server runs and the tests cover; the SQL, auth and function wiring should be checked on first deploy.
+**2. Web app and functions (Vercel)**
 
-1. **Create a Supabase project.** In the SQL editor, run `supabase/schema.sql`. Optionally run `supabase/seed_demo.sql` for demo data.
-2. **Auth settings.** Authentication > URL configuration: add your site URL. Decide whether email confirmation is on. To limit sign-up to your domain, use the commented block at the end of `schema.sql`.
-3. **Deploy the functions** with the Supabase CLI:
-   ```bash
-   supabase link --project-ref <your-project-ref>
-   supabase secrets set ANTHROPIC_API_KEY=<key>
-   supabase functions deploy run-gate
-   supabase functions deploy make-check
-   ```
-4. **Point the web app at Supabase.** In `web/config.js` set `BACKEND: "supabase"` and fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Project settings > API). The anon key is meant to be public. Never put the service-role key or the Claude key in the web folder.
-5. **Host the `web/` folder** on any static host (Netlify, Vercel, Cloudflare Pages). There is no build step; publish directory is `web`.
+1. At vercel.com choose Add New > Project and import this GitHub repository. Framework preset: **Other**. Leave build and output settings empty.
+2. Add environment variables:
+
+   | Name | Value |
+   |---|---|
+   | `SUPABASE_URL` | the Project URL from Supabase |
+   | `SUPABASE_ANON_KEY` | the anon public key from Supabase |
+   | `ANTHROPIC_API_KEY` | your Claude API key (optional; without it AI checks are skipped) |
+   | `ANTHROPIC_MODEL` | optional; defaults to `claude-sonnet-5-5` |
+
+3. Deploy. Vercel gives you an `https://...vercel.app` address.
+
+**3. Connect the two**
+
+In Supabase, Authentication > URL configuration, set the Site URL to your Vercel address so confirmation emails link back to the app.
+
+**4. Check it**
+
+- `https://<your-app>.vercel.app/api/config` should return JSON with `"BACKEND":"supabase"`. An error there names the missing variable.
+- Create an account, load the sample rows on **Run the gate**, and run it.
+
+Never add the Supabase **service-role** key anywhere in this project. It is not needed.
+
+To limit sign-up to your company, use the commented block at the end of `schema.sql`.
+
+## Other ways to host
+
+**The local server as it is** (Render, Railway, Fly.io, a VPS): start command `npm start`, set `ANTHROPIC_API_KEY` and `ALLOWED_EMAIL_DOMAIN`, and mount a persistent disk at `data/`. Without a disk, accounts and history are lost on every restart. On Render and Railway the server listens publicly on its own; elsewhere set `HOST=0.0.0.0`. Use HTTPS.
+
+**Static host plus Supabase edge functions** (no Vercel): deploy `supabase/functions/run-gate` and `make-check` with the Supabase CLI, set the `ANTHROPIC_API_KEY` secret there, fill in `public/config.js` with `BACKEND: "supabase"` and the two Supabase values, and host the `public/` folder.
 
 ## Push this code to GitHub
 
@@ -122,7 +142,7 @@ git push -u origin main
 - The page reader refuses private and local addresses, including after redirects. It does not defend against DNS rebinding; if you host this publicly, put an egress allowlist or proxy in front of it.
 - Text read from web pages is passed to the AI as data, with an instruction not to follow anything written in it. Treat AI verdicts as a reviewer's opinion: a person still resolves each open row.
 - Client data in a sheet is sent to the Claude API when AI checks run. Check your client agreements before using real sheets.
-- Hosted version: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.
+- Hosted versions: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.
 
 ## Known limits and next steps
 

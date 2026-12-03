@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { callClaude, makeCheck, runGateBatch } from "../supabase/functions/_shared/gate.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const WEB = path.join(ROOT, "web");
+const WEB = path.join(ROOT, "public");
 const DATA_DIR = path.join(ROOT, "data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
 
@@ -23,7 +23,8 @@ try {
   }
 } catch { /* no .env file */ }
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || "127.0.0.1";
+// Hosts such as Render need the server to listen on every interface. On your own computer it stays private.
+const HOST = process.env.HOST || (process.env.RENDER || process.env.RAILWAY_ENVIRONMENT ? "0.0.0.0" : "127.0.0.1");
 const DOMAIN = (process.env.ALLOWED_EMAIL_DOMAIN || "").toLowerCase().replace(/^@/, "");
 const ask = (system, user, maxTokens) => callClaude({ key: process.env.ANTHROPIC_API_KEY || "", model: process.env.ANTHROPIC_MODEL || "" }, system, user, maxTokens);
 
@@ -126,6 +127,7 @@ async function api(req, res, url) {
   const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
   const ip = req.socket.remoteAddress || "";
   if (parts[1] === "health") return send(res, 200, { ok: true, ai: Boolean(process.env.ANTHROPIC_API_KEY) });
+  if (parts[1] === "config") return send(res, 200, { BACKEND: "local" });
 
   if (parts[1] === "auth") {
     if (parts[2] === "me" && req.method === "GET") { const u = userFrom(req); return u ? send(res, 200, { user: publicUser(u) }) : send(res, 401, { error: "Not signed in." }); }

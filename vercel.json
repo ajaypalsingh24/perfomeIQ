@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/run-gate.js": { "maxDuration": 120 },
+    "api/make-check.js": { "maxDuration": 60 }
+  }
+}

@@ -390,8 +390,14 @@ document.addEventListener("change", ev => { const t = ev.target;
 });
 
 /* ---------- boot ---------- */
-(async function boot(){ const cfg = window.VAKIL_CONFIG || {};
+(async function boot(){ const cfg = window.VAKIL_CONFIG = window.VAKIL_CONFIG || {};
   try{
+    if(!cfg.BACKEND){ // ask the server which backend this deployment uses
+      let r = null, remote = null;
+      try{ r = await fetch("/api/config"); remote = await r.json(); }catch(e){ /* handled below */ }
+      if(!r || !r.ok) throw new Error((remote && remote.error) || "Could not read /api/config. Is the server running?");
+      Object.assign(cfg, remote);
+    }
     if(cfg.BACKEND === "supabase"){
       if(!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw new Error("config.js is set to supabase but SUPABASE_URL or SUPABASE_ANON_KEY is empty.");
       if(!window.supabase) await new Promise((res,rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"; s.onload = res; s.onerror = () => rej(new Error("Could not load the Supabase library.")); document.head.appendChild(s); });
