@@ -1,0 +1,94 @@
+-- Client ka Vakil: database schema
+-- Run this once in the Supabase SQL editor (Dashboard > SQL editor > New query).
+-- Single workspace: every signed-in user can read and write. Nobody else can.
+
+create extension if not exists "pgcrypto";
+
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.checks (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,                 -- C1, C2 ...
+  name text not null,
+  how text not null,                         -- "Fail if ..."
+  type text not null check (type in ('rule','ai')),
+  origin text not null default 'Core',
+  active boolean not null default true,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.runs (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  name text not null,
+  run_date date not null default current_date,
+  row_count int not null,
+  pass_count int not null,
+  fails jsonb not null default '{}'::jsonb,  -- {"C1": 3, "C2": 1}
+  cleared boolean not null default false,
+  mode text not null default 'ai',           -- 'ai' or 'rules'
+  results jsonb,                             -- rows and per-row results, for audit
+  by_name text,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists runs_client_date on public.runs (client_id, run_date);
+
+create table if not exists public.process_status (
+  client_id uuid not null references public.clients (id) on delete cascade,
+  check_code text not null,
+  status text not null default 'Open' check (status in ('Open','Fix agreed','Fixed')),
+  updated_at timestamptz not null default now(),
+  primary key (client_id, check_code)
+);
+
+-- Row-level security: signed-in users only.
+alter table public.clients enable row level security;
+alter table public.checks enable row level security;
+alter table public.runs enable row level security;
+alter table public.process_status enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['clients','checks','runs','process_status'] loop
+    execute format('drop policy if exists "team read" on public.%I', t);
+    execute format('drop policy if exists "team insert" on public.%I', t);
+    execute format('drop policy if exists "team update" on public.%I', t);
+    execute format('create policy "team read" on public.%I for select to authenticated using (true)', t);
+    execute format('create policy "team insert" on public.%I for insert to authenticated with check (true)', t);
+    execute format('create policy "team update" on public.%I for update to authenticated using (true) with check (true)', t);
+  end loop;
+end $$;
+-- No delete policies: history cannot be deleted from the app.
+
+-- Core checks.
+insert into public.checks (code, name, how, type, origin) values
+  ('C1','Flag matches the live page','Fail if the live page or the sheet evidence contradicts the flag.','ai','Core'),
+  ('C2','No live URL with traffic is taken down','Fail if the recommendation drafts, noindexes, deletes or unpublishes a URL that has sessions.','rule','Core'),
+  ('C3','Recommendation is in proportion to the issue','Fail if a smaller fix would solve the flagged issue.','ai','Core'),
+  ('C4','Evidence is available','Fail if the live page could not be read and the row has no evidence of its own.','rule','Core'),
+  ('C5','Recommendation is stated','Fail if the row has no recommendation.','rule','Core'),
+  ('C6','Stronger URL is kept when two pages overlap','When a row flags duplicate or cannibalising pages, fail if the recommendation removes or noindexes the page that ranks higher.','ai','Core'),
+  ('C7','URL in the deliverable is live','Fail if the URL does not return a 200 page.','rule','Core')
+on conflict (code) do nothing;
+
+-- OPTIONAL: only allow sign-ups from your company domain.
+-- Replace yourcompany.com, then remove the comment markers and run.
+--
+-- create or replace function public.enforce_signup_domain() returns trigger
+-- language plpgsql security definer as $$
+-- begin
+--   if new.email not ilike '%@yourcompany.com' then
+--     raise exception 'Sign-up is limited to yourcompany.com email addresses';
+--   end if;
+--   return new;
+-- end $$;
+-- drop trigger if exists enforce_signup_domain on auth.users;
+-- create trigger enforce_signup_domain before insert on auth.users
+--   for each row execute function public.enforce_signup_domain();

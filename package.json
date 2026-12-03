@@ -1,0 +1,13 @@
+{
+  "name": "client-ka-vakil",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deliverable QA gate for agencies: reads live pages, runs a growing library of checks, tracks pass/fail history per client.",
+  "scripts": {
+    "start": "node server/local.mjs",
+    "start:demo": "node server/local.mjs --demo",
+    "test": "node test/gate.test.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
