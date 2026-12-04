@@ -443,13 +443,28 @@ async function after(step, body, ask) {
   }
 }
 
-// body: { step: "read" | "understand" | "review" | "client" | "revise" | "rewrite", ... }.  ask(system, user, maxTokens) -> text.
+// Facts from live pages, a few at a time, so a tracker's claims can be compared with the site itself.
+async function pages(body) {
+  const list = (Array.isArray(body?.urls) ? body.urls : []).slice(0, 8).map((u) => String(u ?? "").slice(0, 400));
+  const out = await Promise.all(list.map(async (raw) => {
+    const url = resolveUrl(firstUrl(raw), "");
+    if (!url) return { url: raw, ok: false, status: 0, note: "This address is not allowed" };
+    const r = await fetchRaw(url);
+    if (!r.ok) return { url, ok: false, status: r.status, note: r.note };
+    const p = extractPage(r.html, r.finalUrl);
+    return { url, ok: true, status: r.status, finalUrl: r.finalUrl, title: p.title, description: p.metaDescription, h1: p.h1[0] || "", h1Count: p.h1.length, canonical: p.canonical, noindex: /noindex/i.test(p.robots), words: p.words };
+  }));
+  return { status: 200, body: { pages: out } };
+}
+
+// body: { step: "read" | "understand" | "review" | "pages" | "client" | "revise" | "rewrite", ... }.  ask(system, user, maxTokens) -> text.
 // Returns { status, body } ready to send as JSON.
 export async function qc(body, ask) {
   const step = String(body?.step ?? "");
   if (step === "read") return read(body);
   if (step === "understand") return understand(body, ask);
   if (step === "review") return review(body, ask);
+  if (step === "pages") return pages(body);
   if (step === "client" || step === "revise" || step === "rewrite") return after(step, body, ask);
   return { status: 400, body: { error: "Unknown step." } };
 }

@@ -270,6 +270,8 @@ const rd = await qc({ step: "read", url: `https://docs.google.com/document/d/${D
 assert.equal(rd.status, 200); assert.equal(rd.body.kind, "gdoc"); assert.ok(rd.body.words > 200 && rd.body.headings.length === 3);
 assert.equal((await qc({ step: "read", url: "https://docs.google.com/document/d/2AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit" })).status, 422);
 assert.equal((await qc({ step: "nope" })).status, 400);
+const livePg = await qc({ step: "pages", urls: ["https://brand.test/blog/a", "http://10.0.0.1/x", "https://brand.test/gone"] });
+assert.match(livePg.body.pages[0].title, /^Weekend getaways near Mumbai/); assert.equal(livePg.body.pages[0].h1Count, 1); assert.equal(livePg.body.pages[1].ok, false); assert.equal(livePg.body.pages[2].ok, false);
 // after the QC: client questions, corrected rows, a revised part
 const cq = await qc({ step: "client", client: "Brand", name: "Blog tracker", findings: ["Index row 6: meta says Kasol"], summary: "Index | 99 blogs" }, async (sy, u) => { asked = u; return '{"questions":[{"question":"Why does the Coorg page mention Kasol?","about":"Index row 6","why":"Meta names another place","answer":"Copy error, fixed.","fix":"Correct the meta."},{"question":""}]}'; });
 assert.equal(cq.body.questions.length, 1); assert.ok(asked.includes("1. Index row 6") && asked.includes("99 blogs"));
