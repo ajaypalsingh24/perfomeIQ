@@ -272,7 +272,8 @@ Fail a test only when a client reviewer would actually object, and only on evide
 For Q1 use the client name and client_facts: wrong or misspelt brand, product or model names, another brand or client's name left in by mistake, the wrong website or market, claims the brand would not make. Naming a competitor in a comparison is not a failure.
 Reply with JSON only: an array with one object per item:
 {"id": number, "results": [{"check": test code, "status": "pass" | "fail" | "unsure", "note": string}], "remarks": [{"where": string, "problem": string, "fix": string, "severity": "Critical" | "Major" | "Minor", "check": test code}], "summary": string}
-note: under 25 words; empty for pass.
+results: one entry for each test that fails or is unsure. Leave out the tests that pass. note: under 25 words.
+Report each distinct problem once. Do not repeat it under a second test. A problem in a column name, or one that is the same in every row, is reported once, on the first item it appears in.
 remarks: every concrete thing to correct, most serious first, at most 8 per item. where: the column, heading or sentence it sits in, under 10 words. problem: what is wrong, with the evidence, under 25 words. fix: what to write or do instead, as an instruction to the person who made it, under 25 words. Every failed test needs at least one remark. An item that passes every test has no remarks.
 summary: one sentence on the state of this item, under 25 words.`;
 
@@ -363,8 +364,8 @@ async function review(body, ask) {
         if (Object.keys(out[i].measured).length) item.measured = out[i].measured;
         return item;
       });
-      const user = `Tests:\n${tests.map((t) => `${t[0]}: ${t[1]}. ${t[2]}`).join("\n")}\n\nclient: ${str(body?.client, 80) || "not given"}\nclient_facts:\n${str(body?.profile, 2000).trim() || "None supplied."}\n\ndeliverable: ${JSON.stringify(deliverable)}\n${body?.context ? `document_outline:\n${str(body.context, 3000)}\n` : ""}\nItems:\n${JSON.stringify(payload)}`;
-      const parsed = parseJson(await ask(REVIEW_SYSTEM, user, heavy ? 3500 : 5000));
+      const user = `Tests:\n${tests.map((t) => `${t[0]}: ${t[1]}. ${t[2]}`).join("\n")}\n\nclient: ${str(body?.client, 80) || "not given"}\nclient_facts:\n${str(body?.profile, 2000).trim() || "None supplied."}\n\ndeliverable: ${JSON.stringify(deliverable)}\n${body?.context ? `document_outline:\n${str(body.context, 3000)}\n` : ""}${body?.covered ? `already_checked_by_code (these are reported separately; do not report them again):\n${str(body.covered, 1500)}\n` : ""}\nItems:\n${JSON.stringify(payload)}`;
+      const parsed = parseJson(await ask(REVIEW_SYSTEM, user, heavy ? 3500 : 7000));
       const list = Array.isArray(parsed) ? parsed : [parsed];
       for (const i of send) {
         const o = out[i], a = list.find((x) => Number(x && x.id) === o.id);

@@ -476,11 +476,11 @@ const tabList = ns => ns.slice(0,2).join(", ") + (ns.length > 2 ? ` and ${ns.len
 // The ways the brand name is written in running text, most common first: [[form, {n, tabs}]].
 // Web addresses and URL slugs are left out: there it is always lower case.
 function brandForms(){ const sh = S.sheet, key = String(sh.client||"").toLowerCase().replace(/[^a-z0-9]/g,""); if(key.length < 4) return null;
-  const re = new RegExp("^"+key.split("").join("\\s?")+"$","i"), seen = {};
+  const re = new RegExp("^"+key.replace(/s$/,"").split("").join("\\s?")+"s?$","i"), seen = {};
   sh.tabs.forEach(t => { if(t.aoa) t.aoa.forEach(r => r.join(" ").split(/\s+/).forEach(w => { const v = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").replace(/['’]s$/,""); if(/[./@_-]/.test(v) || !re.test(v)) return; const o = seen[v] = seen[v] || {n:0,tabs:new Set()}; o.n++; o.tabs.add(t.name); })); });
   const forms = Object.entries(seen).sort((a,b)=>b[1].n-a[1].n); return forms.length ? forms : null; }
 // Checks decided by code. The same file always gives the same findings.
-function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||""});
+function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind,rows) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||"",rows:rows||[]});
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cell = (x,i) => i < 0 ? "" : (x.r[i]||"").replace(/\s+/g," ").trim(), name = i => c.head[i] || "";
     const over = (i,max) => t.rows.filter(x=>cell(x,i).length > max), lens = (xs,i) => { const l = xs.map(x=>cell(x,i).length); return Math.min(...l) === Math.max(...l) ? `${l[0]}` : `${Math.min(...l)} to ${Math.max(...l)}`; };
     const lt = over(c.iMT,60), ld = over(c.iMD,160);
@@ -491,10 +491,10 @@ function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem
       let last = pub.replace(/[?#].*$/,"").replace(/\/+$/,"").split("/").pop().toLowerCase(); try{ last = decodeURIComponent(last); }catch(e){ /* keep as written */ }
       if(/^https?-/.test(last)){ pasted.push([x.n,last]); return; }
       if(last === plan) return; const tok = v => new Set(v.split("-").filter(w=>w.length > 2)), a = tok(plan), b = tok(last), same = [...a].filter(w=>b.has(w)).length / Math.max(1, Math.min(a.size,b.size));
-      if(same < 0.5) add("B2",t.name,`row ${x.n} · ${name(c.iP)}`,`“${cell(x,c.iT).slice(0,70)}” links to “${last.slice(0,70)}”, which is a different blog.`,"Paste the correct published link, or clear the cell if this blog is not live yet."); else differ.push(x.n); });
-    if(pasted.length) add("B2",t.name,`${rowList(pasted.map(x=>x[0]))} · ${name(c.iP)}`,`${plural(pasted.length,"live address has","live addresses have")} a full link inside the URL, such as “${pasted[0][1].slice(0,60)}”. A link was pasted where the short URL belongs.`,"Correct each URL on the website, redirect the old one, then update these cells.","Major");
-    if(differ.length) add("B3",t.name,`${rowList(differ)} · ${name(c.iP)}`,`The published URL is not the planned URL in ${plural(differ.length,"row","rows")}.`,"Check each is the right page, then update the planned URL so the sheet matches the site.");
-    const messy = t.rows.filter(x=>/[A-Z\s_]/.test((x.r[c.iS]||"").trim())); if(messy.length) add("B3",t.name,`${rowList(messy.map(x=>x.n))} · ${name(c.iS)}`,`The planned URL has a space, capital letter or underscore in ${plural(messy.length,"row","rows")}.`,"Use lower-case words joined by hyphens.");
+      if(same < 0.5) add("B2",t.name,`row ${x.n} · ${name(c.iP)}`,`“${cell(x,c.iT).slice(0,70)}” links to “${last.slice(0,70)}”, which is a different blog.`,"Paste the correct published link, or clear the cell if this blog is not live yet.","","",[x.n]); else differ.push(x.n); });
+    if(pasted.length) add("B2",t.name,`${rowList(pasted.map(x=>x[0]))} · ${name(c.iP)}`,`${plural(pasted.length,"live address has","live addresses have")} a full link inside the URL, such as “${pasted[0][1].slice(0,60)}”. A link was pasted where the short URL belongs.`,"Correct each URL on the website, redirect the old one, then update these cells.","Major","",pasted.map(x=>x[0]));
+    if(differ.length) add("B3",t.name,`${rowList(differ)} · ${name(c.iP)}`,`The published URL is not the planned URL in ${plural(differ.length,"row","rows")}.`,"Check each is the right page, then update the planned URL so the sheet matches the site.","","",differ);
+    const messy = t.rows.filter(x=>/[A-Z\s_]/.test((x.r[c.iS]||"").trim())); if(messy.length) add("B3",t.name,`${rowList(messy.map(x=>x.n))} · ${name(c.iS)}`,`The planned URL has a space, capital letter or underscore in ${plural(messy.length,"row","rows")}.`,"Use lower-case words joined by hyphens.","","",messy.map(x=>x.n));
     const slugs = t.rows.map(x=>cell(x,c.iS)).filter(Boolean), slash = slugs.filter(v=>v.endsWith("/")).length; if(slash && slash < slugs.length) add("B3",t.name,name(c.iS),`${slash} planned URLs end with “/” and ${slugs.length-slash} do not.`,"Pick one style and use it in every row.");
     [[c.iT,"blog title"],[c.iMT,"meta title"],[c.iS,"planned URL"]].forEach(([i,what]) => { if(i < 0) return; const seen = {}; t.rows.forEach(x => { const v = cell(x,i).toLowerCase(); if(v) (seen[v] = seen[v]||[]).push(x.n); });
       Object.values(seen).filter(ns=>ns.length > 1).slice(0,5).forEach(ns => add("B4",t.name,`${rowList(ns)} · ${name(i)}`,`The same ${what} is used in ${ns.length} rows.`,"Keep one. Two pages on the same topic compete with each other in search.")); }); });
@@ -518,18 +518,24 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
   setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS,c.iP].filter(i=>i >= 0);
     t.rows.forEach(x => units.push({tab:t.name,id:units.length+1,n:x.n,label:(x.r[c.iT]||"").trim().slice(0,120),cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,400),role:""})).filter(k=>k.v)})); });
-  const n = units.length, batches = []; for(let i = 0; i < n; i += 8) batches.push(units.slice(i,i+8));
-  const base = {step:"review",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",checks:[],context:"",
+  const n = units.length, batches = []; for(let i = 0; i < n; i += 5) batches.push(units.slice(i,i+5));
+  const base = {step:"review",covered:"Meta title and meta description length. Spaces, capitals and trailing slashes in URLs. A published URL that is written differently from the planned URL, or has a full link pasted inside it. Duplicate rows. Report a published link only when it goes to a different topic or place than the title.",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",checks:[],context:"",
     plan:{type:"other",label:"Blog tracker",what:"Each row is one blog: its title, meta title, meta description, planned URL and the link it was published at.",focus:["Title, meta title and meta description name the same place and topic","Place and brand names are spelt right","Nothing is copied from another row by mistake"]}};
-  const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "";
+  const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "", missed = 0; const A = [];
   const show = () => { if(bar) bar.style.width = Math.round(done/Math.max(1,n)*100) + "%"; setStatus("#gateProgText", done < n ? `AI is reading the tracker: ${done} of ${n} blogs done` : "Saving the report"); };
-  try{ show(); let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++]; let data;
-        for(let t = 0; t < 2 && !data; t++){ try{ data = await api.fn("qc", Object.assign({units:b.map(u=>({id:u.id,label:u.label,cells:u.cells}))}, base)); }catch(e){ if(t || /sign in|session|preview/i.test(e.message)) throw e; } }
-        if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; }
-        (data.results||[]).forEach(o => { const u = b.find(x=>x.id === Number(o.id)); if(u) (o.remarks||[]).forEach(m => F.push({sev:m.severity,tab:u.tab,where:`row ${u.n}${m.where?` · ${m.where}`:""}`,problem:m.problem,fix:m.fix,check:m.check||"Q2",src:/^R/.test(m.check||"")?"rule":"ai",done:false})); });
+  try{ show(); let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++]; let data = null, why = "";
+        for(let t = 0; t < 2 && !data; t++){ try{ const d = await api.fn("qc", Object.assign({units:b.map(u=>({id:u.id,label:u.label,cells:u.cells}))}, base)); if(d && d.mode === "ai") data = d; else why = (d && d.aiError) || "no reply"; }catch(e){ why = e.message; if(/sign in|session|preview|not set/i.test(why)) break; } }
+        if(!data){ missed += b.length; aiError = why; }
+        else data.results.forEach(o => { const u = b.find(x=>x.id === Number(o.id)); if(u) (o.remarks||[]).forEach(m => A.push({sev:m.severity,tab:u.tab,n:u.n,label:m.where||"",problem:m.problem,fix:m.fix,check:m.check||"Q2",src:/^R/.test(m.check||"")?"rule":"ai"})); });
         done += b.length; show(); } };
     await Promise.all([worker(), worker(), worker()]);
-  }catch(e){ mode = "rules"; aiError = e.message; }
+  }catch(e){ missed = n; aiError = e.message; }
+  if(missed >= n && n){ mode = "rules"; } else if(missed){ aiError = `The AI could not read ${missed} of ${n} rows (${aiError.slice(0,80)}). Run the QC again to retry.`; } else aiError = "";
+  // Leave out what a rule already reported for that row, and say a repeated header problem once.
+  const covers = (f,a) => f.src==="rule" && f.tab===a.tab && (f.rows||[]).includes(a.n), heads = {};
+  A.forEach(a => { if(/url|slug|link/i.test(a.label+" "+a.problem.slice(0,60)) && F.some(f => covers(f,a) && (a.sev !== "Critical" || f.sev === "Critical"))) return;
+    if(/header|column name/i.test(a.label)){ const k = a.tab+"|"+a.label.toLowerCase().replace(/[^a-z]/g,""); if(heads[k]) return; heads[k] = 1; F.push({sev:a.sev,tab:a.tab,where:a.label,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); return; }
+    F.push({sev:a.sev,tab:a.tab,where:`row ${a.n}${a.label?` · ${a.label}`:""}`,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); });
   const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
   sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; S.reportFilter = "all";
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
@@ -555,7 +561,7 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
       <div class="counts">${kinds.map(card).join("")}</div>
       <div class="todo"><h4>What to do now</h4><ol>${todo.map(t=>`<li>${t}</li>`).join("")}</ol></div>
       <p class="small muted">${sh.mode==="ai"?"Rule checks ran on every tab and the AI read every tracker row.":"Rule checks ran on every tab. The AI review did not run."} Saved to client history.</p>
-      ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
+      ${sh.aiError?`<p class="note warn">${sh.mode==="ai"?"":"The AI review did not run: "}${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
     </div>${questionsHtml()}<section class="group"><header><h2>Findings <span class="muted num">(${F.length})</span></h2></header>${list || `<p class="note">Nothing matches this filter.</p>`}</section>`; }
