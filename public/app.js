@@ -406,14 +406,14 @@ async function ensureClient(name){ if(S.clientIds[name]) return S.clientIds[name
 function fail(e){ S.error = e && e.message ? e.message : String(e); render(); }
 
 /* ---------- gate run ---------- */
-function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results, qc: sh.qc||{}, approvals: sh.approvals||{}, baseUrl: sh.baseUrl||"", mode: sh.mode||"", aiError: sh.aiError||"", kind: sh.kind||"", plan: sh.plan||null, questions: sh.questions||[]} }; }
+function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results, qc: sh.qc||{}, approvals: sh.approvals||{}, baseUrl: sh.baseUrl||"", mode: sh.mode||"", aiError: sh.aiError||"", kind: sh.kind||"", plan: sh.plan||null, questions: sh.questions||[], brief: sh.brief||null} }; }
 function syncRun(){ const sh = S.sheet; if(!sh.runId || !sh.results) return; const st = runState(), run = S.runs.find(r=>r.id===sh.runId); if(run) run.cleared = st.cleared;
   api.update("runs", sh.runId, st).catch(fail); }
 async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent = "Opening..."; }
   try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
-    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id,questions:d.questions||[],pageNote:d.pageNote||""}; BOOK = null; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
+    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id,questions:d.questions||[],brief:d.brief||null,pageNote:d.pageNote||""}; BOOK = null; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
     if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
-    S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:"",questions:d.questions||[]};
+    S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:"",questions:d.questions||[],brief:d.brief||null};
     S.importNote = ""; S.reportFilter = "all"; if(location.hash === "#gate") render(); else location.hash = "gate";
   }catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Open"; } fail(e); } }
 async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) return;
@@ -445,20 +445,20 @@ async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retu
 }
 // Saves a finished run to the client's history and shows the report.
 async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
-  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; S.reportFilter = "all";
+  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all";
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
   const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length;
   const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails,cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
   sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,cleared:st.cleared,mode,by:S.user.name,at:""});
-  S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
+  S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
 
 /* ---------- a whole workbook: every tab checked, one list of findings ---------- */
 // S.sheet for this kind: kind "book", tabs [{name, kind, aoa, count}], findings [{sev, tab, where, problem, fix, check, src, done}].
 const TYPOS = [["Anwer","Answer"],["Takeway","Takeaway"],["Conclution","Conclusion"],["Introdution","Introduction"],["Recieve","Receive"],["Accomodation","Accommodation"],["Itenary","Itinerary"],["Itinery","Itinerary"],["Seperate","Separate"],["Definately","Definitely"],["Occured","Occurred"],["Enviroment","Environment"],["Goverment","Government"],["Begining","Beginning"],["Untill","Until"]];
-const BOOK_CHECKS = {B7:"Live page matches the sheet",B1:"Meta title and description fit the length",B2:"Published link goes to the right blog",B3:"URLs are clean and consistent",B4:"No duplicate blogs",B5:"No spelling mistakes in the strategies",B6:"Brand name is written one way"};
+const BOOK_CHECKS = {B8:"Status in the sheet matches the findings",B9:"One keyword, one blog idea",B7:"Live page matches the sheet",B1:"Meta title and description fit the length",B2:"Published link goes to the right blog",B3:"URLs are clean and consistent",B4:"No duplicate blogs",B5:"No spelling mistakes in the strategies",B6:"Brand name is written one way"};
 Object.keys(BOOK_CHECKS).forEach(id => { ANYC[id] = {id,name:BOOK_CHECKS[id],how:"",type:"rule",origin:"Core",on:true}; });
-Object.assign(SEV, {B7:"Major",B1:"Minor",B2:"Critical",B3:"Minor",B4:"Major",B5:"Major",B6:"Major"});
+Object.assign(SEV, {B8:"Major",B9:"Minor",B7:"Major",B1:"Minor",B2:"Critical",B3:"Minor",B4:"Major",B5:"Major",B6:"Major"});
 const KIND_SAY = {tracker:"Tracker",strategy:"Strategies",ideas:"Idea lists",other:"Other tabs"};
 function tabKind(aoa){ const h = aoa.slice(0,3).map(r=>r.join(" | ")).join(" | ").toLowerCase();
   return /meta\s*title/.test(h) && /publish|url|slug/.test(h) ? "tracker" : /content outline|word limit|seo inputs/.test(h) ? "strategy" : /keyword/.test(h) && /idea|title|topic|cs link/.test(h) ? "ideas" : "other"; }
@@ -482,12 +482,12 @@ function brandForms(){ const sh = S.sheet, key = String(sh.client||"").toLowerCa
   sh.tabs.forEach(t => { if(t.aoa) t.aoa.forEach(r => r.join(" ").split(/\s+/).forEach(w => { const v = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").replace(/['’]s$/,""); if(/[./@_-]/.test(v) || !re.test(v)) return; const o = seen[v] = seen[v] || {n:0,tabs:new Set()}; o.n++; o.tabs.add(t.name); })); });
   const forms = Object.entries(seen).sort((a,b)=>b[1].n-a[1].n); return forms.length ? forms : null; }
 // Checks decided by code. The same file always gives the same findings.
-function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind,rows) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||"",rows:rows||[]});
+function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind,rows,items) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||"",rows:rows||[],items:items||[]});
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cell = (x,i) => i < 0 ? "" : (x.r[i]||"").replace(/\s+/g," ").trim(), name = i => c.head[i] || "";
     const over = (i,max) => t.rows.filter(x=>cell(x,i).length > max), lens = (xs,i) => { const l = xs.map(x=>cell(x,i).length); return Math.min(...l) === Math.max(...l) ? `${l[0]}` : `${Math.min(...l)} to ${Math.max(...l)}`; };
     const lt = over(c.iMT,60), ld = over(c.iMD,160);
-    if(lt.length) add("B1",t.name,`${rowList(lt.map(x=>x.n))} · ${name(c.iMT)}`,`${plural(lt.length,"meta title is","meta titles are")} ${lens(lt,c.iMT)} characters. Over 60 is usually cut off in search results.`,"Shorten each to 60 characters or fewer, keeping the keyword.");
-    if(ld.length) add("B1",t.name,`${rowList(ld.map(x=>x.n))} · ${name(c.iMD)}`,`${plural(ld.length,"meta description is","meta descriptions are")} ${lens(ld,c.iMD)} characters. Over 160 is usually cut off.`,"Shorten each to 160 characters or fewer.");
+    if(lt.length) add("B1",t.name,`${rowList(lt.map(x=>x.n))} · ${name(c.iMT)}`,`${plural(lt.length,"meta title is","meta titles are")} ${lens(lt,c.iMT)} characters. Over 60 is usually cut off in search results.`,"Shorten each to 60 characters or fewer, keeping the keyword.","","",lt.map(x=>x.n));
+    if(ld.length) add("B1",t.name,`${rowList(ld.map(x=>x.n))} · ${name(c.iMD)}`,`${plural(ld.length,"meta description is","meta descriptions are")} ${lens(ld,c.iMD)} characters. Over 160 is usually cut off.`,"Shorten each to 160 characters or fewer.","","",ld.map(x=>x.n));
     const differ = [], pasted = [];
     t.rows.forEach(x => { const plan = cell(x,c.iS).toLowerCase().replace(/^\/?blog\//,"").replace(/^\/+|\/+$/g,"").replace(/\s+/g,""), pub = (cell(x,c.iP).match(/https?:\/\/\S+/)||[""])[0]; if(!plan || !pub) return;
       let last = pub.replace(/[?#].*$/,"").replace(/\/+$/,"").split("/").pop().toLowerCase(); try{ last = decodeURIComponent(last); }catch(e){ /* keep as written */ }
@@ -502,10 +502,16 @@ function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem
     [[c.iT,"blog title"],[c.iMT,"meta title"],[c.iS,"planned URL"]].forEach(([i,what]) => { if(i < 0) return; const seen = {}; t.rows.forEach(x => { const v = cell(x,i).toLowerCase(); if(v) (seen[v] = seen[v]||[]).push(x.n); });
       Object.values(seen).filter(ns=>ns.length > 1).slice(0,5).forEach(ns => add("B4",t.name,`${rowList(ns)} · ${name(i)}`,`The same ${what} is used in ${ns.length} rows.`,"Keep one. Two pages on the same topic compete with each other in search.")); }); });
   const text = t => t.aoa.map(r=>r.join(" ")).join(" "), strat = sh.tabs.filter(t=>t.kind === "strategy");
-  TYPOS.forEach(([bad,good]) => { const hit = strat.filter(t=>new RegExp("\\b"+bad+"\\b").test(text(t))); if(hit.length) add("B5",plural(hit.length,"strategy tab","strategy tabs"),tabList(hit.map(t=>t.name)),`“${bad}” is misspelt. Writers copy strategy headings into the blog.`,`Change it to “${good}” in every tab.`,"","strategy"); });
+  TYPOS.forEach(([bad,good]) => { const hit = strat.filter(t=>new RegExp("\\b"+bad+"\\b").test(text(t))); if(hit.length) add("B5",plural(hit.length,"strategy tab","strategy tabs"),tabList(hit.map(t=>t.name)),`“${bad}” is misspelt. Writers copy strategy headings into the blog.`,`Change it to “${good}” in every tab.`,"","strategy",[],hit.map(t=>t.name)); });
   const key = String(sh.client||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const kwSeen = {};
+  sh.tabs.forEach(t => { if(t.kind !== "ideas" || !t.aoa) return; const hi = t.aoa.findIndex(r=>/keyword/i.test(r.join("|"))); if(hi < 0) return; const head = t.aoa[hi], iI = head.findIndex(h=>/idea|title|topic/i.test(h)), iK = head.findIndex(h=>/keyword/i.test(h)); if(iI < 0 || iK < 0) return; let idea = "";
+    t.aoa.slice(hi+1).forEach(r => { if((r[iI]||"").trim()) idea = r[iI].replace(/https?:\/\/\S+/g,"").trim(); const k = (r[iK]||"").toLowerCase().replace(/\s+/g," ").trim(); if(!k || !idea || /^https?:/.test(k)) return; (kwSeen[k] = kwSeen[k] || new Map()).set(idea, t.name); }); });
+  const dupKw = Object.entries(kwSeen).filter(([,m])=>m.size > 1);
+  if(dupKw.length){ const tabs = [...new Set(dupKw.flatMap(([,m])=>[...m.values()]))];
+    add("B9",plural(tabs.length,"idea list","idea lists"),tabList(tabs),`${plural(dupKw.length,"keyword is","keywords are")} given to more than one blog idea, such as “${dupKw[0][0]}” (${[...dupKw[0][1].keys()].slice(0,2).map(x=>`“${x.slice(0,50)}”`).join(" and ")}).`,"Give each keyword to one idea. Two blogs on one keyword compete with each other in search.","","ideas",[],tabs); }
   const forms = brandForms();
-  if(forms) forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker"));
+  if(forms) forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker",[],[...o.tabs]));
   return F; }
 function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k), tr = by("tracker"), blogs = tr.reduce((s,t)=>s+(t.count||0),0);
   const parts = [tr.length?`${plural(tr.length,"tracker","trackers")} with ${plural(blogs,"blog","blogs")}`:"", by("strategy").length?plural(by("strategy").length,"content strategy","content strategies"):"", by("ideas").length?plural(by("ideas").length,"idea list","idea lists"):"", by("other").length?plural(by("other").length,"other tab","other tabs"):""].filter(Boolean);
@@ -515,7 +521,7 @@ function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k)
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
 const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
-const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[],pageNote:sh.pageNote||""}; };
+const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[],brief:sh.brief||null,pageNote:sh.pageNote||""}; };
 async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ setStatus("#gateStatus","This is a saved report. Load the file again to run a new check."); return; }
   if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first. It is also how the tool knows the brand name."); const c = $("#impClient"); if(c) c.focus(); return; }
   setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
@@ -571,14 +577,18 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
         }catch(e){ lost += b.length; } seen += b.length; extra += b.length; } };
     await Promise.all([worker(), worker(), worker()]); phase = ""; show();
     if(lost) aiError = (aiError ? aiError + " " : "") + `The AI could not read ${lost} of ${strat.length} strategies.`; }
+  sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const iQ = t.c.head.findIndex(h=>/seo qc|qc status|^status$|approval/i.test(h)); if(iQ < 0) return; const bad = new Set();
+    F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
+    const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
+    F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
   const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
-  sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; S.reportFilter = "all";
+  sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; S.reportFilter = "all";
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
     const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, bad = new Set(F.map(f=>f.tab+"|"+f.where.split(" · ")[0])).size, cleared = !bookOpen();
     const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails,cleared,mode,results:bookState(),by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,cleared,mode,by:S.user.name,at:""});
   }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
-  render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
+  render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
 function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(f=>!f.done), cnt = s => live.filter(f=>f.sev===s).length, open = bookOpen(), flt = S.reportFilter || "all";
   const kindOf = f => f.kind || (sh.tabs.find(t=>t.name===f.tab)||{}).kind || "other";
   const keep = f => flt==="all" || f.sev===flt || kindOf(f)===flt, kinds = ["tracker","strategy","ideas"].filter(k=>sh.tabs.some(t=>t.kind===k));
@@ -587,14 +597,17 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
   const chips = [["all","All",F.length],["Critical","Critical",cnt("Critical")],["Major","Major",cnt("Major")],["Minor","Minor",cnt("Minor")]].concat(kinds.map(k=>[k,KIND_SAY[k],F.filter(f=>kindOf(f)===k).length]));
   const todo = [cnt("Critical")?`<b>Fix the ${plural(cnt("Critical"),"critical finding","critical findings")} first.</b> These are plainly wrong and a client would see them.`:"", cnt("Major")?`<b>Then the ${plural(cnt("Major"),"major finding","major findings")}.</b> Each one says where it is and what to write instead.`:"",
     cnt("Minor")?`<b>${plural(cnt("Minor"),"minor note does","minor notes do")} not block sending.</b> Fix them when you can.`:"", !open?`<b>Send it.</b> Nothing serious is left open.`:""].filter(Boolean);
+  const bs = bookScore();
   const SEC = {Critical:["Critical: fix these first","Plainly wrong. A client would see them."],Major:["Major: fix before sending","Each says where it is and what to write instead."],Minor:["Minor: fix when you can","These do not block sending."]};
   let num = 0; const shown = F.map((f,i)=>({f,i})).filter(o=>keep(o.f));
   const list = ["Critical","Major","Minor"].map(sv => { const items = shown.filter(o=>o.f.sev===sv); if(!items.length) return "";
     return `<section class="group"><header><h2>${SEC[sv][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${SEC[sv][1]}</span></header>${items.map(({f,i}) => `<article class="finding ${SEVP[sv]}${f.done?" done":""}"><p class="small"><span class="fnum">${++num}</span><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <b>${esc(f.tab)}</b>${f.where?` <span class="muted">· ${esc(f.where)}</span>`:""}${f.done?` <span class="pill good">Resolved</span>`:""}</p>
       <p class="fprob">${esc(f.problem)}</p>${f.fix?`<p class="fixbox"><b>Do this:</b> ${esc(f.fix)}</p>`:""}
       <p class="small muted row"><span>${esc(ckName(f.check))} · ${f.src==="rule"?"Rule, same result every time":"AI review, check it if you disagree"}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</p></article>`).join("")}</section>`; }).join("");
-  return `<div class="card report" id="report"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
+  return `<div class="card report" id="report"><div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
       <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
+        <p><span class="stamp ${bs.decision[2]}" style="font-size:13px;padding:2px 11px">${bs.decision[0]}</span> <span class="small muted" style="margin-left:6px">${bs.clean} of ${bs.total} items have no serious problem.${bs.decision[1]?" "+bs.decision[1]:""}</span></p></div>
+        <div class="stack" style="gap:4px;align-items:center">${scoreRing(bs.score, bs.decision[2])}<h4>QC score</h4></div></div>
       <p>${plural(sh.tabs.length,"tab","tabs")} read. ${live.length?`${plural(live.length,"finding","findings")} open: ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor.`:"Nothing is open."}</p>
       <div class="counts">${kinds.map(card).join("")}</div>
       <div class="todo"><h4>What to do now</h4><ol>${todo.map(t=>`<li>${t}</li>`).join("")}</ol></div>
@@ -602,7 +615,7 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
       ${sh.aiError?`<p class="note warn">${sh.mode==="ai"?"":"The AI review did not run: "}${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${questionsHtml()}${list || `<p class="note">Nothing matches this filter.</p>`}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
+    </div>${briefHtml()}${questionsHtml()}${list || `<p class="note">Nothing matches this filter.</p>`}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
 const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
@@ -629,6 +642,28 @@ async function saveFeedback(form){ const c = form.dataset.client, text = ($("#fb
     (S.notes = S.notes||[]).push({id:row.id,client:c,text:text.slice(0,1500),type,about:fails.about,date:today(),by:S.user.name,at:new Date().toISOString()}); render(); toast("Saved to this client's history.");
   }catch(e){ setStatus("#fbStatus","Could not save: " + e.message); } }
 
+/* ---------- the workbook's score, and the reviewer's read ---------- */
+// The rows a finding is about: kept on the finding, or read back from "rows 6, 15 and 3 more".
+const itemRows = f => (f.rows && f.rows.length) ? f.rows : ((String(f.where||"").match(/^rows? ([\d, ]+)/)||["",""])[1].split(",").map(Number).filter(Boolean));
+// Score = the share of items (each blog in a tracker, each other tab) with no open critical or major finding.
+function bookScore(){ const sh = S.sheet, total = sh.tabs.reduce((s,t)=>s+(t.kind==="tracker" ? (t.count||0) : 1),0), bad = new Set();
+  sh.findings.forEach(f => { if(f.done || f.sev==="Minor") return; const rows = itemRows(f);
+    if(f.items && f.items.length) f.items.forEach(k=>bad.add(k)); else if(rows.length) rows.forEach(n=>bad.add(f.tab+"#"+n)); else bad.add(f.tab); });
+  const hit = Math.min(bad.size,total), score = total ? Math.round(100*(1-hit/total)) : null, crit = sh.findings.some(f=>!f.done && f.sev==="Critical");
+  const decision = crit ? ["Rejected","A critical finding is open.","false_flag"] : score == null ? ["Verification required","","manual"] : score < 70 ? ["Rejected","Too many items have a serious problem.","false_flag"]
+    : score < 85 ? ["Major corrections required","","fix"] : bookOpen() ? ["Minor corrections required","","fix"] : ["Approved","","pass"];
+  return {score, decision, clean: total-hit, total}; }
+function briefHtml(){ const sh = S.sheet, b = sh.brief;
+  if(sh.asking) return `<p class="note" id="brief">An AI is now reading the file the way the client will. Its read of the work and the client's likely questions appear here in a few seconds.</p>`;
+  if(!b || !(b.state || b.pattern || b.prevent)) return "";
+  return `<section class="group" id="brief"><div class="card brief"><h4>The reviewer's read</h4><dl class="kv">${b.state?`<dt>Where it stands</dt><dd>${esc(b.state)}</dd>`:""}${b.pattern?`<dt>The pattern behind it</dt><dd>${esc(b.pattern)}</dd>`:""}${b.prevent?`<dt>How to stop it next time</dt><dd>${esc(b.prevent)}</dd>`:""}</dl>
+    <p class="small muted">An AI's judgement from the findings below. Weigh it against what you know of the account.</p></div></section>`; }
+// After every run the AI reads the file once more, as the client: its read of the work, and the questions it would send back.
+async function autoClient(){ const sh = S.sheet; if(api.kind==="demo" || sh.mode !== "ai" || (sh.kind !== "book" && sh.kind !== "any")) return; sh.asking = true; render();
+  try{ const d = await api.fn("qc",{step:"client",client:sh.client,name:sh.name,profile:clientFacts(sh.client),findings:openFindings(),summary:deliverableSummary()});
+    if(S.sheet === sh){ sh.questions = d.questions || []; sh.brief = d.brief || null; saveAfter(); } }catch(e){ /* the button "What will the client ask?" is still there */ }
+  sh.asking = false; if(S.sheet === sh) render(); }
+
 /* ---------- after the QC: the client's questions, a corrected file, downloads ---------- */
 // BOOK holds the workbook as it was loaded, so a corrected copy can be built from it. It is not saved with the run.
 let BOOK = null;
@@ -648,7 +683,7 @@ function deliverableSummary(){ const sh = S.sheet, out = [];
 function saveAfter(){ const sh = S.sheet; if(sh.kind==="book"){ if(sh.runId) api.update("runs", sh.runId, {results: bookState()}).catch(()=>{}); } else syncRun(); }
 async function askClient(btn){ const sh = S.sheet; btn.disabled = true; btn.textContent = "Reading it as the client...";
   try{ const d = await api.fn("qc",{step:"client",client:sh.client,name:sh.name,profile:clientFacts(sh.client),findings:openFindings(),summary:deliverableSummary()});
-    sh.questions = d.questions || []; saveAfter(); render(); const q = $("#clientQ"); if(q && q.scrollIntoView) q.scrollIntoView({block:"start"});
+    sh.questions = d.questions || []; if(d.brief) sh.brief = d.brief; saveAfter(); render(); const q = $("#clientQ"); if(q && q.scrollIntoView) q.scrollIntoView({block:"start"});
     if(!sh.questions.length) toast("No questions came back. Try again.");
   }catch(e){ btn.disabled = false; btn.textContent = "What will the client ask?"; setStatus("#reportStatus", e.message); } }
 function questionsHtml(){ const qs = S.sheet.questions; if(!qs || !qs.length) return "";
@@ -663,6 +698,7 @@ function addSheet(wb, name, ws){ const i = wb.SheetNames.indexOf(name); if(i >= 
 function reportXlsx(){ const sh = S.sheet, wb = XLSX.utils.book_new(), book = sh.kind==="book";
   addSheet(wb, "QC findings", sheetOf(book ? bookAoa() : anyAoa(), book ? [10,22,34,70,60,34,12,10] : [6,40,10,10,10,26,70,60,30,40]));
   if(sh.questions && sh.questions.length) addSheet(wb, "Client questions", sheetOf(questionsAoa(), [6,60,24,50,60,50]));
+  if(sh.brief) addSheet(wb, "In short", sheetOf([["Where it stands",sh.brief.state||""],["The pattern behind it",sh.brief.pattern||""],["How to stop it next time",sh.brief.prevent||""]], [26,110]));
   downloadBytes(fileSafe(`${sh.client} ${sh.name} QC report`) + ".xlsx", XLSX.write(wb,{type:"array",bookType:"xlsx"}), XLSX_TYPE); }
 // A copy of the loaded workbook with the corrections written into its cells, plus a tab that lists every change.
 // Formulas and links are kept. Colours and bold are not: this library cannot write them.
@@ -861,7 +897,7 @@ function anyReportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(ver
       ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${questionsHtml()}${groups || `<p class="note">Nothing matches this filter.</p>`}
+    </div>${briefHtml()}${questionsHtml()}${groups || `<p class="note">Nothing matches this filter.</p>`}
     <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 function remarksText(x, row){ const rem = x.remarks||[], extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note);
   return [row.label].concat(rem.map((m,i)=>`${i+1}. [${m.severity}] ${m.where?m.where+": ":""}${m.problem}${m.fix?" Do this: "+m.fix:""}`), extra.map(([id,r])=>`- ${r.s==="fail"?"Failed":"Verify"}: ${ckName(id)}. ${r.note}`)).join("\n"); }
@@ -1088,7 +1124,7 @@ function render(){
 function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "overview"; }
 function setStatus(id, text){ const el = $(id); if(el) el.textContent = text; }
 window.addEventListener("hashchange", () => { render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); loadDraft(); S.aiOn = await api.aiOn(); S.booted = true;
+async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
   if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.src) understand(); else render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";

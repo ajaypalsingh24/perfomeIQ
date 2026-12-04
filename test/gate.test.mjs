@@ -274,7 +274,7 @@ const livePg = await qc({ step: "pages", urls: ["https://brand.test/blog/a", "ht
 assert.match(livePg.body.pages[0].title, /^Weekend getaways near Mumbai/); assert.equal(livePg.body.pages[0].h1Count, 1); assert.equal(livePg.body.pages[1].ok, false); assert.equal(livePg.body.pages[2].ok, false);
 // after the QC: client questions, corrected rows, a revised part
 const cq = await qc({ step: "client", client: "Brand", name: "Blog tracker", findings: ["Index row 6: meta says Kasol"], summary: "Index | 99 blogs" }, async (sy, u) => { asked = u; return '{"questions":[{"question":"Why does the Coorg page mention Kasol?","about":"Index row 6","why":"Meta names another place","answer":"Copy error, fixed.","fix":"Correct the meta."},{"question":""}]}'; });
-assert.equal(cq.body.questions.length, 1); assert.ok(asked.includes("1. Index row 6") && asked.includes("99 blogs"));
+assert.equal(cq.body.questions.length, 1); assert.deepEqual(cq.body.brief, { state: "", pattern: "", prevent: "" }); assert.ok(asked.includes("1. Index row 6") && asked.includes("99 blogs"));
 const rvz = await qc({ step: "revise", units: [{ id: 6, cells: [{ h: "Meta title", v: "Best Time to Visit Coorg & How to Reach Kasol Easily" }, { h: "URL", v: "x" }], remarks: ["Meta says Kasol; blog is Coorg."] }, { id: 7, cells: [], remarks: [] }] },
   async () => '[{"id":6,"changes":[{"column":"Meta title","value":"Best Time to Visit Coorg & How to Reach Coorg Easily","why":"Wrong place"},{"column":"Made up","value":"x"},{"column":"URL","value":"x"}]},{"id":99,"changes":[]}]');
 assert.deepEqual(rvz.body.rows, [{ id: 6, changes: [{ column: "Meta title", value: "Best Time to Visit Coorg & How to Reach Coorg Easily", why: "Wrong place" }] }]);

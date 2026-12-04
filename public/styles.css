@@ -252,3 +252,9 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 .fprob{font-size:15.5px;line-height:1.45}
 .fixbox{background:var(--bg,#f5f5f2);border-radius:10px;padding:8px 12px;font-size:14px}
 #fbForm textarea{width:100%}
+/* the reviewer's read */
+.brief{border-left:4px solid var(--violet,#5b4bdb)}
+.brief dl.kv dt{font-weight:600}
+/* report actions sit together on the left and wrap; the decision stamp clears the headline */
+.report .row.noprint>.row{justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.report .headline+p{margin-top:10px}
