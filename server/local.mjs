@@ -1,4 +1,4 @@
-// Local server for Client ka Vakil. No dependencies: needs Node 18 or newer.
+// Local server for PerformIQ. No dependencies: needs Node 18 or newer.
 //   npm start            -> http://localhost:3000
 //   npm run start:demo   -> same, and adds fictional demo data on first run
 // Serves the web app, keeps data in data/db.json, handles sign-up and sign-in,
@@ -231,6 +231,6 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, { error: (e && e.message) || "Server error" });
   }
 }).listen(PORT, HOST, () => {
-  console.log(`Client ka Vakil is running at http://localhost:${PORT}`);
+  console.log(`PerformIQ is running at http://localhost:${PORT}`);
   console.log(process.env.ANTHROPIC_API_KEY ? "AI checks: on" : "AI checks: off (set ANTHROPIC_API_KEY in .env to turn them on). Rule checks and live page reading still work.");
 });

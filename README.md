@@ -1,4 +1,4 @@
-# Client ka Vakil
+# PerformIQ
 
 A deliverable QA gate for agencies. It works in two ways, and picks the right one by itself.
 
@@ -156,7 +156,7 @@ To limit sign-up to your company, use the commented block at the end of `schema.
 ```bash
 git init
 git add .
-git commit -m "Client ka Vakil: deliverable QA gate"
+git commit -m "PerformIQ: deliverable QA gate"
 git branch -M main
 git remote add origin https://github.com/ajaypalsingh24/perfomeIQ.git
 git push -u origin main

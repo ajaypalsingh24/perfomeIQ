@@ -1,4 +1,4 @@
--- Client ka Vakil: database schema
+-- PerformIQ: database schema
 -- Run this once in the Supabase SQL editor (Dashboard > SQL editor > New query).
 -- Single workspace: every signed-in user can read and write. Nobody else can.
 

@@ -1,5 +1,5 @@
 "use strict";
-/* Client ka Vakil web app. Views render from the in-memory state S, which is loaded from the backend (see api.js). */
+/* PerformIQ web app. Views render from the in-memory state S, which is loaded from the backend (see api.js). */
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $ = s => document.querySelector(s);
 const fmt = n => Number(n).toLocaleString("en-IN");
@@ -1113,7 +1113,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       ${!up && api.canReset?`<p class="small"><button type="button" class="link" data-act="authTab" data-id="reset">Forgot your password?</button></p>`:""}
       <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
   return `<div class="login">
-    <section class="pitch"><div class="logo"><i>V</i>Client ka Vakil</div>
+    <section class="pitch"><div class="logo"><i>P</i>PerformIQ</div>
       <div class="stack" style="gap:18px"><span class="eyebrow">Deliverable QA gate for agencies</span><h1>Your client should not be your <em>fact-checker.</em></h1><p>Every audit, QC sheet and deck goes through the same gate before it is sent. The gate opens each live page, strikes out wrong flags, stops risky recommendations, and turns every error a client catches into a test that runs forever.</p></div>
       <div class="mock" aria-hidden="true"><div class="row"><span class="mono">Sample report · Blog QC sheet</span><span class="stamp false_flag">Rejected</span></div>
         <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:nowrap">${scoreRing(86,"fix",96)}<div class="stack" style="gap:7px"><span><b>3</b> false flags struck out before the client saw them</span><span><b>7,500</b> sessions a month kept out of risk</span><span><b>9</b> checks on every row</span></div></div></div>
@@ -1127,7 +1127,7 @@ function render(){
   const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
-    <aside class="rail"><div class="logo"><i>V</i>Client ka Vakil</div>
+    <aside class="rail"><div class="logo"><i>P</i>PerformIQ</div>
       <nav>${NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
       <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
