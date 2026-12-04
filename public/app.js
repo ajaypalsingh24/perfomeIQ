@@ -24,7 +24,7 @@ const PROCFIX = {
 };
 let api = null;
 let S = { user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
-  showPaste:false, recovery:false, profiles:{},
+  showPaste:false, recovery:false, profiles:{}, reportFilter:"all",
   sheet:{client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null} };
 
 /* ---------- calculations ---------- */
@@ -195,7 +195,8 @@ function exhibit(x, row, v){ const u = fullUrl(row), all = Object.entries(x.res)
     <div class="cols">
       <div><h4>What the sheet says</h4><p><b>Flag.</b> ${esc(row.flag)}</p><p><b>Recommendation.</b> ${esc(row.rec||"None given")}</p>${Number(row.sessions)?`<p class="small muted num">${fmt(row.sessions)} sessions a month</p>`:""}</div>
       <div><h4>What the gate found</h4><p>${pageLine(x)}</p>
-        ${bad.length ? `<ul class="clean">${bad.map(([id,r])=>`<li><span class="${r.s==="fail"?"failed":"undecided"}">${r.s==="fail"?`Failed · ${sev(id)}`:"Verification required"}:</span> ${RULE[id]?`<span class="mono">${RULE[id]}</span> `:""}${esc((chk(id)||{}).name||id)}${r.note?`. ${esc(r.note)}`:""}</li>`).join("")}</ul>` : noAi.length ? "" : `<p class="small muted">All ${Object.keys(x.res).length} checks passed.</p>`}
+        ${x.res.C1 && x.res.C1.s==="pass" && x.res.C1.fact?`<p><span class="src page">Verified on the live page</span> The flag is true. ${esc(x.res.C1.fact)}</p>`:""}
+        ${bad.length ? `<ul class="clean">${bad.map(([id,r])=>`<li><span class="${r.s==="fail"?"failed":"undecided"}">${r.s==="fail"?`Failed · ${sev(id)}`:"Verification required"}:</span> ${RULE[id]?`<span class="mono">${RULE[id]}</span> `:""}${esc((chk(id)||{}).name||id)}${r.note?`. ${esc(r.note)}`:""}${r.s==="fail"?` <span class="src ${srcOf(id,r)}">${SRC[srcOf(id,r)]}</span>`:""}</li>`).join("")}</ul>` : noAi.length ? "" : `<p class="small muted">All ${Object.keys(x.res).length} checks passed.</p>`}
         ${noAi.length?`<p class="small muted">${plural(noAi.length,"AI check","AI checks")} did not run for this row, so a person has to verify: ${noAi.map(([id])=>esc((chk(id)||{}).name||id)).join("; ")}.</p>`:""}</div>
     </div>
     ${x.objection||x.evidence?`<footer>${x.objection?`<p><b>The client will ask:</b> ${esc(x.objection)}</p>`:""}${x.evidence?`<p><b>Do this:</b> ${esc(x.evidence)}</p>`:""}</footer>`:""}
@@ -206,10 +207,15 @@ function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
   const risk = res.filter(x=>!x.done && x.res.C2 && x.res.C2.s==="fail").reduce((s,x)=>{const r=sh.rows.find(y=>y.id===x.id);return s+(r?Number(r.sessions)||0:0)},0);
   const read = res.filter(x=>x.page && x.page.ok).length;
   const said = [c("false_flag")?`${plural(c("false_flag"),"row is","rows are")} wrong and should be removed`:"", c("fix")?`${plural(c("fix"),"row needs","rows need")} a fix`:"", c("manual")?`${plural(c("manual"),"row needs","rows need")} a person to check`:"", c("pass")?`${plural(c("pass"),"row is","rows are")} safe`:""].filter(Boolean).join(". ");
-  const groups = VORDER.map(k => { const items = res.map((x,i)=>({x,v:vs[i]})).filter(o=>o.v===k); if(!items.length) return "";
+  const hasCrit = x => !x.done && Object.entries(x.res).some(([id,r])=>r.s==="fail" && sev(id)==="Critical");
+  const flt = S.reportFilter || "all", keep = o => flt==="all" || (flt==="critical" ? hasCrit(o.x) : o.v===flt);
+  const tally = {}; res.forEach(x => { if(!x.done) Object.entries(x.res).forEach(([id,r]) => { if(r.s==="fail") tally[id] = (tally[id]||0)+1; }); });
+  const top = Object.entries(tally).sort((p,q)=>q[1]-p[1])[0], onPage = res.filter(x=>x.res.C1 && x.res.C1.src==="page").length;
+  const chips = [["all","All rows",res.length],["critical","Critical",res.filter(hasCrit).length],["false_flag","False flags",c("false_flag")],["fix","Fix",c("fix")],["manual","Verify",c("manual")],["pass","Safe",c("pass")]];
+  const groups = VORDER.map(k => { const items = res.map((x,i)=>({x,v:vs[i]})).filter(o=>o.v===k && keep(o)); if(!items.length) return "";
     const cards = items.map(o=>{const row=sh.rows.find(y=>y.id===o.x.id); return row?exhibit(o.x,row,o.v):""}).join("");
     const head = `<header><h2>${VHEAD[k][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${VHEAD[k][1]}</span></header>`;
-    return k==="pass" ? `<details class="group safe"><summary>${VHEAD[k][0]} (${items.length}). Show these rows</summary><div class="group" style="margin-top:10px">${cards}</div></details>` : `<section class="group">${head}${cards}</section>`; }).join("");
+    return k==="pass" ? `<details class="group safe" ${flt==="pass"?"open":""}><summary>${VHEAD[k][0]} (${items.length}). Show these rows</summary><div class="group" style="margin-top:10px">${cards}</div></details>` : `<section class="group">${head}${cards}</section>`; }).join("");
   const q = qcScore();
   return `<div class="card report" id="report">
       <div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
@@ -219,10 +225,12 @@ function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
         <div class="stack" style="gap:4px;align-items:center">${scoreRing(q.score, q.decision[2])}<h4>QC score</h4></div></div>
       <div class="counts"><div><b>${q.open.Critical}</b><span class="pill crit">Critical</span></div><div><b>${q.open.Major}</b><span class="pill warn">Major</span></div><div><b>${q.open.Minor}</b><span class="pill neutral">Minor</span></div><div><b>${q.verify}</b><span class="small muted">checks to verify by hand</span></div><div><b>${fmt(risk)}</b><span class="small muted">sessions a month at risk in open rows</span></div></div>
       <p class="small muted">${plural(res.length,"row","rows")} checked against ${plural(nChecks,"check","checks")}. ${api.kind==="demo"||sh.sample?"":`${read} of ${res.length} live pages read. `}${sh.mode==="ai"?"Rule checks and AI checks ran.":"Rule checks ran. AI checks did not run."} Saved to client history.</p>
+      ${top||onPage?`<p class="small">${top?`Most common problem: <b>${esc((chk(top[0])||{}).name||top[0])}</b> (${plural(top[1],"row","rows")}). `:""}${onPage?`${plural(onPage,"flag was","flags were")} settled by facts read from the live page, with no AI involved.`:""}</p>`:""}
       ${sh.aiError?`<p class="note warn">AI checks did not run: ${esc(sh.aiError)}</p>`:""}
+      <div class="chips noprint" role="group" aria-label="Show rows">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${res.some((x,i)=>vs[i]==="false_flag"&&!x.done)?`<button class="primary" type="button" data-act="dropFalse">Remove the false flags</button>`:""}
-        <button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download report (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy summary</button></span></div>
-    </div>${groups}${qcHtml()}`; }
+        <button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download report (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="downloadClean" ${res.some((x,i)=>vs[i]==="pass"||x.done)?"":"disabled"}>${api.kind==="demo"?"Copy cleared rows":"Download cleared rows"}</button><button type="button" data-act="copyReport">Copy summary</button></span></div>
+    </div>${groups || `<p class="note">No rows match this filter.</p>`}${qcHtml()}`; }
 V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c=>c.on).length;
   const needBase = n && !sh.sample && api.kind!=="demo" && sh.rows.some(r=>!/^https?:\/\//i.test(r.url));
   return `
@@ -240,6 +248,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     ${S.importNote?`<p class="note">${esc(S.importNote)}</p>`:""}
     ${needBase?`<label>These rows have paths, not full URLs. Which website are they on?<input id="impBase" data-sheet="baseUrl" type="url" value="${esc(sh.baseUrl)}" placeholder="https://www.example.com"></label>`:""}
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
+    <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div>
     <details><summary>Show the ${plural(n,"row","rows")}</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>URL</th><th>Flag</th><th>Recommendation</th><th>Evidence in the sheet</th><th>Sessions / month</th></tr></thead><tbody>
       ${sh.rows.map(r=>`<tr><td class="mono">${esc(r.url)}</td><td>${esc(r.flag)}</td><td>${esc(r.rec)}</td><td class="small muted">${esc(r.snap)}</td><td class="num">${fmt(r.sessions)}</td></tr>`).join("")}
     </tbody></table></div></details>
@@ -249,14 +258,19 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
 };
 
 /* ---------- agency QC checklist, severity and sign-off ---------- */
-const SEV = {C1:"Critical",C2:"Critical",C3:"Major",C4:"Major",C5:"Major",C6:"Critical",C7:"Major",C8:"Major",C9:"Minor"};
+const SEV = {C1:"Critical",C2:"Critical",C3:"Major",C4:"Major",C5:"Major",C6:"Critical",C7:"Major",C8:"Major",C9:"Minor",C10:"Major",C11:"Minor"};
 const sev = id => SEV[id] || "Major";
 // Where each built-in check sits in the agency's QC rule list.
-const RULE = {C1:"SE02",C2:"SE20",C3:"SE21",C4:"EV08",C5:"ST14",C6:"SE14",C7:"EV01",C8:"SE23",C9:"ST02"};
+const RULE = {C1:"SE02",C2:"SE20",C3:"SE21",C4:"EV08",C5:"ST14",C6:"SE14",C7:"EV01",C8:"SE23",C9:"ST02",C10:"DT03",C11:"SE19"};
+// Where a finding came from: a fact read from the live page, a fixed rule, or the AI reviewer.
+const SRC = {page:"Verified on the live page",rule:"Rule",ai:"AI review"};
+const srcOf = (id,r) => r.src || ((chk(id)||{}).type === "rule" ? "rule" : "ai");
 // Built-in checks added after the first release. They are created on first load if the workspace does not have them yet.
 const EXTRA_CORE = [
   {code:"C8",name:"Recommendation is not already done",how:"Fail if the live page or the evidence shows that what the recommendation asks for is already in place.",type:"ai"},
-  {code:"C9",name:"Recommendation is specific to this page",how:"Fail if the recommendation is generic and could be pasted onto any page without change.",type:"ai"}
+  {code:"C9",name:"Recommendation is specific to this page",how:"Fail if the recommendation is generic and could be pasted onto any page without change.",type:"ai"},
+  {code:"C10",name:"No duplicate rows",how:"Fail if another row has the same URL and the same flag.",type:"rule"},
+  {code:"C11",name:"URL is the final address",how:"Fail if the URL redirects to a different address.",type:"rule"}
 ];
 const WEIGHT = {Critical:3,Major:2,Minor:1};
 // QC score: share of check results that pass, weighted by severity. Results that could not be decided are left out.
@@ -337,7 +351,7 @@ async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent =
   try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
     if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
     S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id};
-    S.importNote = ""; if(location.hash === "#gate") render(); else location.hash = "gate";
+    S.importNote = ""; S.reportFilter = "all"; if(location.hash === "#gate") render(); else location.hash = "gate";
   }catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Open"; } fail(e); } }
 async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) return;
   const base = $("#impBase"); if(base) sh.baseUrl = base.value.trim();
@@ -346,23 +360,31 @@ async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retu
   setStatus("#gateStatus","");
   const act = S.checks.filter(c=>c.on).map(c=>({code:c.id,name:c.name,how:c.how,type:c.type}));
   if(!act.length){ setStatus("#gateStatus","Turn on at least one check on the Checks page."); return; }
-  btn.disabled = true; const got = []; let mode = "ai", aiError = "";
+  const seen = {}; sh.rows.forEach(r => { const k = normPath(r.url) + "|" + r.flag.toLowerCase().replace(/\s+/g," ").trim(); r.dup = seen[k] || 0; if(!seen[k]) seen[k] = r.id; });
+  btn.disabled = true; btn.textContent = "Running...";
+  const batches = []; for(let i = 0; i < n; i += 6) batches.push(sh.rows.slice(i,i+6));
+  const got = [], profile = (S.profiles||{})[sh.client] || ""; let mode = "ai", aiError = "", done = 0;
+  const prog = $("#gateProg"), bar = $("#gateBar"); if(prog) prog.hidden = false;
+  const show = () => { if(bar) bar.style.width = Math.round(done/n*100) + "%"; setStatus("#gateProgText", done < n ? `Opening pages and running checks: ${done} of ${n} rows done` : "Saving the report"); };
+  // One retry per batch: a slow page or a busy AI call often succeeds the second time.
+  const runBatch = async rows => { let last; for(let t = 0; t < 2; t++){ try{ const data = await api.fn("run-gate",{rows,baseUrl:sh.baseUrl,checks:act,clientProfile:profile});
+      if(!data || !Array.isArray(data.results)) throw new Error("The server returned an unexpected reply."); return data; }catch(e){ last = e; if(/sign in|session/i.test(e.message)) break; } } throw last; };
+  show();
   try{
-    for(let i = 0; i < n; i += 6){ btn.textContent = `Reading pages and checking rows ${i+1} to ${Math.min(i+6,n)} of ${n}...`;
-      const data = await api.fn("run-gate",{rows:sh.rows.slice(i,i+6),baseUrl:sh.baseUrl,checks:act,clientProfile:(S.profiles||{})[sh.client]||""});
-      if(!data || !Array.isArray(data.results)) throw new Error("The server returned an unexpected reply.");
-      got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } }
+    let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
+      got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
+    await Promise.all([worker(), worker()]);
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id);
       return o ? {id:r.id,res:o.res||{},objection:String(o.objection||""),evidence:String(o.evidence||""),page:o.page||null,done:false}
                : {id:r.id,res:{C0:{s:"skip",note:"No result came back for this row."}},objection:"",evidence:"",page:null,done:false}; });
-    sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {};
+    sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; S.reportFilter = "all";
     const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
     const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
     const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length;
     const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails,cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,cleared:st.cleared,mode,by:S.user.name,at:""});
     S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"});
-  }catch(e){ btn.disabled = false; btn.textContent = "Run the gate"; setStatus("#gateStatus","The gate could not run: " + e.message); }
+  }catch(e){ btn.disabled = false; btn.textContent = "Run the gate"; if(prog) prog.hidden = true; setStatus("#gateStatus","The gate could not run: " + e.message); }
 }
 /* ---------- report output ---------- */
 function summaryText(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), c = k => vs.filter(v=>v===k).length, open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
@@ -375,6 +397,20 @@ function summaryText(){ const sh = S.sheet, res = sh.results, vs = res.map(verdi
       lines.push(`- ${row.url}${x.done?" (resolved)":""}`, `  Flag: ${row.flag}`, ...(why?[`  Problem: ${why}`]:[]), ...(x.evidence?[`  Do this: ${x.evidence}`]:[])); });
     lines.push(""); });
   return lines.join("\n").trim(); }
+// Rows that can go to the client: the ones that passed, plus the ones a person resolved.
+function clearedCsv(){ const sh = S.sheet, head = ["URL","Flag","Recommendation","Sessions per month","Status"];
+  const rows = sh.results.map(x => { const row = sh.rows.find(y=>y.id===x.id), v = verdict(x); if(!row || (v!=="pass" && !x.done)) return null;
+    return [fullUrl(row)||row.url, row.flag, row.rec, row.sessions||"", v==="pass" ? "Passed every check" : "Resolved by a person. Confirm the wording was updated in the sheet."]; }).filter(Boolean);
+  return [head].concat(rows).map(r=>r.map(csvCell).join(",")).join("\r\n"); }
+function toast(msg, actionLabel, fn){ let t = document.getElementById("toast");
+  if(!t){ t = document.createElement("div"); t.id = "toast"; t.className = "noprint"; t.setAttribute("role","status"); document.body.appendChild(t); }
+  t.textContent = ""; const s = document.createElement("span"); s.textContent = msg; t.appendChild(s);
+  if(actionLabel){ const b = document.createElement("button"); b.type = "button"; b.textContent = actionLabel; b.onclick = () => { t.classList.remove("show"); fn(); }; t.appendChild(b); }
+  t.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), actionLabel ? 8000 : 3200); }
+// The sheet in progress survives a page reload within the same browser tab.
+const DRAFT = "vakil-draft-v1";
+function saveDraft(){ try{ if(S.user && S.sheet.rows.length) sessionStorage.setItem(DRAFT, JSON.stringify({u:S.user.id,sheet:S.sheet})); else sessionStorage.removeItem(DRAFT); }catch(e){ /* storage blocked or full */ } }
+function loadDraft(){ try{ const d = JSON.parse(sessionStorage.getItem(DRAFT) || "null"); if(d && d.u === S.user.id && d.sheet && Array.isArray(d.sheet.rows)) S.sheet = d.sheet; }catch(e){ /* ignore */ } }
 function csvCell(v){ v = String(v == null ? "" : v); if(/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
 function reportCsv(){ const sh = S.sheet, head = ["Row","URL","Verdict","Resolved","Flag","Recommendation","Sessions per month","Live page","Highest severity","Failed checks","Verification required","Client will ask","Do this"];
   const rows = sh.results.map(x => { const row = sh.rows.find(y=>y.id===x.id); if(!row) return null; const e = Object.entries(x.res);
@@ -423,7 +459,7 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
     const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes);
     const err = importAoa(aoa, {link});
     if(err){ btn.disabled = false; btn.textContent = "Get the sheet"; setStatus("#impStatus", err); return; }
-    render();
+    render(); toast(`${plural(S.sheet.rows.length,"row","rows")} loaded from the link.`);
   }catch(e){ btn.disabled = false; btn.textContent = "Get the sheet"; setStatus("#impStatus", e.message); }
 }
 const normPath = u => { let p = String(u||"").trim(); try{ p = new URL(p, "https://x.invalid").pathname; }catch(e){} return p.replace(/\/+$/,"") || "/"; };
@@ -445,7 +481,7 @@ async function addCheck(){ const text = $("#ckText").value.trim(), client = $("#
   let n = 1; while(S.checks.some(c=>c.id==="C"+n)) n++;
   try{
     const row = await api.insert("checks",{code:"C"+n,name,how,type:"ai",origin:`Added after a client objection · ${client} · ${fmtD(today())}`,active:true});
-    S.checks.push({id:row.code,dbid:row.id,name:row.name,how:row.how,type:row.type,origin:row.origin,on:row.active}); render();
+    S.checks.push({id:row.code,dbid:row.id,name:row.name,how:row.how,type:row.type,origin:row.origin,on:row.active}); render(); toast("Check added. It runs on every sheet from now on.");
   }catch(e){ fail(e); }
 }
 
@@ -495,11 +531,12 @@ function render(){
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
         ${S.recovery?`<form id="newPassForm" class="card noprint"><h2>Set a new password</h2><div class="grid g2"><label>New password (at least 8 characters)<input id="npPass" type="password" autocomplete="new-password" required minlength="8"></label><label>Type it again<input id="npPass2" type="password" autocomplete="new-password" required minlength="8"></label></div><div class="row"><span class="small" id="npMsg" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Save the new password</button></div></form>`:""}
         ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been through the gate <em>yet.</em></span></h2><p class="muted">Paste the link to a QC sheet or audit. The gate reads each live page, runs ${plural(S.checks.filter(c=>c.on).length,"check","checks")} on every row and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first sheet</button></a></div></div>`:V[r]()}</div></main></div></div>`;
+  saveDraft();
 }
 function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "overview"; }
 function setStatus(id, text){ const el = $(id); if(el) el.textContent = text; }
 window.addEventListener("hashchange", () => { render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); S.aiOn = await api.aiOn(); S.booted = true; render(); }
+async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); loadDraft(); S.aiOn = await api.aiOn(); S.booted = true; render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";
   if(tab === "reset"){
@@ -538,16 +575,19 @@ const blankSheet = () => ({client:"",name:"",baseUrl:"",link:"",sample:false,row
 document.addEventListener("click", ev => { const b = ev.target.closest("[data-act]"); if(!b) return; const a = b.dataset.act, id = b.dataset.id, sh = S.sheet;
   if(a==="authTab"){ S.authTab = id; render(); }
   else if(a==="demoEnter"){ b.disabled = true; api.signIn().then(enter); }
-  else if(a==="signout"){ api.signOut().finally(() => { S.user = null; S.recovery = false; S.sheet = blankSheet(); render(); }); }
+  else if(a==="signout"){ api.signOut().finally(() => { S.user = null; S.recovery = false; S.sheet = blankSheet(); try{ sessionStorage.removeItem(DRAFT); }catch(e){} render(); }); }
   else if(a==="refresh"){ b.disabled = true; loadAll().then(render); }
   else if(a==="dismiss"){ S.error = ""; render(); }
   else if(a==="runGate") runGate(b);
   else if(a==="openRun") openRun(id, b);
-  else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; syncRun(); render(); }
+  else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; syncRun(); render(); toast(id==="L3" ? "L3 signed. Approved for client delivery." : `${id} signed.`); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="loadSample"){ setRows(SAMPLE_ROWS, "Sample rows. They are fictional and have no live site, so the gate uses the evidence written in the sheet.", {sample:true,baseUrl:""}); if(!S.sheet.name) S.sheet.name = "Sample blog QC sheet"; if(!S.sheet.client) S.sheet.client = "Sample client"; render(); }
-  else if(a==="dropFalse"){ const ids = sh.results.filter(x=>verdict(x)==="false_flag").map(x=>x.id);
-    sh.rows = sh.rows.filter(r=>!ids.includes(r.id)); sh.results = sh.results.filter(x=>!ids.includes(x.id)); syncRun(); render(); }
+  else if(a==="dropFalse"){ const ids = sh.results.filter(x=>verdict(x)==="false_flag").map(x=>x.id), before = {rows:sh.rows, results:sh.results};
+    sh.rows = sh.rows.filter(r=>!ids.includes(r.id)); sh.results = sh.results.filter(x=>!ids.includes(x.id)); if(S.reportFilter==="false_flag") S.reportFilter = "all"; syncRun(); render();
+    toast(`${plural(ids.length,"false flag","false flags")} removed from the sheet.`, "Undo", () => { sh.rows = before.rows; sh.results = before.results; syncRun(); render(); }); }
+  else if(a==="filter"){ S.reportFilter = id; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
+  else if(a==="downloadClean"){ if(api.kind==="demo") copyText(clearedCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} cleared rows`) + ".csv", clearedCsv(), "text/csv;charset=utf-8"); }
   else if(a==="markFixed"){ const x = sh.results.find(y=>String(y.id)===id); if(x) x.done = true; syncRun(); render(); }
   else if(a==="copyReport") copyText(summaryText(), b, "Copied");
   else if(a==="downloadCsv"){ if(api.kind==="demo") copyText(reportCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} gate report`) + ".csv", reportCsv(), "text/csv;charset=utf-8"); }

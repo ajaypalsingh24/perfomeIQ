@@ -1,6 +1,6 @@
 // The gate itself: read live pages, run rule checks, ask Claude to run the AI checks.
 // Plain JavaScript shared by the Supabase edge functions (Deno) and the local Node server.
-import { extractPage, isBlockedHost, resolveUrl, runRule } from "./page.js";
+import { extractPage, factCheck, isBlockedHost, resolveUrl, runRule } from "./page.js";
 
 const MAX_ROWS = 8;          // per call; the web app sends batches
 const MAX_BYTES = 1_500_000; // per page
@@ -53,7 +53,7 @@ export async function fetchPage(start) {
       const buf = new Uint8Array(await r.arrayBuffer());
       const page = extractPage(new TextDecoder().decode(buf.slice(0, MAX_BYTES)), url);
       const moved = url !== start ? ` Redirected to ${url}.` : "";
-      return { ok: true, status: r.status, finalUrl: url, note: (page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.") + moved, page };
+      return { ok: true, status: r.status, startUrl: start, finalUrl: url, note: (page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.") + moved, page };
     }
     return { ok: false, status: 0, finalUrl: url, note: "Too many redirects", page: null };
   } catch (e) {
@@ -80,7 +80,7 @@ evidence: the correction to make and the proof to attach, with a safer recommend
 export async function runGateBatch(body, ask) {
   const rows = (Array.isArray(body?.rows) ? body.rows : []).slice(0, MAX_ROWS).map((r) => ({
     id: Number(r.id), url: String(r.url ?? "").slice(0, 500), flag: String(r.flag ?? "").slice(0, 600),
-    rec: String(r.rec ?? "").slice(0, 600), sessions: Number(r.sessions) || 0, snap: String(r.snap ?? "").slice(0, 1500),
+    rec: String(r.rec ?? "").slice(0, 600), sessions: Number(r.sessions) || 0, snap: String(r.snap ?? "").slice(0, 1500), dup: Number(r.dup) || 0,
   }));
   const checks = (Array.isArray(body?.checks) ? body.checks : []).slice(0, 40).map((c) => ({
     code: String(c.code), name: String(c.name ?? "").slice(0, 160), how: String(c.how ?? "").slice(0, 400), type: c.type === "rule" ? "rule" : "ai",
@@ -100,7 +100,7 @@ export async function runGateBatch(body, ask) {
     const f = fetched[i], res = {};
     for (const c of checks.filter((c) => c.type === "rule")) {
       const note = runRule(c.code, r, f);
-      res[c.code] = note === null ? { s: "skip", note: "This rule is not built in." } : { s: note ? "fail" : "pass", note };
+      res[c.code] = note === null ? { s: "skip", note: "This rule is not built in.", src: "rule" } : { s: note ? "fail" : "pass", note, src: "rule" };
     }
     return {
       id: r.id, res, objection: "", evidence: "",
@@ -126,20 +126,37 @@ export async function runGateBatch(body, ask) {
         const a = parsed.find((x) => Number(x.id) === o.id);
         for (const c of aiChecks) {
           const t = a && Array.isArray(a.results) ? a.results.find((z) => z.check === c.code) : null;
-          o.res[c.code] = !t ? { s: "skip", note: "The AI did not return this check." }
-            : t.status === "fail" ? { s: "fail", note: String(t.note ?? "") }
-            : t.status === "unsure" ? { s: "skip", note: String(t.note ?? "Not enough evidence to decide.") }
-            : { s: "pass", note: "" };
+          o.res[c.code] = !t ? { s: "skip", note: "The AI did not return this check.", src: "ai" }
+            : t.status === "fail" ? { s: "fail", note: String(t.note ?? ""), src: "ai" }
+            : t.status === "unsure" ? { s: "skip", note: String(t.note ?? "Not enough evidence to decide."), src: "ai" }
+            : { s: "pass", note: "", src: "ai" };
         }
         if (a) { o.objection = String(a.objection ?? ""); o.evidence = String(a.evidence ?? ""); }
       }
     } catch (e) {
       mode = "rules";
       aiError = (e && e.message) || "unknown error";
-      for (const o of out) for (const c of aiChecks) o.res[c.code] = { s: "skip", note: `AI check did not run: ${aiError.slice(0, 120)}` };
+      for (const o of out) for (const c of aiChecks) o.res[c.code] = { s: "skip", note: `AI check did not run: ${aiError.slice(0, 120)}`, src: "ai" };
     }
   }
-  return { status: 200, body: { results: out, mode, aiError } };
+  // 4. Facts beat opinions: where the live page itself settles whether the flag is true,
+  //    that answer replaces the AI's for the "flag matches the page" check. No AI is needed for it.
+  let facts = 0;
+  if (checks.some((c) => c.code === "C1")) {
+    out.forEach((o, i) => {
+      const f = fetched[i], row = rows[i];
+      let fact = f && f.ok ? factCheck(row.flag, f.page) : null;
+      if (!fact && f && !f.ok && f.status === 404 && /\b(404|not found|dead page|broken page|page is down)\b/i.test(row.flag)) fact = { ok: true, note: "The URL returns 404." };
+      if (!fact) return;
+      facts++;
+      o.res.C1 = fact.ok ? { s: "pass", note: "", src: "page", fact: fact.note } : { s: "fail", note: fact.note, src: "page" };
+      if (!fact.ok) {
+        if (!o.objection) o.objection = "This is not what the live page shows. Was the page opened before this was flagged?";
+        if (!o.evidence) o.evidence = "Remove the row, or correct the flag so it matches the live page.";
+      }
+    });
+  }
+  return { status: 200, body: { results: out, mode, aiError, facts } };
 }
 
 const CHECK_SYSTEM = `A client caught a problem in an SEO agency deliverable. Turn it into a reusable QA test that can run on any future row of a QC sheet or audit. Each row has: url, flag, recommendation, monthly_sessions, sheet_evidence, and data read from the live page (title, meta description, headings, word count, internal links, images).

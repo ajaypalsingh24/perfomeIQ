@@ -40,6 +40,8 @@ const CORE_CHECKS = [
   ["C7", "URL in the deliverable is live", "Fail if the URL does not return a 200 page.", "rule"],
   ["C8", "Recommendation is not already done", "Fail if the live page or the evidence shows that what the recommendation asks for is already in place.", "ai"],
   ["C9", "Recommendation is specific to this page", "Fail if the recommendation is generic and could be pasted onto any page without change.", "ai"],
+  ["C10", "No duplicate rows", "Fail if another row has the same URL and the same flag.", "rule"],
+  ["C11", "URL is the final address", "Fail if the URL redirects to a different address.", "rule"],
 ];
 const DEMO_RUNS = [
   ["Northwind Finance", "Technical audit", "2026-07-18", 14, 8, { C4: 4, C1: 2 }], ["Hillcrest Stays", "Blog QC sheet, July", "2026-07-24", 20, 9, { C1: 6, C2: 3, C3: 2 }],

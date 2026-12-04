@@ -93,5 +93,66 @@ export function runRule(code, row, f) {
   if (code === "C4") return (f && f.ok && f.page && !f.page.thin) || row.snap ? "" : "The live page could not be read and the row has no evidence of its own.";
   if (code === "C5") return row.rec ? "" : "No recommendation on this row.";
   if (code === "C7") return !f ? "" : f.ok ? "" : `The URL did not return a page: ${f.note}`;
+  if (code === "C10") return Number(row.dup) > 0 ? `Same URL and flag as row ${Number(row.dup)}.` : "";
+  if (code === "C11") return f && f.ok && f.startUrl && sameAddress(f.startUrl, f.finalUrl) === false ? `The URL redirects to ${f.finalUrl}. List the final address.` : "";
+  return null;
+}
+
+// http to https, www and a trailing slash are not treated as a redirect worth reporting.
+function sameAddress(a, b) {
+  const norm = (u) => { const x = new URL(u); return x.hostname.replace(/^www\./, "") + x.pathname.replace(/\/+$/, "") + x.search; };
+  try { return norm(a) === norm(b); } catch { return null; }
+}
+
+// Checks the flag against facts read from the live page, with no AI involved.
+// Returns { ok: true, note } when the page confirms the flag, { ok: false, note } when the page
+// contradicts it, and null when this kind of flag cannot be settled from the page alone.
+// It only answers when the page gives a clear fact, so a null is common and expected.
+export function factCheck(flagText, page) {
+  if (!page || page.thin) return null;
+  const f = String(flagText || "").toLowerCase();
+  const missing = /\b(missing|no|not present|absent|lacks?|without|not found|doesn'?t have|does not have)\b/.test(f);
+  const q = (s) => `"${String(s).slice(0, 90)}"`;
+  if (/meta desc/.test(f) && missing) {
+    return page.metaDescription ? { ok: false, note: `The live page has a meta description: ${q(page.metaDescription)}.` } : { ok: true, note: "The live page has no meta description." };
+  }
+  if (/\bh1\b/.test(f) && /multiple|more than one|duplicate|two|\b2\b/.test(f)) {
+    return page.h1.length > 1 ? { ok: true, note: "The live page has more than one H1." } : { ok: false, note: page.h1.length ? `The live page has one H1: ${q(page.h1[0])}.` : "The live page has no H1 at all." };
+  }
+  if (/\bh1\b/.test(f) && missing) {
+    return page.h1.length ? { ok: false, note: `The live page has an H1: ${q(page.h1[0])}.` } : { ok: true, note: "The live page has no H1." };
+  }
+  if (/canonical/.test(f) && missing) {
+    return page.canonical ? { ok: false, note: `The live page has a canonical tag: ${q(page.canonical)}.` } : { ok: true, note: "The live page has no canonical tag." };
+  }
+  const yr = f.match(/\b(20\d\d)\b/);
+  if (yr && /title/.test(f) && /outdated|old|previous|last year|wrong year|update|stale/.test(f) && page.title) {
+    return page.title.includes(yr[1]) ? { ok: true, note: `The live title still says ${yr[1]}: ${q(page.title)}.` } : { ok: false, note: `The live title does not say ${yr[1]}. It is ${q(page.title)}.` };
+  }
+  if (/\btitle\b/.test(f) && missing && !/alt|sub-?title|year/.test(f)) {
+    return page.title ? { ok: false, note: `The live page has a title: ${q(page.title)}.` } : { ok: true, note: "The live page has no title tag." };
+  }
+  const wc = f.match(/(?:under|below|less than|fewer than|<)\s*(\d{2,5})\s*words/);
+  if (wc) {
+    // The count covers the whole page, menus and footer included, so only a wide gap is treated as a contradiction.
+    const n = Number(wc[1]);
+    if (page.words < n) return { ok: true, note: `The whole live page has about ${page.words} words.` };
+    if (page.words >= n * 2) return { ok: false, note: `The live page has about ${page.words} words (menus and footer included), far more than ${n}.` };
+    return null;
+  }
+  if (/\balt\b/.test(f) && /image|img/.test(f) && missing) {
+    if (!page.images) return null;
+    return page.imagesWithoutAlt ? { ok: true, note: `${page.imagesWithoutAlt} of ${page.images} images on the live page have no alt text.` } : { ok: false, note: `All ${page.images} images on the live page have alt text.` };
+  }
+  if (/\bfaqs?\b/.test(f) && missing) {
+    const hit = [...page.h2, ...page.h3].find((h) => /\bfaqs?\b|frequently asked/i.test(h));
+    return hit ? { ok: false, note: `The live page has a heading ${q(hit)}.` } : null; // FAQs can exist without a heading, so absence proves nothing
+  }
+  if (/noindex/.test(f) && /\b(is|has|tagged|set|marked|found|present)\b/.test(f) && !/should|recommend|add\b/.test(f)) {
+    return /noindex/i.test(page.robots) ? { ok: true, note: `The live page is noindexed (robots: ${page.robots}).` } : { ok: false, note: `The live page is not noindexed${page.robots ? ` (robots: ${page.robots})` : ""}.` };
+  }
+  if (/\b(404|page not found|dead page|page is down|url is broken|broken page)\b/.test(f) && !/image|img|links? on|internal link|backlink|outbound/.test(f)) {
+    return { ok: false, note: "The URL loads normally (HTTP 200)." };
+  }
   return null;
 }

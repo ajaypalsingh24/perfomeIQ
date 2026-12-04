@@ -140,8 +140,9 @@
         b.checks.filter((c) => c.type === "rule").forEach((c) => {
           const note = c.code === "C2" ? (TAKEDOWN.test(r.rec) && Number(r.sessions) > 0 ? "About " + Number(r.sessions).toLocaleString("en-IN") + " sessions a month at risk if this is applied." : "")
             : c.code === "C4" ? (r.snap ? "" : "The preview cannot open websites and the row has no evidence of its own.")
-            : c.code === "C5" ? (r.rec ? "" : "No recommendation on this row.") : "";
-          res[c.code] = { s: note ? "fail" : "pass", note }; });
+            : c.code === "C5" ? (r.rec ? "" : "No recommendation on this row.")
+            : c.code === "C10" ? (Number(r.dup) > 0 ? "Same URL and flag as row " + Number(r.dup) + "." : "") : "";
+          res[c.code] = { s: note ? "fail" : "pass", note, src: "rule" }; });
         return { id: r.id, res, objection: "", evidence: "", page: null }; });
       const ai = b.checks.filter((c) => c.type === "ai"); let mode = "ai", parsed = null;
       if (ai.length && sampleFn) {

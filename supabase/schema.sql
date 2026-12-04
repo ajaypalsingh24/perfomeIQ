@@ -86,7 +86,9 @@ insert into public.checks (code, name, how, type, origin) values
   ('C6','Stronger URL is kept when two pages overlap','When a row flags duplicate or cannibalising pages, fail if the recommendation removes or noindexes the page that ranks higher.','ai','Core'),
   ('C7','URL in the deliverable is live','Fail if the URL does not return a 200 page.','rule','Core'),
   ('C8','Recommendation is not already done','Fail if the live page or the evidence shows that what the recommendation asks for is already in place.','ai','Core'),
-  ('C9','Recommendation is specific to this page','Fail if the recommendation is generic and could be pasted onto any page without change.','ai','Core')
+  ('C9','Recommendation is specific to this page','Fail if the recommendation is generic and could be pasted onto any page without change.','ai','Core'),
+  ('C10','No duplicate rows','Fail if another row has the same URL and the same flag.','rule','Core'),
+  ('C11','URL is the final address','Fail if the URL redirects to a different address.','rule','Core')
 on conflict (code) do nothing;
 
 -- OPTIONAL: only allow sign-ups from your company domain.

@@ -115,3 +115,52 @@ assert.match((await fetchSheet(link(2))).body.error, /Anyone with the link/);
 assert.equal((await fetchSheet(link(3))).status, 502);
 assert.equal((await fetchSheet(link(4))).status, 403);
 console.log("Sheet link tests passed.");
+
+// --- facts read from the live page, no AI ---
+const { factCheck } = await import("../supabase/functions/_shared/page.js");
+const pg = extractPage(HTML, "https://site.test/blog/a"); // has title, meta description, one H1, a FAQs heading, 1 of 2 images without alt
+assert.equal(factCheck("Meta description missing", pg).ok, false);
+assert.match(factCheck("Meta description missing", pg).note, /Ten places to go/);
+assert.equal(factCheck("No H1 on the page", pg).ok, false);
+assert.equal(factCheck("Multiple H1 tags", pg).ok, false);
+assert.equal(factCheck("Missing FAQ section", pg).ok, false);
+assert.equal(factCheck("Images missing alt text", pg).ok, true);
+assert.equal(factCheck("Canonical tag missing", pg).ok, false);
+assert.equal(factCheck("Thin content, under 600 words", pg).ok, true, "the whole page is under 600 words, so the content is too");
+assert.equal(factCheck("Thin content, under 200 words", pg), null, "about 317 words on the whole page settles nothing about a 200-word claim");
+assert.equal(factCheck("Thin content, under 100 words", pg).ok, false);
+assert.equal(factCheck("Thin content, under 5000 words", pg).ok, true);
+assert.equal(factCheck("Outdated year in title (2024)", { ...pg, title: "Goa in December 2026" }).ok, false);
+assert.equal(factCheck("Outdated year in title (2024)", { ...pg, title: "Goa in December 2024" }).ok, true);
+assert.equal(factCheck("Page returns 404", pg).ok, false);
+assert.equal(factCheck("Broken images", pg), null);
+assert.equal(factCheck("No stay section", pg), null, "free-form claims are left to the AI or a person");
+assert.equal(factCheck("Meta description missing", { ...pg, thin: true }), null, "JavaScript-built pages are not judged");
+assert.equal(factCheck("Page is noindexed", pg).ok, false);
+
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u === "https://site.test/blog/a") return new Response(HTML, { status: 200, headers: { "content-type": "text/html" } });
+  if (u === "https://site.test/old") return new Response(null, { status: 301, headers: { location: "https://site.test/blog/a" } });
+  if (u === "https://site.test/slash") return new Response(null, { status: 301, headers: { location: "https://www.site.test/slash/" } });
+  if (u === "https://www.site.test/slash/") return new Response(HTML, { status: 200, headers: { "content-type": "text/html" } });
+  if (u === "https://site.test/gone") return new Response("no", { status: 404, headers: { "content-type": "text/html" } });
+  throw new Error("unexpected fetch " + u);
+};
+const allChecks = [...checks, { code: "C10", name: "dup", how: "x", type: "rule" }, { code: "C11", name: "redir", how: "x", type: "rule" }];
+const factRows = [
+  { id: 1, url: "/blog/a", flag: "Meta description missing", rec: "Write one", sessions: 10, snap: "" },
+  { id: 2, url: "/old", flag: "No stay section", rec: "Add it", sessions: 10, snap: "" },
+  { id: 3, url: "/slash", flag: "No stay section", rec: "Add it", sessions: 10, snap: "", dup: 2 },
+  { id: 4, url: "/gone", flag: "Page returns 404", rec: "Redirect it", sessions: 0, snap: "" },
+];
+// The AI wrongly passes row 1; the fact from the page must win. With no AI at all the fact still decides.
+for (const askFn of [async () => '[{"id":1,"results":[{"check":"C1","status":"pass","note":""}],"objection":"","evidence":""}]', async () => { throw new Error("ANTHROPIC_API_KEY is not set"); }]) {
+  const r = (await runGateBatch({ rows: factRows, baseUrl: "https://site.test", checks: allChecks }, askFn)).body;
+  assert.equal(r.facts, 2);
+  assert.equal(r.results[0].res.C1.s, "fail"); assert.equal(r.results[0].res.C1.src, "page"); assert.match(r.results[0].evidence, /Remove the row/);
+  assert.equal(r.results[1].res.C11.s, "fail"); assert.match(r.results[1].res.C11.note, /redirects to https:\/\/site\.test\/blog\/a/);
+  assert.equal(r.results[2].res.C11.s, "pass", "www and trailing slash are not reported"); assert.equal(r.results[2].res.C10.s, "fail");
+  assert.equal(r.results[3].res.C1.s, "pass"); assert.equal(r.results[3].res.C1.src, "page"); assert.equal(r.results[3].res.C7.s, "fail");
+}
+console.log("Fact check tests passed.");

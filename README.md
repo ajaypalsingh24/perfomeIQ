@@ -4,11 +4,12 @@ A deliverable QA gate for agencies. Paste the link to a QC sheet or audit and th
 
 1. fetches the sheet from Google Sheets or Drive (or takes an upload or pasted rows),
 2. opens every live URL in it and reads the title, meta description, headings, word count, links and images,
-3. runs a library of checks on every row: fixed rules plus AI checks that review as the client's toughest stakeholder,
-4. produces a QC report: a score out of 100, issues by severity (Critical, Major, Minor), a decision, and for every row the problem, what the client will ask and what to do,
-5. blocks the deliverable until wrong flags are removed and open rows are resolved,
-6. takes three sign-offs (L1 self QC, L2 technical and data QC, L3 final business QC) and tracks the agency's 103-item QC checklist, ticking the items it can verify by itself,
-7. saves the run, so each client has a pass/fail history and repeat problems are raised as process failures.
+3. settles common flags from facts on the live page, with no AI: missing meta description, H1, title or canonical, word count, image alt text, a FAQ heading, noindex, an outdated year in the title, a URL said to be 404,
+4. runs the rest of the check library on every row: fixed rules (traffic at risk, duplicate rows, redirects, missing evidence) plus AI checks that review as the client's toughest stakeholder,
+5. produces a QC report: a score out of 100, issues by severity (Critical, Major, Minor), a decision, and for every row the problem, what the client will ask and what to do,
+6. blocks the deliverable until wrong flags are removed and open rows are resolved,
+7. takes three sign-offs (L1 self QC, L2 technical and data QC, L3 final business QC) and tracks the agency's 103-item QC checklist, ticking the items it can verify by itself,
+8. saves the run, so each client has a pass/fail history and repeat problems are raised as process failures.
 
 When a client catches an error the gate missed, you add it as a new check and it runs on every future deliverable. Each client can have notes that the AI checks read on every run.
 
@@ -33,7 +34,7 @@ Open **http://localhost:3000**, choose **Create account**, and sign in.
 
 ### Turn on the AI checks
 
-Without a key the gate still reads live pages and runs the rule checks; AI checks show as "Not decided".
+Without a key the gate still reads live pages, settles the flags it can from page facts, and runs the rule checks. The AI checks show as "Verification required".
 
 ```bash
 cp .env.example .env
