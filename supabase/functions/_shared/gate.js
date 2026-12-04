@@ -24,7 +24,9 @@ export async function callClaude({ key, model }, system, user, maxTokens = 4000)
   return (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("");
 }
 
-export async function fetchPage(start) {
+// Downloads one web page, refusing redirects into private addresses.
+// Returns { ok: true, status, startUrl, finalUrl, html } or { ok: false, status, finalUrl, note }.
+export async function fetchRaw(start) {
   let url = start;
   try {
     for (let hop = 0; hop < 5; hop++) {
@@ -39,27 +41,33 @@ export async function fetchPage(start) {
       if (r.status >= 300 && r.status < 400) {
         const loc = r.headers.get("location");
         try { await r.body?.cancel(); } catch { /* ignore */ }
-        if (!loc) return { ok: false, status: r.status, finalUrl: url, note: `HTTP ${r.status} with no redirect target`, page: null };
+        if (!loc) return { ok: false, status: r.status, finalUrl: url, note: `HTTP ${r.status} with no redirect target` };
         const next = new URL(loc, url);
         if ((next.protocol !== "http:" && next.protocol !== "https:") || isBlockedHost(next.hostname)) {
-          return { ok: false, status: r.status, finalUrl: url, note: "Redirects to an address that is not allowed", page: null };
+          return { ok: false, status: r.status, finalUrl: url, note: "Redirects to an address that is not allowed" };
         }
         url = next.toString();
         continue;
       }
       const type = r.headers.get("content-type") ?? "";
-      if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: r.status, finalUrl: url, note: `HTTP ${r.status}`, page: null }; }
-      if (!/html|xml/i.test(type)) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: r.status, finalUrl: url, note: `Not an HTML page (${type || "unknown type"})`, page: null }; }
+      if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: r.status, finalUrl: url, note: `HTTP ${r.status}` }; }
+      if (!/html|xml/i.test(type)) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: r.status, finalUrl: url, note: `Not an HTML page (${type || "unknown type"})` }; }
       const buf = new Uint8Array(await r.arrayBuffer());
-      const page = extractPage(new TextDecoder().decode(buf.slice(0, MAX_BYTES)), url);
-      const moved = url !== start ? ` Redirected to ${url}.` : "";
-      return { ok: true, status: r.status, startUrl: start, finalUrl: url, note: (page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.") + moved, page };
+      return { ok: true, status: r.status, startUrl: start, finalUrl: url, html: new TextDecoder().decode(buf.slice(0, MAX_BYTES)) };
     }
-    return { ok: false, status: 0, finalUrl: url, note: "Too many redirects", page: null };
+    return { ok: false, status: 0, finalUrl: url, note: "Too many redirects" };
   } catch (e) {
     const msg = e && e.name === "AbortError" ? "Timed out after 9 seconds" : (e && e.message) || "Fetch failed";
-    return { ok: false, status: 0, finalUrl: url, note: msg, page: null };
+    return { ok: false, status: 0, finalUrl: url, note: msg };
   }
+}
+
+export async function fetchPage(start) {
+  const r = await fetchRaw(start);
+  if (!r.ok) return { ok: false, status: r.status, finalUrl: r.finalUrl, note: r.note, page: null };
+  const page = extractPage(r.html, r.finalUrl);
+  const moved = r.finalUrl !== start ? ` Redirected to ${r.finalUrl}.` : "";
+  return { ok: true, status: r.status, startUrl: start, finalUrl: r.finalUrl, note: (page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.") + moved, page };
 }
 
 const GATE_SYSTEM = `You are the last quality check on an SEO agency's deliverable before it reaches the client. You review as a senior SEO and technical SEO expert, a data analyst and, above all, the client's most critical stakeholder: someone who is paying for this work and will challenge every claim.

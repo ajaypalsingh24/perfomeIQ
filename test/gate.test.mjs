@@ -164,3 +164,84 @@ for (const askFn of [async () => '[{"id":1,"results":[{"check":"C1","status":"pa
   assert.equal(r.results[3].res.C1.s, "pass"); assert.equal(r.results[3].res.C1.src, "page"); assert.equal(r.results[3].res.C7.s, "fail");
 }
 console.log("Fact check tests passed.");
+
+// --- Universal QC ---
+const { qc, htmlToDoc, csvRows, linkSource, kwList, kwUse, wordLimit, AI_TESTS, RULE_TESTS } = await import("../supabase/functions/_shared/qc.js");
+const DOC = `<html><head><title>Best EV cars</title><style>.c1{color:red}</style></head><body>
+<p class="c3 title" id="h.1"><span>Best Electric Cars in India</span></p>
+<p><span>Meta Title: Best Electric Cars in India</span></p>
+<h2 id="h.2"><span>What is an EV?</span></h2><p><span>An electric car runs on a battery &amp; motor. </span><a href="https://www.google.com/url?q=https://brand.test/ev-range&amp;sa=D&amp;ust=1">range guide</a></p>
+<ul><li><span>Low running cost</span></li><li><span>[insert image here]</span></li></ul>
+<h2><span>Charging at home</span></h2><p>${"Charging takes time. ".repeat(120)}</p><table><tr><td>Car</td><td>Range</td></tr></table></body></html>`;
+const dd = htmlToDoc(DOC, false);
+assert.deepEqual(dd.headings.map((h) => `${h.level} ${h.text}`), ["1 Best Electric Cars in India", "2 What is an EV?", "2 Charging at home"]);
+assert.ok(dd.text.includes("H2: What is an EV?") && dd.text.includes("- Low running cost") && dd.text.includes("battery & motor") && dd.text.includes("Car | Range"));
+assert.ok(!dd.text.includes("color:red"), "styles are not read as text");
+assert.deepEqual(dd.links, [{ url: "https://brand.test/ev-range", text: "range guide" }]);
+const web = htmlToDoc(`<body><nav>Menu Home About</nav><article><h1>Post</h1><p>${"word ".repeat(400)}</p></article><footer>Footer links</footer></body>`, true);
+assert.ok(!web.text.includes("Menu") && !web.text.includes("Footer") && web.words > 400);
+assert.deepEqual(csvRows('a,"b, with comma","line\nbreak"\r\n1,2,"say ""hi"""\n'), [["a", "b, with comma", "line\nbreak"], ["1", "2", 'say "hi"']]);
+const DID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd";
+assert.equal(linkSource(`https://docs.google.com/document/d/${DID}/edit?tab=t.0#heading=h.x`).url, `https://docs.google.com/document/d/${DID}/export?format=html&tab=t.0`);
+assert.equal(linkSource(`Brief https://docs.google.com/spreadsheets/d/${DID}/edit#gid=7`).url, `https://docs.google.com/spreadsheets/d/${DID}/export?format=csv&gid=7`);
+assert.equal(linkSource(`https://docs.google.com/presentation/d/${DID}/edit`).kind, "gslides");
+assert.equal(linkSource(`https://drive.google.com/file/d/${DID}/view`).kind, "unreadable");
+assert.equal(linkSource("http://169.254.169.254/latest").kind, "unreadable");
+assert.equal(linkSource("https://brand.test/blog/a").kind, "web");
+assert.deepEqual(kwList("best ev cars\nEV range, best ev cars; https://x.test"), ["best ev cars", "EV range"]);
+const tn = "the best electric cars in india have a long range", ws = new Set(tn.split(" "));
+assert.equal(kwUse("Best Electric Cars", tn, ws), "exact"); assert.equal(kwUse("electric car range", tn, new Set([...ws, "car"])), "loose"); assert.equal(kwUse("ev charging", tn, ws), "missing");
+assert.deepEqual(wordLimit("Word Limit: 1,500 - 1,800 words"), { min: 1500, max: 1800 }); assert.deepEqual(wordLimit("Word count – 2000"), { min: 2000, max: 2000 }); assert.equal(wordLimit("no limit here"), null);
+
+// review: a blog row that links to its document and its brief
+const STRAT = "Section,Remarks\nWord Limit,1500-1800\nH2,What is an EV?\nH2,Charging at home\nH2,Cost of ownership\n";
+const net = { calls: [] };
+globalThis.fetch = async (url) => {
+  const u = String(url); net.calls.push(u);
+  if (u === `https://docs.google.com/document/d/${DID}/export?format=html`) return new Response(DOC, { status: 200, headers: { "content-type": "text/html" } });
+  if (u.startsWith(`https://docs.google.com/spreadsheets/d/${DID}/export?format=csv`)) return new Response(STRAT, { status: 200, headers: { "content-type": "text/csv" } });
+  if (u.includes("/document/d/2")) return new Response(null, { status: 302, headers: { location: "https://accounts.google.com/ServiceLogin" } });
+  if (u === "https://brand.test/blog/a") return new Response(HTML, { status: 200, headers: { "content-type": "text/html" } });
+  throw new Error("unexpected fetch " + u);
+};
+const blogUnit = { id: 1, label: "Best Electric Cars in India", cells: [
+  { h: "Title", v: "Best Electric Cars in India", role: "title" }, { h: "Keywords", v: "best electric cars in india\nev subsidy in delhi\nelectric car", role: "keyword" },
+  { h: "CS Link", v: `https://docs.google.com/spreadsheets/d/${DID}/edit#gid=3`, role: "strategy_link" }, { h: "Blog Content Link", v: `https://docs.google.com/document/d/${DID}/edit`, role: "content_link" } ] };
+let asked = "";
+const reviewer = async (system, user) => { asked = user; return JSON.stringify([{ id: 1, results: [{ check: "Q5", status: "fail", note: "The section Cost of ownership is missing." }, { check: "Q2", status: "unsure", note: "Verify the range figure." }, { check: "C12", status: "fail", note: "Custom." }],
+  remarks: [{ where: "Outline", problem: "Cost of ownership from the brief is not in the blog.", fix: "Add the section.", severity: "Major", check: "Q5" }], summary: "One brief section is missing." }]); };
+const rv = await qc({ step: "review", client: "Brand", profile: "Sells EVs.", plan: { type: "blog_list", label: "Blog list", focus: ["outline"] }, checks: [{ code: "C12", name: "No dealer prices", how: "Fail if a price is quoted." }, { code: "Q9", name: "bad code", how: "x" }], units: [blogUnit] }, reviewer);
+assert.equal(rv.status, 200);
+const r1 = rv.body.results[0];
+assert.ok(asked.includes("Cost of ownership") && asked.includes("H2: Charging at home") && asked.includes("Sells EVs.") && asked.includes("C12: No dealer prices") && !asked.includes("Q9: bad code"));
+assert.equal(r1.opened.content.ok, true); assert.equal(r1.opened.strategy.ok, true); assert.equal(r1.res.R1.s, "pass");
+assert.equal(r1.res.R2.s, "fail"); assert.match(r1.res.R2.note, /ev subsidy in delhi/); assert.ok(!/“electric car”/.test(r1.res.R2.note));
+assert.equal(r1.res.R3.s, "fail"); assert.match(r1.res.R3.note, /insert image here/);
+assert.equal(r1.res.R4.s, "fail"); assert.match(r1.res.R4.note, /1500 to 1800/);
+assert.equal(r1.res.Q5.s, "fail"); assert.equal(r1.res.Q2.s, "skip"); assert.equal(r1.res.Q1.s, "pass"); assert.equal(r1.res.C12.s, "fail");
+assert.ok(r1.remarks.some((r) => r.check === "R2") && r1.remarks.some((r) => r.check === "Q5") && !("measured" in r1));
+// a document that is not shared: nothing is sent to the AI for it
+let called = 0;
+const locked = await qc({ step: "review", units: [{ id: 4, label: "x", cells: [{ h: "Blog", v: "https://docs.google.com/document/d/2AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit", role: "content_link" }] }] }, async () => { called++; return "[]"; });
+assert.equal(called, 0); assert.equal(locked.body.results[0].res.R1.s, "fail"); assert.match(locked.body.results[0].res.R1.note, /not shared by link/); assert.equal(locked.body.results[0].res.Q1.s, "skip");
+// light rows: meta lengths and the live page, several rows in one AI call
+const metaUnit = (id, t) => ({ id, label: "/blog/a", cells: [{ h: "URL", v: "https://brand.test/blog/a", role: "page_url" }, { h: "New title", v: t, role: "meta_title" }, { h: "New description", v: "Short.", role: "meta_description" }] });
+const light = await qc({ step: "review", units: [metaUnit(1, "x".repeat(70)), metaUnit(2, "Fine title")] }, async (s, u) => { asked = u; return '[{"id":1,"results":[],"remarks":[],"summary":"ok"},{"id":2,"results":[],"remarks":[],"summary":"ok"}]'; });
+assert.equal(light.body.results.length, 2); assert.match(light.body.results[0].res.R5.note, /70 characters/); assert.match(light.body.results[1].res.R5.note, /only 6 characters/);
+assert.ok(asked.includes("Weekend getaways near Mumbai"), "live page facts reach the AI"); assert.equal(light.body.results[0].opened.page.ok, true);
+// document parts, no AI key
+const part = await qc({ step: "review", units: [{ id: 1, label: "Summary", text: "Traffic grew. TBD add numbers. Lorem ipsum dolor." }] }, async () => { throw new Error("ANTHROPIC_API_KEY is not set"); });
+assert.equal(part.body.mode, "rules"); assert.equal(part.body.results[0].res.R3.s, "fail"); assert.equal(part.body.results[0].res.Q8.s, "skip"); assert.ok(!part.body.results[0].res.R1);
+// understand and read
+const und = await qc({ step: "understand", client: "Brand", name: "blog qc", table: { head: ["Sr. No.", "Title", "Keywords", "CS Link", "Blog Content Link"], sample: [["1", "Best EVs", "ev", "https://x", "https://y"]], rows: 14 } },
+  async () => '{"type":"blog_list","label":"Blog list with strategies","what":"Each row is one blog.","unit":"row","columns":[{"i":1,"role":"title"},{"i":3,"role":"strategy_link"},{"i":4,"role":"content_link"},{"i":9,"role":"title"},{"i":2,"role":"nonsense"}],"focus":["Outline followed","Keywords used"]}');
+assert.equal(und.body.plan.type, "blog_list"); assert.equal(und.body.plan.unit, "row"); assert.deepEqual(und.body.plan.columns.map((c) => c.i), [1, 3, 4]);
+assert.equal((await qc({ step: "understand", table: { head: ["a"], sample: [], rows: 1 } }, async () => { throw new Error("no key"); })).body.plan, null);
+const rd = await qc({ step: "read", url: `https://docs.google.com/document/d/${DID}/edit` });
+assert.equal(rd.status, 200); assert.equal(rd.body.kind, "gdoc"); assert.ok(rd.body.words > 200 && rd.body.headings.length === 3);
+assert.equal((await qc({ step: "read", url: "https://docs.google.com/document/d/2AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit" })).status, 422);
+assert.equal((await qc({ step: "nope" })).status, 400);
+// the web app names and grades every test the server can return
+const appJs = (await import("node:fs")).readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+for (const t of AI_TESTS.concat(RULE_TESTS)) assert.ok(appJs.includes(`["${t[0]}","${t[1]}"`), `app.js knows test ${t[0]}`);
+console.log("Universal QC tests passed.");

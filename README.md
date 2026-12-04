@@ -1,6 +1,16 @@
 # Client ka Vakil
 
-A deliverable QA gate for agencies. Paste the link to a QC sheet or audit and the gate:
+A deliverable QA gate for agencies. It works in two ways, and picks the right one by itself.
+
+**Any deliverable, in your own layout.** Paste the link to a blog list, a content strategy, a meta tags sheet, an audit, a report or a single Google Doc. No template or fixed column names. The tool:
+
+1. reads the file and works out what it is and what each column or part holds,
+2. opens what each row links to: the written content, the brief it must follow, the live page,
+3. checks every row or part for brand and client details, facts and numbers, SEO correctness, whether the brief was followed, risky or generic recommendations, missing parts and language,
+4. adds checks decided by code, not opinion: every link opens, target keywords are used, no placeholder text, word count matches the brief, title and description lengths,
+5. lists remarks per row or part, each with a severity, where it is, what is wrong and what to do, ready to copy or download as CSV.
+
+**A QC sheet of flags.** When the sheet has a URL column and a Flag column, the gate checks whether each flag your team raised is true:
 
 1. fetches the sheet from Google Sheets or Drive (or takes an upload or pasted rows),
 2. opens every live URL in it and reads the title, meta description, headings, word count, links and images,
@@ -15,7 +25,7 @@ When a client catches an error the gate missed, you add it as a new check and it
 
 ### What it does not do yet
 
-It reviews sheets row by row. It does not read PDFs, decks or Word files, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API. Those parts of the QC checklist are ticked by people.
+It reads Google Sheets, Docs and Slides, web pages, Excel and CSV files and pasted text. It does not read PDF or Word files, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
 
 ## Run it on your computer (localhost)
 
@@ -46,8 +56,11 @@ The model defaults to `claude-sonnet-5-5`. Set `ANTHROPIC_MODEL` in `.env` to ch
 
 ### Try it
 
-1. Go to **Check a sheet** and enter the client name.
-2. Paste a Google Sheets or Drive link and press **Get the sheet**. The file must be shared as "Anyone with the link can view". Or upload a CSV or Excel file, or paste rows. Needed columns: **URL** and **Flag**. Optional: **Recommendation**, **Page evidence**, **Sessions**. `public/sample-sheet.csv` shows the format.
+1. Go to **Check a deliverable** and enter the client name.
+2. Paste a Google Sheets, Google Docs or web page link and press **Open it**. Google files must be shared as "Anyone with the link can view", and so must the documents a sheet links to. Or upload a CSV, Excel or text file, or paste rows or text. The tool shows what it understood the file to be; press **Run the QC**.
+
+For a QC sheet of flags (columns **URL** and **Flag**; optional **Recommendation**, **Page evidence**, **Sessions**; `public/sample-sheet.csv` shows the format), the steps continue:
+
 3. If the sheet has paths like `/blog/post` instead of full URLs, the tool asks which website they are on.
 4. Optional: add a Search Console pages export to fill sessions from clicks.
 5. Press **Run the gate**.
@@ -71,7 +84,7 @@ public/                  the app (plain HTML, CSS and JavaScript; no build step)
   api.js                 data layer with the two backends (local server, Supabase)
   app.js                 screens and logic
 server/local.mjs         local server: sign-up/sign-in, data, live page reading, AI calls
-api/                     Vercel functions: config, run-gate, make-check, fetch-sheet
+api/                     Vercel functions: config, run-gate, qc, make-check, fetch-sheet
 lib/vercel.js            helpers for the Vercel functions
 supabase/
   schema.sql             tables and row-level security for the hosted version
@@ -80,6 +93,7 @@ supabase/
   functions/run-gate/    Supabase edge function (only needed without Vercel)
   functions/make-check/  Supabase edge function (only needed without Vercel)
   functions/fetch-sheet/ Supabase edge function (only needed without Vercel)
+  functions/qc/          Supabase edge function (only needed without Vercel)
 test/gate.test.mjs       offline test
 ```
 
@@ -169,6 +183,8 @@ alter table public.clients add column if not exists profile text;
 
 - Pages that build their content with JavaScript return little HTML. The gate marks these "may render with JavaScript" and the AI answers "unsure" instead of guessing. A headless browser would fix this.
 - Search Console and GA4 are not connected by API. Sessions come from the sheet or from an uploaded Search Console export.
-- 40 rows per run, read 6 at a time.
-- Decks and PDFs are not read yet; only sheets.
+- 40 rows per run, read 6 at a time. Rows that link to documents: 20 per run, one document at a time. Long documents: the first 14 parts.
+- PDF and Word files are not read yet. Open them in Google Docs and use that link.
+- A file stored in Drive (not a Google Doc or Sheet) can be loaded as the main sheet, but cannot be opened when a row links to it.
+- Rows are reviewed one batch at a time, so a mismatch between two rows far apart (a total that does not add up across the sheet) can be missed.
 - No password reset screen in the local version.

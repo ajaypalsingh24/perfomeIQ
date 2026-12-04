@@ -3,6 +3,7 @@
   "functions": {
     "api/run-gate.js": { "maxDuration": 120 },
     "api/make-check.js": { "maxDuration": 60 },
-    "api/fetch-sheet.js": { "maxDuration": 60 }
+    "api/fetch-sheet.js": { "maxDuration": 60 },
+    "api/qc.js": { "maxDuration": 120 }
   }
 }

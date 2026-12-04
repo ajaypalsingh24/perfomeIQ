@@ -237,3 +237,8 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
   .hi{background:none;text-decoration:underline}
   details.safe>summary{display:none} details.safe>*:not(summary){display:block}
 }
+/* remarks on a universal QC card */
+.remarks{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:11px}
+.remarks li{line-height:1.45}
+.remarks .fixline,.remarks li>.small{display:block;margin-top:3px}
+.exhibit .url b{font-weight:600}

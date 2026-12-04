@@ -174,6 +174,7 @@
       async setProc(o) { let r = db.process_status.find((p) => p.client_id === o.client_id && p.check_code === o.check_code); if (!r) db.process_status.push(r = { client_id: o.client_id, check_code: o.check_code }); r.status = o.status; save(); return r; },
       async fn(n, b) {
         if (n === "run-gate") return runGate(b);
+        if (n === "qc") throw new Error("This preview only runs the QC-sheet gate. Reading any deliverable in your own format works in the hosted tool.");
         if (n === "fetch-sheet") throw new Error("This preview cannot open Google links. Upload the file or paste the rows instead. The hosted tool reads the link directly.");
         await ready; if (!sampleFn) throw new Error("AI is not connected in this preview.");
         const r = await sampleFn("A client caught this problem in an SEO agency deliverable: \"" + String(b.text).replace(/"/g, "'") + "\". Turn it into a reusable QA test for any future row of a QC sheet. Reply with JSON only: {\"name\":string,\"how\":string}. name: what must be true, under 9 words, no client name. how: one sentence starting with \"Fail if\", under 30 words.", { cache: false });

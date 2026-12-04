@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { callClaude, makeCheck, runGateBatch } from "../supabase/functions/_shared/gate.js";
 import { fetchSheet } from "../supabase/functions/_shared/sheet.js";
+import { qc } from "../supabase/functions/_shared/qc.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "public");
@@ -166,7 +167,7 @@ async function api(req, res, url) {
 
   if (parts[1] === "fn" && req.method === "POST") {
     const b = await readBody(req);
-    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : { status: 404, body: { error: "Unknown function" } };
+    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : parts[2] === "qc" ? await qc(b, ask) : { status: 404, body: { error: "Unknown function" } };
     return send(res, out.status, out.body);
   }
 
