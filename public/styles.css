@@ -258,3 +258,8 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 /* report actions sit together on the left and wrap; the decision stamp clears the headline */
 .report .row.noprint>.row{justify-content:flex-start;gap:8px;flex-wrap:wrap}
 .report .headline+p{margin-top:10px}
+/* overview: what is waiting, and one line per deliverable */
+.card.attn{border-left:4px solid var(--crit)}
+.runrow{flex-wrap:wrap;gap:10px;padding:7px 0}
+.runrow+.runrow{border-top:1px solid var(--line)}
+.runrow b{font-weight:600}
