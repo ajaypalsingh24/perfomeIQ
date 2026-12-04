@@ -78,6 +78,9 @@ function spark(vals, color){ const v = vals.filter(x=>x!=null); if(v.length < 2)
 function donut(parts){ const tot = parts.reduce((s,p)=>s+p.n,0) || 1, r = 42, C = 2*Math.PI*r; let off = 0, g = "";
   parts.filter(p=>p.n).forEach(p => { const len = p.n/tot*C; g += `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${p.color}" stroke-width="14" stroke-dasharray="${Math.max(0,len-2).toFixed(2)} ${(C-Math.max(0,len-2)).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"><title>${esc(p.label)}: ${p.n}</title></circle>`; off += len; });
   return `<svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Rows by verdict"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--line)" stroke-width="14"/>${g}<text x="60" y="58" text-anchor="middle" style="font:700 22px var(--display);fill:var(--ink)">${tot}</text><text x="60" y="74" text-anchor="middle" style="font:11px var(--body);fill:var(--muted)">rows</text></svg>`; }
+function scoreRing(score, tone, size){ const r = 44, C = 2*Math.PI*r, s = score == null ? 0 : Math.max(0, Math.min(100, score));
+  const col = {pass:"var(--good)",fix:"var(--warn)",false_flag:"var(--crit)",manual:"var(--muted)"}[tone] || "var(--muted)", px = size || 116;
+  return `<svg class="ring" width="${px}" height="${px}" viewBox="0 0 112 112" role="img" aria-label="QC score ${score==null?"not available":score+" out of 100"}"><circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--ring-track)" stroke-width="10"/>${s?`<circle cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(s/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 56 56)"/>`:""}<text x="56" y="${score==null?64:61}" text-anchor="middle" class="ringn">${score==null?"n/a":score}</text>${score==null?"":`<text x="56" y="77" text-anchor="middle" class="ringl">out of 100</text>`}</svg>`; }
 const delta = (a,b,unit) => a==null || b==null || a===b ? "" : `<span class="delta ${a>b?"up":"down"}">${a>b?"▲":"▼"} ${Math.abs(a-b)}${unit}</span>`;
 
 /* ---------- views ---------- */
@@ -103,15 +106,15 @@ V.overview = () => { const rs = fRuns(), ms = months(rs), cur = ms[ms.length-1],
       <div class="legend">${series.map(s=>`<span><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div></div>
     <div class="card"><h2>Client leaderboard</h2>
       <div class="scroll"><table><thead><tr><th>#</th><th>Client</th><th>Pass rate</th><th>Last month</th></tr></thead><tbody>
-      ${board.map((b,i)=>`<tr><td class="num muted">${i+1}</td><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="dot" style="background:${cColor(b.c)}"></i>${esc(b.c)}</span><br><span class="small muted">${b.n} runs</span></td><td class="num"><b>${b.rate}%</b></td><td class="num">${b.a==null?"":b.a+"%"} ${delta(b.a,b.b,"")}</td></tr>`).join("")}
+      ${board.map((b,i)=>`<tr><td class="num muted">${i+1}</td><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="dot" style="background:${cColor(b.c)}"></i>${esc(b.c)}</span><br><span class="small muted">${plural(b.n,"run","runs")}</span></td><td class="num"><b>${b.rate}%</b></td><td class="num">${b.a==null?"":b.a+"%"} ${delta(b.a,b.b,"")}</td></tr>`).join("")}
       </tbody></table></div><a href="#history" class="small">Open client history</a></div>
   </div>
   <div class="grid g2">
     <div class="card"><h2>Where rows fail</h2>
       ${byCheck.length ? byCheck.map(x=>`<div class="row"><span style="flex:1 1 210px">${esc(x.k.name)}</span><div style="flex:1;min-width:80px"><div class="bar"><i class="data" style="width:${Math.round(x.n/mx*100)}%"></i></div></div><span class="num" style="flex:0 0 30px;text-align:right">${x.n}</span></div>`).join("") : `<p class="muted">No failed rows on record.</p>`}
       <a href="#checks" class="small">Open the checks library</a></div>
-    <div class="card"><h2>Process failures to act on</h2>
-      ${pf.length ? pf.slice(0,5).map(p=>`<div class="row"><span><b>${esc(p.check.name)}</b><br><span class="small muted">${esc(p.client)} · ${p.rows} rows</span></span><span class="pill crit">${p.runs} of ${p.of} runs</span></div>`).join("")+`<a href="#failures" class="small">Open process failures</a>` : `<p class="muted">No check has failed in three or more runs for the same client.</p>`}</div>
+    <div class="card"><h2>Repeat problems to act on</h2>
+      ${pf.length ? pf.slice(0,5).map(p=>`<div class="row"><span><b>${esc(p.check.name)}</b><br><span class="small muted">${esc(p.client)} · ${p.rows} rows</span></span><span class="pill crit">${p.runs} of ${p.of} runs</span></div>`).join("")+`<a href="#failures" class="small">Open repeat problems</a>` : `<p class="muted">No check has failed in three or more runs for the same client.</p>`}</div>
   </div>
   <div class="card"><h2>Recent runs</h2><div class="scroll"><table><thead><tr><th>Date</th><th>Client</th><th>Deliverable</th><th>Rows</th><th>Passed first time</th><th>Run by</th><th>Status</th><th></th></tr></thead><tbody>
     ${rs.slice(-7).reverse().map(r=>`<tr><td class="num">${esc(fmtD(r.date))}</td><td>${esc(r.client)}</td><td>${esc(r.name)}</td><td class="num">${r.rows}</td><td><span class="pill ${tone(pct(r.pass,r.rows))}">${pct(r.pass,r.rows)}%</span></td><td class="small muted">${esc(r.by||"")}</td><td>${r.cleared?`<span class="pill good">Cleared to send</span>`:`<span class="pill crit">Blocked</span>`}</td><td><button type="button" data-act="openRun" data-id="${r.id}">Open</button></td></tr>`).join("")}
@@ -210,10 +213,10 @@ function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
   const q = qcScore();
   return `<div class="card report" id="report">
       <div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
-        <p class="headline" style="font-family:var(--display);font-weight:800;line-height:1.05"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
+        <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
         <p>${said}.</p>
         <p><span class="stamp ${q.decision[2]}" style="font-size:13px;padding:2px 11px">${q.decision[0]}</span>${q.decision[1]?` <span class="small muted" style="margin-left:6px">${q.decision[1]}</span>`:""}</p></div>
-        <div class="stack" style="gap:0;align-items:flex-end"><span style="font-family:var(--display);font-stretch:72%;font-weight:800;font-size:56px;line-height:1" class="num">${q.score==null?"n/a":q.score}<span class="muted" style="font-size:22px">${q.score==null?"":"/100"}</span></span><h4>QC score</h4></div></div>
+        <div class="stack" style="gap:4px;align-items:center">${scoreRing(q.score, q.decision[2])}<h4>QC score</h4></div></div>
       <div class="counts"><div><b>${q.open.Critical}</b><span class="pill crit">Critical</span></div><div><b>${q.open.Major}</b><span class="pill warn">Major</span></div><div><b>${q.open.Minor}</b><span class="pill neutral">Minor</span></div><div><b>${q.verify}</b><span class="small muted">checks to verify by hand</span></div><div><b>${fmt(risk)}</b><span class="small muted">sessions a month at risk in open rows</span></div></div>
       <p class="small muted">${plural(res.length,"row","rows")} checked against ${plural(nChecks,"check","checks")}. ${api.kind==="demo"||sh.sample?"":`${read} of ${res.length} live pages read. `}${sh.mode==="ai"?"Rule checks and AI checks ran.":"Rule checks ran. AI checks did not run."} Saved to client history.</p>
       ${sh.aiError?`<p class="note warn">AI checks did not run: ${esc(sh.aiError)}</p>`:""}
@@ -468,8 +471,10 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
   return `<div class="login">
     <section class="pitch"><div class="logo"><i>V</i>Client ka Vakil</div>
-      <div class="stack" style="gap:0"><h1>Your client should not be your fact-checker.</h1><p style="margin-top:32px">Every audit, QC sheet and deck goes through the same gate before it is sent. The gate opens each live page, strikes out wrong flags, stops risky recommendations, and turns every error a client catches into a test that runs forever.</p></div>
-      <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read and every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
+      <div class="stack" style="gap:18px"><span class="eyebrow">Deliverable QA gate for agencies</span><h1>Your client should not be your <em>fact-checker.</em></h1><p>Every audit, QC sheet and deck goes through the same gate before it is sent. The gate opens each live page, strikes out wrong flags, stops risky recommendations, and turns every error a client catches into a test that runs forever.</p></div>
+      <div class="mock" aria-hidden="true"><div class="row"><span class="mono">Sample report · Blog QC sheet</span><span class="stamp false_flag">Rejected</span></div>
+        <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:nowrap">${scoreRing(86,"fix",96)}<div class="stack" style="gap:7px"><span><b>3</b> false flags struck out before the client saw them</span><span><b>7,500</b> sessions a month kept out of risk</span><span><b>9</b> checks on every row</span></div></div></div>
+      <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read, every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
 const TITLES = {overview:"Overview",gate:"Check a sheet",checks:"Checks",history:"Clients",failures:"Repeat problems"};
@@ -489,7 +494,7 @@ function render(){
         <button type="button" data-act="signout">Sign out</button></div></header>
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
         ${S.recovery?`<form id="newPassForm" class="card noprint"><h2>Set a new password</h2><div class="grid g2"><label>New password (at least 8 characters)<input id="npPass" type="password" autocomplete="new-password" required minlength="8"></label><label>Type it again<input id="npPass2" type="password" autocomplete="new-password" required minlength="8"></label></div><div class="row"><span class="small" id="npMsg" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Save the new password</button></div></form>`:""}
-        ${empty?`<div class="card"><h2>Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been through the gate yet.</span></h2><p class="muted">Paste the link to a QC sheet or audit. The gate reads each live page, runs ${plural(S.checks.filter(c=>c.on).length,"check","checks")} on every row and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first sheet</button></a></div></div>`:V[r]()}</div></main></div></div>`;
+        ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been through the gate <em>yet.</em></span></h2><p class="muted">Paste the link to a QC sheet or audit. The gate reads each live page, runs ${plural(S.checks.filter(c=>c.on).length,"check","checks")} on every row and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first sheet</button></a></div></div>`:V[r]()}</div></main></div></div>`;
 }
 function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "overview"; }
 function setStatus(id, text){ const el = $(id); if(el) el.textContent = text; }
