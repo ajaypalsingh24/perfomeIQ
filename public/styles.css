@@ -246,3 +246,9 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 .finding{background:var(--surface);border:1px solid var(--line);border-radius:var(--r,14px);padding:14px 18px;display:flex;flex-direction:column;gap:6px}
 .finding p{margin:0}.finding.done{opacity:.55}
 .counts>div>.small{display:block}
+/* findings grouped by severity */
+.finding.crit{border-left:4px solid var(--crit)}.finding.warn{border-left:4px solid var(--warn)}
+.fnum{display:inline-block;min-width:22px;font-family:var(--mono,ui-monospace,monospace);color:var(--muted,#777);font-size:12px}
+.fprob{font-size:15.5px;line-height:1.45}
+.fixbox{background:var(--bg,#f5f5f2);border-radius:10px;padding:8px 12px;font-size:14px}
+#fbForm textarea{width:100%}

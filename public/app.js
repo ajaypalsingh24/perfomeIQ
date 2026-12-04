@@ -143,6 +143,7 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
   const first = rs.length ? pct(rs[0].pass,rs[0].rows) : null, last = rs.length ? pct(rs[rs.length-1].pass,rs[rs.length-1].rows) : null;
   return `
   <div class="row"><label style="min-width:240px">Client<select id="histClient">${S.clients.map(x=>`<option ${x===c?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
+  ${c?feedbackHtml(c,""):""}
   ${c?`<form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the gate should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct domains, competitors, things this client has objected to before. The AI checks read this on every run for this client.</p></div>
     <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
     <div class="row"><span class="small muted" id="profileStatus" role="status">Do not paste passwords or anything confidential here.</span><button type="submit">Save</button></div></form>`:""}
@@ -393,7 +394,8 @@ async function loadAll(){ S.error = "";
     S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
     for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
     S.checks = k.map(x=>({id:x.code,dbid:x.id,name:x.name,how:x.how,type:x.type,origin:x.origin,on:x.active})).sort((a,b)=>codeNum(a.id)-codeNum(b.id));
-    S.runs = r.filter(x=>byId[x.client_id]).map(x=>({id:x.id,client:byId[x.client_id],name:x.name,date:String(x.run_date).slice(0,10),rows:x.row_count,pass:x.pass_count,fails:x.fails||{},cleared:x.cleared,mode:x.mode,by:x.by_name||"",at:String(x.created_at||"")}))
+    S.notes = r.filter(x=>byId[x.client_id] && x.mode === "feedback").map(x=>({id:x.id,client:byId[x.client_id],text:x.name,type:(x.fails||{}).type||"client",about:(x.fails||{}).about||"",date:String(x.run_date).slice(0,10),by:x.by_name||"",at:String(x.created_at||"")}));
+    S.runs = r.filter(x=>byId[x.client_id] && !/^feedback/.test(x.mode||"")).map(x=>({id:x.id,client:byId[x.client_id],name:x.name,date:String(x.run_date).slice(0,10),rows:x.row_count,pass:x.pass_count,fails:x.fails||{},cleared:x.cleared,mode:x.mode,by:x.by_name||"",at:String(x.created_at||"")}))
       .sort((a,b)=>(a.date+a.at).localeCompare(b.date+b.at));
     S.proc = {}; p.forEach(x => { if(byId[x.client_id]) S.proc[byId[x.client_id]+"|"+x.check_code] = x.status; });
     if(S.filter !== "all" && !S.clients.includes(S.filter)) S.filter = "all";
@@ -490,8 +492,9 @@ function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem
     t.rows.forEach(x => { const plan = cell(x,c.iS).toLowerCase().replace(/^\/?blog\//,"").replace(/^\/+|\/+$/g,"").replace(/\s+/g,""), pub = (cell(x,c.iP).match(/https?:\/\/\S+/)||[""])[0]; if(!plan || !pub) return;
       let last = pub.replace(/[?#].*$/,"").replace(/\/+$/,"").split("/").pop().toLowerCase(); try{ last = decodeURIComponent(last); }catch(e){ /* keep as written */ }
       if(/^https?-/.test(last)){ pasted.push([x.n,last]); return; }
-      if(last === plan) return; const tok = v => new Set(v.split("-").filter(w=>w.length > 2)), a = tok(plan), b = tok(last), same = [...a].filter(w=>b.has(w)).length / Math.max(1, new Set([...a,...b]).size);
-      if(same < 0.34) add("B2",t.name,`row ${x.n} · ${name(c.iP)}`,`“${cell(x,c.iT).slice(0,70)}” links to “${last.slice(0,70)}”, which is a different blog.`,"Paste the correct published link, or clear the cell if this blog is not live yet.","","",[x.n]); else differ.push(x.n); });
+      if(last === plan) return; // The words that say what a blog is about. Filler such as "best" or "india" is left out, and plurals are folded.
+      const tok = v => new Set(v.split("-").map(w=>w.replace(/s$/,"")).filter(w=>w.length > 2 && !/^(best|top|india|for|the|and|guide|every|with|blog|\d+)$/.test(w))), a = tok(plan), b = tok(last), same = [...a].filter(w=>b.has(w)).length / Math.max(1, Math.min(a.size,b.size));
+      if(same <= 0.5) add("B2",t.name,`row ${x.n} · ${name(c.iP)}`,`“${cell(x,c.iT).slice(0,70)}” links to “${last.slice(0,70)}”, which is a different blog.`,"Paste the correct published link, or clear the cell if this blog is not live yet.","","",[x.n]); else differ.push(x.n); });
     if(pasted.length) add("B2",t.name,`${rowList(pasted.map(x=>x[0]))} · ${name(c.iP)}`,`${plural(pasted.length,"live address has","live addresses have")} a full link inside the URL, such as “${pasted[0][1].slice(0,60)}”. A link was pasted where the short URL belongs.`,"Correct each URL on the website, redirect the old one, then update these cells.","Major","",pasted.map(x=>x[0]));
     if(differ.length) add("B3",t.name,`${rowList(differ)} · ${name(c.iP)}`,`The published URL is not the planned URL in ${plural(differ.length,"row","rows")}.`,"Check each is the right page, then update the planned URL so the sheet matches the site.","","",differ);
     const messy = t.rows.filter(x=>/[A-Z\s_]/.test((x.r[c.iS]||"").trim())); if(messy.length) add("B3",t.name,`${rowList(messy.map(x=>x.n))} · ${name(c.iS)}`,`The planned URL has a space, capital letter or underscore in ${plural(messy.length,"row","rows")}.`,"Use lower-case words joined by hyphens.","","",messy.map(x=>x.n));
@@ -519,7 +522,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS,c.iP].filter(i=>i >= 0);
     t.rows.forEach(x => units.push({tab:t.name,id:units.length+1,n:x.n,label:(x.r[c.iT]||"").trim().slice(0,120),cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,400),role:""})).filter(k=>k.v)})); });
   const n = units.length, batches = []; for(let i = 0; i < n; i += 5) batches.push(units.slice(i,i+5));
-  const base = {step:"review",covered:"Meta title and meta description length. Spaces, capitals and trailing slashes in URLs. A published URL that is written differently from the planned URL, or has a full link pasted inside it. Duplicate rows. Report a published link only when it goes to a different topic or place than the title.",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",checks:[],context:"",
+  const base = {step:"review",covered:"Meta title and meta description length. Spaces, capitals and trailing slashes in URLs. A published URL that is written differently from the planned URL, or has a full link pasted inside it. Duplicate rows. Report a published link only when it goes to a different topic or place than the title.",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:[],context:"",
     plan:{type:"other",label:"Blog tracker",what:"Each row is one blog: its title, meta title, meta description, planned URL and the link it was published at.",focus:["Title, meta title and meta description name the same place and topic","Place and brand names are spelt right","Nothing is copied from another row by mistake"]}};
   const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "", missed = 0; const A = [];
   const live = units.map(u => { const t = sh.tabs.find(k=>k.name===u.tab), x = t.rows.find(r=>r.n===u.n), url = ((x.r[t.c.iP]||"").match(/https?:\/\/\S+/)||[""])[0]; return url ? {t,x,url} : null; }).filter(Boolean);
@@ -560,7 +563,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     if(/header|column name/i.test(a.label)){ const k = a.tab+"|"+a.label.toLowerCase().replace(/[^a-z]/g,""); if(heads[k]) return; heads[k] = 1; F.push({sev:a.sev,tab:a.tab,where:a.label,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); return; }
     F.push({sev:a.sev,tab:a.tab,where:`row ${a.n}${a.label?` · ${a.label}`:""}`,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); });
   if(mode === "ai" && strat.length){ let next = 0, seen = 0, lost = 0;
-    const sbase = {step:"review",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",checks:[],context:"",covered:"Spelling of common words and how the brand name is written.",
+    const sbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:[],context:"",covered:"Spelling of common words and how the brand name is written.",
       plan:{type:"content_strategy",label:"Content strategy for one blog",what:"One item is one strategy tab: the blog title, keywords with search volumes, the content outline with its headings, SEO inputs and the word limit.",focus:["The outline answers the title and the primary keyword","Headings are in a sensible order with no repeats or gaps","Years, places and facts in the outline are right and consistent","Instructions to the writer are clear and do not contradict each other"]}};
     const worker = async () => { while(next < strat.length){ const b = strat.slice(next, next += 2); phase = `AI is reading the strategies: ${seen} of ${strat.length}`; show();
         try{ const d = await api.fn("qc", Object.assign({units:b.map((t,i)=>({id:i+1,label:t.name,text:t.aoa.map(r=>r.filter(Boolean).join(" | ")).filter(Boolean).join("\n").slice(0,11000)}))}, sbase));
@@ -584,9 +587,12 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
   const chips = [["all","All",F.length],["Critical","Critical",cnt("Critical")],["Major","Major",cnt("Major")],["Minor","Minor",cnt("Minor")]].concat(kinds.map(k=>[k,KIND_SAY[k],F.filter(f=>kindOf(f)===k).length]));
   const todo = [cnt("Critical")?`<b>Fix the ${plural(cnt("Critical"),"critical finding","critical findings")} first.</b> These are plainly wrong and a client would see them.`:"", cnt("Major")?`<b>Then the ${plural(cnt("Major"),"major finding","major findings")}.</b> Each one says where it is and what to write instead.`:"",
     cnt("Minor")?`<b>${plural(cnt("Minor"),"minor note does","minor notes do")} not block sending.</b> Fix them when you can.`:"", !open?`<b>Send it.</b> Nothing serious is left open.`:""].filter(Boolean);
-  const list = F.map((f,i)=>({f,i})).filter(o=>keep(o.f)).map(({f,i}) => `<article class="finding${f.done?" done":""}"><p class="small"><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <span class="muted">${esc(f.tab)}${f.where?` · ${esc(f.where)}`:""}</span>${f.done?` <span class="pill good">Resolved</span>`:""}</p>
-      <p>${esc(f.problem)}</p>${f.fix?`<p class="small"><b>Do this:</b> ${esc(f.fix)}</p>`:""}
-      <p class="small muted row"><span>${esc(ckName(f.check))} · ${f.src==="rule"?"Rule, same result every time":"AI review, check it if you disagree"}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</p></article>`).join("");
+  const SEC = {Critical:["Critical: fix these first","Plainly wrong. A client would see them."],Major:["Major: fix before sending","Each says where it is and what to write instead."],Minor:["Minor: fix when you can","These do not block sending."]};
+  let num = 0; const shown = F.map((f,i)=>({f,i})).filter(o=>keep(o.f));
+  const list = ["Critical","Major","Minor"].map(sv => { const items = shown.filter(o=>o.f.sev===sv); if(!items.length) return "";
+    return `<section class="group"><header><h2>${SEC[sv][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${SEC[sv][1]}</span></header>${items.map(({f,i}) => `<article class="finding ${SEVP[sv]}${f.done?" done":""}"><p class="small"><span class="fnum">${++num}</span><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <b>${esc(f.tab)}</b>${f.where?` <span class="muted">· ${esc(f.where)}</span>`:""}${f.done?` <span class="pill good">Resolved</span>`:""}</p>
+      <p class="fprob">${esc(f.problem)}</p>${f.fix?`<p class="fixbox"><b>Do this:</b> ${esc(f.fix)}</p>`:""}
+      <p class="small muted row"><span>${esc(ckName(f.check))} · ${f.src==="rule"?"Rule, same result every time":"AI review, check it if you disagree"}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</p></article>`).join("")}</section>`; }).join("");
   return `<div class="card report" id="report"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
       <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
       <p>${plural(sh.tabs.length,"tab","tabs")} read. ${live.length?`${plural(live.length,"finding","findings")} open: ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor.`:"Nothing is open."}</p>
@@ -596,10 +602,32 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
       ${sh.aiError?`<p class="note warn">${sh.mode==="ai"?"":"The AI review did not run: "}${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${questionsHtml()}<section class="group"><header><h2>Findings <span class="muted num">(${F.length})</span></h2></header>${list || `<p class="note">Nothing matches this filter.</p>`}</section>`; }
+    </div>${questionsHtml()}${list || `<p class="note">Nothing matches this filter.</p>`}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
 const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
+
+/* ---------- feedback log: what the client said, what the team learnt ---------- */
+// Kept per client, shown in the client's history and read by the AI on every later run.
+// Stored as rows of the runs table with mode "feedback", so no database change is needed: name = the text, fails = {type, about}.
+const FB_SAY = {client:"Client said",team:"Our note"};
+const notesFor = c => (S.notes||[]).filter(n=>n.client===c).sort((a,b)=>(b.at||b.date).localeCompare(a.at||a.date));
+// Everything the tool knows about a client: the notes written for it, plus the feedback log.
+function clientFacts(c){ const fb = notesFor(c).slice(0,25).map(n=>`- ${n.date} · ${FB_SAY[n.type]||"Note"}${n.about?` (on ${n.about})`:""}: ${n.text}`);
+  return [String((S.profiles||{})[c]||"").trim(), fb.length ? "Feedback on earlier work for this client. Check new work against it and flag anything that repeats a past complaint:\n" + fb.join("\n") : ""].filter(Boolean).join("\n\n").slice(0,2000); }
+function feedbackHtml(c, about){ const ns = notesFor(c);
+  return `<div class="card noprint" id="fbCard"><div class="stack" style="gap:4px"><h2>Feedback log for ${esc(c)}</h2><p class="small muted" style="max-width:75ch">Write down what the client said about a deliverable, and what your own team learnt. It stays in this client's history, and the AI reads it on every later QC so the same complaint is caught before the client sees it again.</p></div>
+    <form id="fbForm" class="stack" style="gap:8px" data-client="${esc(c)}" data-about="${esc(about||"")}">
+      <div class="row" style="justify-content:flex-start;gap:14px"><label class="row" style="gap:6px"><input type="radio" name="fbType" value="client" checked> The client said this</label><label class="row" style="gap:6px"><input type="radio" name="fbType" value="team"> Our own note</label></div>
+      <label class="vh" for="fbText">Feedback</label><textarea id="fbText" placeholder="Example: Client asked why three meta titles named the wrong city. They want every title checked against the page before it is sent." style="min-height:74px"></textarea>
+      <div class="row" style="justify-content:flex-start"><button class="primary" type="submit">Save to history</button><span class="small muted" id="fbStatus" role="status">${about?`It will be saved against “${esc(about)}”.`:""}</span></div></form>
+    ${ns.length ? `<div class="stack" style="gap:8px">${ns.map(n=>`<article class="finding"><p class="small"><span class="pill ${n.type==="client"?"warn":"neutral"}">${FB_SAY[n.type]||"Note"}</span> <span class="muted">${esc(fmtD(n.date))} · ${esc(n.by||"")}${n.about?` · on ${esc(n.about)}`:""}</span></p><p>${esc(n.text)}</p><p class="small"><button type="button" data-act="fbRemove" data-id="${esc(n.id)}">Remove</button></p></article>`).join("")}</div>` : `<p class="small muted">Nothing saved yet.</p>`}</div>`; }
+async function saveFeedback(form){ const c = form.dataset.client, text = ($("#fbText").value||"").trim(), type = (form.querySelector("input[name=fbType]:checked")||{}).value || "client";
+  if(text.length < 8){ setStatus("#fbStatus","Write the feedback first."); return; }
+  try{ const cid = await ensureClient(c), fails = {type,about:form.dataset.about||""};
+    const row = await api.insert("runs",{client_id:cid,name:text.slice(0,1500),run_date:today(),row_count:0,pass_count:0,fails,cleared:true,mode:"feedback",results:{kind:"feedback"},by_name:S.user.name});
+    (S.notes = S.notes||[]).push({id:row.id,client:c,text:text.slice(0,1500),type,about:fails.about,date:today(),by:S.user.name,at:new Date().toISOString()}); render(); toast("Saved to this client's history.");
+  }catch(e){ setStatus("#fbStatus","Could not save: " + e.message); } }
 
 /* ---------- after the QC: the client's questions, a corrected file, downloads ---------- */
 // BOOK holds the workbook as it was loaded, so a corrected copy can be built from it. It is not saved with the run.
@@ -619,7 +647,7 @@ function deliverableSummary(){ const sh = S.sheet, out = [];
   return out.join("\n").slice(0,30000); }
 function saveAfter(){ const sh = S.sheet; if(sh.kind==="book"){ if(sh.runId) api.update("runs", sh.runId, {results: bookState()}).catch(()=>{}); } else syncRun(); }
 async function askClient(btn){ const sh = S.sheet; btn.disabled = true; btn.textContent = "Reading it as the client...";
-  try{ const d = await api.fn("qc",{step:"client",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",findings:openFindings(),summary:deliverableSummary()});
+  try{ const d = await api.fn("qc",{step:"client",client:sh.client,name:sh.name,profile:clientFacts(sh.client),findings:openFindings(),summary:deliverableSummary()});
     sh.questions = d.questions || []; saveAfter(); render(); const q = $("#clientQ"); if(q && q.scrollIntoView) q.scrollIntoView({block:"start"});
     if(!sh.questions.length) toast("No questions came back. Try again.");
   }catch(e){ btn.disabled = false; btn.textContent = "What will the client ask?"; setStatus("#reportStatus", e.message); } }
@@ -657,7 +685,7 @@ async function revisedBook(btn){ const sh = S.sheet; if(!BOOK) return; btn.disab
       t.rows.forEach(x => { if(notes[x.n]) units.push({id:units.length+1,t,x,cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,1200)})).filter(k=>k.v),remarks:notes[x.n]}); }); });
     let aiNote = "";
     for(let i = 0; i < units.length; i += 10){ const b = units.slice(i,i+10); btn.textContent = `Correcting rows: ${i} of ${units.length}`;
-      try{ const d = await api.fn("qc",{step:"revise",client:sh.client,profile:(S.profiles||{})[sh.client]||"",units:b.map(u=>({id:u.id,cells:u.cells,remarks:u.remarks}))});
+      try{ const d = await api.fn("qc",{step:"revise",client:sh.client,profile:clientFacts(sh.client),units:b.map(u=>({id:u.id,cells:u.cells,remarks:u.remarks}))});
         (d.rows||[]).forEach(r => { const u = b.find(k=>k.id===r.id); if(!u) return; const m = BOOK.map[u.t.name]; r.changes.forEach(ch => { const ci = u.t.c.head.indexOf(ch.column); if(ci >= 0){ put(u.t.name, XLSX.utils.encode_cell({r:u.x.n-1+m.r0,c:ci+m.c0}), ch.value, ch.why || "QC remark"); fixed.add(u.t.name+"|"+u.x.n); } }); });
       }catch(e){ aiNote = e.message; break; } }
     // 3. What changed, what is still open, and the client's questions.
@@ -674,7 +702,7 @@ async function revisedBook(btn){ const sh = S.sheet; if(!BOOK) return; btn.disab
 async function revisedDoc(btn){ const sh = S.sheet; btn.disabled = true; const out = []; let changed = 0;
   try{ for(const row of sh.rows){ const x = sh.results.find(y=>y.id===row.id), rem = x && !x.done ? (x.remarks||[]).map(m=>`${m.where?m.where+": ":""}${m.problem} ${m.fix||""}`) : [];
       btn.textContent = `Correcting part ${row.id} of ${sh.rows.length}`;
-      if(!rem.length){ out.push(row.text); continue; } const d = await api.fn("qc",{step:"rewrite",client:sh.client,profile:(S.profiles||{})[sh.client]||"",text:row.text,remarks:rem}); out.push(d.text || row.text); if(d.changed) changed++; }
+      if(!rem.length){ out.push(row.text); continue; } const d = await api.fn("qc",{step:"rewrite",client:sh.client,profile:clientFacts(sh.client),text:row.text,remarks:rem}); out.push(d.text || row.text); if(d.changed) changed++; }
     let list = false; const body = out.join("\n").split("\n").map(l => { const h = l.match(/^H([1-6]): (.*)$/), li = l.match(/^- (.*)$/), open = li && !list ? "<ul>" : "", close = !li && list ? "</ul>" : ""; list = Boolean(li);
       return close + open + (h ? `<h${h[1]}>${esc(h[2])}</h${h[1]}>` : li ? `<li>${esc(li[1])}</li>` : `<p>${esc(l)}</p>`); }).join("\n") + (list ? "</ul>" : "");
     downloadFile(fileSafe(`${sh.client} ${sh.name} corrected`) + ".doc", `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(sh.name)}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5}</style></head><body>${body}</body></html>`, "application/msword");
@@ -760,7 +788,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
   const heavy = sh.rows.some(r=>(r.cells||[]).some(c=>/^(content_link|strategy_link)$/.test(c.role) && /https?:\/\//i.test(c.v))), size = heavy ? 1 : isParts(sh) ? 2 : 6, uw = unitWords(sh);
   const batches = []; for(let i = 0; i < n; i += size) batches.push(sh.rows.slice(i,i+size));
   const plan = sh.plan || {}, got = []; let mode = "ai", aiError = "", done = 0;
-  const base = {step:"review",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",plan:{type:plan.type,label:plan.label,what:plan.what,focus:plan.focus},
+  const base = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),plan:{type:plan.type,label:plan.label,what:plan.what,focus:plan.focus},
     checks:S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,12).map(c=>({code:c.id,name:c.name,how:c.how})), context:isParts(sh) ? sh.rows.map(r=>`${r.id}. ${r.label}`).join("\n").slice(0,3000) : ""};
   const prog = $("#gateProg"), bar = $("#gateBar"); if(prog) prog.hidden = false;
   const show = () => { if(bar) bar.style.width = Math.round(done/n*100) + "%"; setStatus("#gateProgText", done < n ? `${heavy?"Opening documents and checking":"Checking"}: ${done} of ${n} ${uw[1]} done${heavy?". A long document takes up to a minute.":""}` : "Saving the report"); };
@@ -834,7 +862,7 @@ function anyReportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(ver
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
     </div>${questionsHtml()}${groups || `<p class="note">Nothing matches this filter.</p>`}
-    <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>`; }
+    <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 function remarksText(x, row){ const rem = x.remarks||[], extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note);
   return [row.label].concat(rem.map((m,i)=>`${i+1}. [${m.severity}] ${m.where?m.where+": ":""}${m.problem}${m.fix?" Do this: "+m.fix:""}`), extra.map(([id,r])=>`- ${r.s==="fail"?"Failed":"Verify"}: ${ckName(id)}. ${r.note}`)).join("\n"); }
 function anySummary(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), q = qcScore(), open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
@@ -1107,6 +1135,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="runAny") runAny(b);
   else if(a==="runBook") runBook(b);
   else if(a==="askClient") askClient(b);
+  else if(a==="fbRemove"){ api.update("runs", id, {mode:"feedback-removed"}).then(() => { S.notes = (S.notes||[]).filter(n=>String(n.id)!==id); render(); toast("Removed."); }).catch(e => toast("Could not remove: " + e.message)); }
   else if(a==="revisedBook") revisedBook(b);
   else if(a==="revisedDoc") revisedDoc(b);
   else if(a==="reportXlsx") reportXlsx();
@@ -1132,6 +1161,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
     const err = importAoa(textToAoa(t)); if(err) setStatus("#impStatus",err); else { S.showPaste = false; afterImport(); } }
 });
 document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.target.id;
+  if(id==="fbForm"){ saveFeedback(ev.target); return; }
   if(id==="profileForm"){ const c = S.histClient, text = $("#profileText").value.trim().slice(0,2000);
     api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
