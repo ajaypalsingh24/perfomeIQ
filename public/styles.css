@@ -242,3 +242,7 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 .remarks li{line-height:1.45}
 .remarks .fixline,.remarks li>.small{display:block;margin-top:3px}
 .exhibit .url b{font-weight:600}
+/* one finding in a whole-workbook report */
+.finding{background:var(--surface);border:1px solid var(--line);border-radius:var(--r,14px);padding:14px 18px;display:flex;flex-direction:column;gap:6px}
+.finding p{margin:0}.finding.done{opacity:.55}
+.counts>div>.small{display:block}

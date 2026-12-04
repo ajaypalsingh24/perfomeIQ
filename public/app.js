@@ -262,7 +262,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
       <button type="button" data-act="togglePaste">${S.showPaste?"Hide paste box":"Paste it"}</button><button type="button" data-act="loadSample">Try sample rows</button></div>
     ${S.showPaste?`<label>Rows copied from a sheet (with the header row), or the text of any document<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use this</button></div>`:""}
   </div>
-  ${sh.kind==="any" ? anyCard() : n ? `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled deliverable")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(n,"row","rows")} loaded</span></div><button class="primary" type="button" data-act="runGate" id="runGate">${sh.results?"Run the gate again":"Run the gate"}</button></div>
+  ${sh.kind==="book" ? bookCard() : sh.kind==="any" ? anyCard() : n ? `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled deliverable")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(n,"row","rows")} loaded</span></div><button class="primary" type="button" data-act="runGate" id="runGate">${sh.results?"Run the gate again":"Run the gate"}</button></div>
     ${S.importNote?`<p class="note">${esc(S.importNote)}</p>`:""}
     ${needBase?`<label>These rows have paths, not full URLs. Which website are they on?<input id="impBase" data-sheet="baseUrl" type="url" value="${esc(sh.baseUrl)}" placeholder="https://www.example.com"></label>`:""}
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
@@ -272,7 +272,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     </tbody></table></div></details>
     <details><summary>Add Search Console clicks (optional)</summary><label style="margin-top:8px;max-width:440px">Upload the Pages export from Search Console. Sessions in each row are replaced with clicks for that URL.<input type="file" id="gscFile" accept=".csv,.xlsx,.xls"></label></details>
   </div>` : ""}
-  ${sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
+  ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
 };
 
 /* ---------- agency QC checklist, severity and sign-off ---------- */
@@ -409,6 +409,7 @@ function syncRun(){ const sh = S.sheet; if(!sh.runId || !sh.results) return; con
   api.update("runs", sh.runId, st).catch(fail); }
 async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent = "Opening..."; }
   try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
+    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id}; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
     if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
     S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:""};
     S.importNote = ""; S.reportFilter = "all"; if(location.hash === "#gate") render(); else location.hash = "gate";
@@ -450,18 +451,125 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,cleared:st.cleared,mode,by:S.user.name,at:""});
   S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
 
+/* ---------- a whole workbook: every tab checked, one list of findings ---------- */
+// S.sheet for this kind: kind "book", tabs [{name, kind, aoa, count}], findings [{sev, tab, where, problem, fix, check, src, done}].
+const TYPOS = [["Anwer","Answer"],["Takeway","Takeaway"],["Conclution","Conclusion"],["Introdution","Introduction"],["Recieve","Receive"],["Accomodation","Accommodation"],["Itenary","Itinerary"],["Itinery","Itinerary"],["Seperate","Separate"],["Definately","Definitely"],["Occured","Occurred"],["Enviroment","Environment"],["Goverment","Government"],["Begining","Beginning"],["Untill","Until"]];
+const BOOK_CHECKS = {B1:"Meta title and description fit the length",B2:"Published link goes to the right blog",B3:"URLs are clean and consistent",B4:"No duplicate blogs",B5:"No spelling mistakes in the strategies",B6:"Brand name is written one way"};
+Object.keys(BOOK_CHECKS).forEach(id => { ANYC[id] = {id,name:BOOK_CHECKS[id],how:"",type:"rule",origin:"Core",on:true}; });
+Object.assign(SEV, {B1:"Minor",B2:"Critical",B3:"Minor",B4:"Major",B5:"Major",B6:"Major"});
+const KIND_SAY = {tracker:"Tracker",strategy:"Strategies",ideas:"Idea lists",other:"Other tabs"};
+function tabKind(aoa){ const h = aoa.slice(0,3).map(r=>r.join(" | ")).join(" | ").toLowerCase();
+  return /meta\s*title/.test(h) && /publish|url|slug/.test(h) ? "tracker" : /content outline|word limit|seo inputs/.test(h) ? "strategy" : /keyword/.test(h) && /idea|title|topic|cs link/.test(h) ? "ideas" : "other"; }
+function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"});
+  return wb.SheetNames.map(n => { const aoa = wsAoa(wb.Sheets[n], base).map(r=>r.map(c=>String(c==null?"":c))); return {name:n.trim(),aoa,kind:tabKind(aoa),count:0}; }).filter(t=>t.aoa.some(r=>r.some(c=>c.trim()))); }
+function setBook(tabs, extra){ const sh = S.sheet;
+  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null}, extra||{});
+  trackerRows(); S.importNote = ""; }
+// The rows of each tracker tab, with the columns that say what a blog is.
+function trackerRows(){ const col = (head,re,not) => head.findIndex(h=>re.test(h) && !(not && not.test(h)));
+  S.sheet.tabs.forEach(t => { if(t.kind !== "tracker" || !t.aoa){ if(t.kind !== "tracker" && t.aoa) t.count = 1; return; } const hi = Math.max(0, t.aoa.findIndex(r=>/meta\s*title/i.test(r.join("|")))), head = t.aoa[hi].map(c=>c.trim());
+    t.c = {hi, head, iT:col(head,/t+itle|ttile|topic|blog name/i,/meta|check|tag/i), iMT:col(head,/meta\s*title/i,/check/i), iMD:col(head,/meta\s*desc/i,/check/i), iS:col(head,/url structure|slug|permalink/i), iP:col(head,/publish/i,/date/i)};
+    t.rows = t.aoa.map((r,i)=>({r,n:i+1})).slice(hi+1).filter(x=>t.c.iT >= 0 && (x.r[t.c.iT]||"").trim()); t.count = t.rows.length; }); }
+const rowList = ns => ns.length === 1 ? `row ${ns[0]}` : `rows ${ns.slice(0,8).join(", ")}${ns.length > 8 ? ` and ${ns.length-8} more` : ""}`;
+const tabList = ns => ns.slice(0,2).join(", ") + (ns.length > 2 ? ` and ${ns.length-2} more` : "");
+// Checks decided by code. The same file always gives the same findings.
+function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||""});
+  sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cell = (x,i) => i < 0 ? "" : (x.r[i]||"").replace(/\s+/g," ").trim(), name = i => c.head[i] || "";
+    const over = (i,max) => t.rows.filter(x=>cell(x,i).length > max), lens = (xs,i) => { const l = xs.map(x=>cell(x,i).length); return Math.min(...l) === Math.max(...l) ? `${l[0]}` : `${Math.min(...l)} to ${Math.max(...l)}`; };
+    const lt = over(c.iMT,60), ld = over(c.iMD,160);
+    if(lt.length) add("B1",t.name,`${rowList(lt.map(x=>x.n))} · ${name(c.iMT)}`,`${plural(lt.length,"meta title is","meta titles are")} ${lens(lt,c.iMT)} characters. Over 60 is usually cut off in search results.`,"Shorten each to 60 characters or fewer, keeping the keyword.");
+    if(ld.length) add("B1",t.name,`${rowList(ld.map(x=>x.n))} · ${name(c.iMD)}`,`${plural(ld.length,"meta description is","meta descriptions are")} ${lens(ld,c.iMD)} characters. Over 160 is usually cut off.`,"Shorten each to 160 characters or fewer.");
+    const differ = [], pasted = [];
+    t.rows.forEach(x => { const plan = cell(x,c.iS).toLowerCase().replace(/^\/?blog\//,"").replace(/^\/+|\/+$/g,"").replace(/\s+/g,""), pub = (cell(x,c.iP).match(/https?:\/\/\S+/)||[""])[0]; if(!plan || !pub) return;
+      let last = pub.replace(/[?#].*$/,"").replace(/\/+$/,"").split("/").pop().toLowerCase(); try{ last = decodeURIComponent(last); }catch(e){ /* keep as written */ }
+      if(/^https?-/.test(last)){ pasted.push([x.n,last]); return; }
+      if(last === plan) return; const tok = v => new Set(v.split("-").filter(w=>w.length > 2)), a = tok(plan), b = tok(last), same = [...a].filter(w=>b.has(w)).length / Math.max(1, Math.min(a.size,b.size));
+      if(same < 0.5) add("B2",t.name,`row ${x.n} · ${name(c.iP)}`,`“${cell(x,c.iT).slice(0,70)}” links to “${last.slice(0,70)}”, which is a different blog.`,"Paste the correct published link, or clear the cell if this blog is not live yet."); else differ.push(x.n); });
+    if(pasted.length) add("B2",t.name,`${rowList(pasted.map(x=>x[0]))} · ${name(c.iP)}`,`${plural(pasted.length,"live address has","live addresses have")} a full link inside the URL, such as “${pasted[0][1].slice(0,60)}”. A link was pasted where the short URL belongs.`,"Correct each URL on the website, redirect the old one, then update these cells.","Major");
+    if(differ.length) add("B3",t.name,`${rowList(differ)} · ${name(c.iP)}`,`The published URL is not the planned URL in ${plural(differ.length,"row","rows")}.`,"Check each is the right page, then update the planned URL so the sheet matches the site.");
+    const messy = t.rows.filter(x=>/[A-Z\s_]/.test((x.r[c.iS]||"").trim())); if(messy.length) add("B3",t.name,`${rowList(messy.map(x=>x.n))} · ${name(c.iS)}`,`The planned URL has a space, capital letter or underscore in ${plural(messy.length,"row","rows")}.`,"Use lower-case words joined by hyphens.");
+    const slugs = t.rows.map(x=>cell(x,c.iS)).filter(Boolean), slash = slugs.filter(v=>v.endsWith("/")).length; if(slash && slash < slugs.length) add("B3",t.name,name(c.iS),`${slash} planned URLs end with “/” and ${slugs.length-slash} do not.`,"Pick one style and use it in every row.");
+    [[c.iT,"blog title"],[c.iMT,"meta title"],[c.iS,"planned URL"]].forEach(([i,what]) => { if(i < 0) return; const seen = {}; t.rows.forEach(x => { const v = cell(x,i).toLowerCase(); if(v) (seen[v] = seen[v]||[]).push(x.n); });
+      Object.values(seen).filter(ns=>ns.length > 1).slice(0,5).forEach(ns => add("B4",t.name,`${rowList(ns)} · ${name(i)}`,`The same ${what} is used in ${ns.length} rows.`,"Keep one. Two pages on the same topic compete with each other in search.")); }); });
+  const text = t => t.aoa.map(r=>r.join(" ")).join(" "), strat = sh.tabs.filter(t=>t.kind === "strategy");
+  TYPOS.forEach(([bad,good]) => { const hit = strat.filter(t=>new RegExp("\\b"+bad+"\\b").test(text(t))); if(hit.length) add("B5",plural(hit.length,"strategy tab","strategy tabs"),tabList(hit.map(t=>t.name)),`“${bad}” is misspelt. Writers copy strategy headings into the blog.`,`Change it to “${good}” in every tab.`,"","strategy"); });
+  const key = String(sh.client||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  // The brand name as written in running text. Web addresses and URL slugs are left out: there it is always lower case.
+  if(key.length >= 4){ const re = new RegExp("^"+key.split("").join("\\s?")+"$","i"), seen = {};
+    sh.tabs.forEach(t => text(t).split(/\s+/).forEach(w => { const v = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").replace(/['’]s$/,""); if(/[./@_-]/.test(v) || !re.test(v)) return; const o = seen[v] = seen[v] || {n:0,tabs:new Set()}; o.n++; o.tabs.add(t.name); }));
+    const forms = Object.entries(seen).sort((a,b)=>b[1].n-a[1].n);
+    forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker")); }
+  return F; }
+function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k), tr = by("tracker"), blogs = tr.reduce((s,t)=>s+(t.count||0),0);
+  const parts = [tr.length?`${plural(tr.length,"tracker","trackers")} with ${plural(blogs,"blog","blogs")}`:"", by("strategy").length?plural(by("strategy").length,"content strategy","content strategies"):"", by("ideas").length?plural(by("ideas").length,"idea list","idea lists"):"", by("other").length?plural(by("other").length,"other tab","other tabs"):""].filter(Boolean);
+  return `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled workbook")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(sh.tabs.length,"tab","tabs")} read</span></div><button class="primary" type="button" data-act="runBook" id="runGate">${sh.findings?"Run the QC again":"Run the QC"}</button></div>
+    <div class="todo"><h4>What the tool understood</h4><p><b>A workbook with ${parts.join(", ")}.</b></p>
+      <p class="small muted">Every tab is checked by fixed rules: lengths, links, URLs, duplicates, spelling, brand name.${blogs?` Then the AI reads each of the ${blogs} tracker rows for a wrong place, topic or brand detail.`:""}</p></div>
+    <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
+    <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
+const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
+const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||""}; };
+async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ setStatus("#gateStatus","This is a saved report. Load the file again to run a new check."); return; }
+  if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first. It is also how the tool knows the brand name."); const c = $("#impClient"); if(c) c.focus(); return; }
+  setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
+  sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS,c.iP].filter(i=>i >= 0);
+    t.rows.forEach(x => units.push({tab:t.name,id:units.length+1,n:x.n,label:(x.r[c.iT]||"").trim().slice(0,120),cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,400),role:""})).filter(k=>k.v)})); });
+  const n = units.length, batches = []; for(let i = 0; i < n; i += 8) batches.push(units.slice(i,i+8));
+  const base = {step:"review",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",checks:[],context:"",
+    plan:{type:"other",label:"Blog tracker",what:"Each row is one blog: its title, meta title, meta description, planned URL and the link it was published at.",focus:["Title, meta title and meta description name the same place and topic","Place and brand names are spelt right","Nothing is copied from another row by mistake"]}};
+  const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "";
+  const show = () => { if(bar) bar.style.width = Math.round(done/Math.max(1,n)*100) + "%"; setStatus("#gateProgText", done < n ? `AI is reading the tracker: ${done} of ${n} blogs done` : "Saving the report"); };
+  try{ show(); let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++]; let data;
+        for(let t = 0; t < 2 && !data; t++){ try{ data = await api.fn("qc", Object.assign({units:b.map(u=>({id:u.id,label:u.label,cells:u.cells}))}, base)); }catch(e){ if(t || /sign in|session|preview/i.test(e.message)) throw e; } }
+        if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; }
+        (data.results||[]).forEach(o => { const u = b.find(x=>x.id === Number(o.id)); if(u) (o.remarks||[]).forEach(m => F.push({sev:m.severity,tab:u.tab,where:`row ${u.n}${m.where?` · ${m.where}`:""}`,problem:m.problem,fix:m.fix,check:m.check||"Q2",src:/^R/.test(m.check||"")?"rule":"ai",done:false})); });
+        done += b.length; show(); } };
+    await Promise.all([worker(), worker(), worker()]);
+  }catch(e){ mode = "rules"; aiError = e.message; }
+  const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
+  sh.findings = F; sh.mode = mode; sh.aiError = aiError; S.reportFilter = "all";
+  try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
+    const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, bad = new Set(F.map(f=>f.tab+"|"+f.where.split(" · ")[0])).size, cleared = !bookOpen();
+    const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails,cleared,mode,results:bookState(),by_name:S.user.name});
+    sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,cleared,mode,by:S.user.name,at:""});
+  }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
+  render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
+function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(f=>!f.done), cnt = s => live.filter(f=>f.sev===s).length, open = bookOpen(), flt = S.reportFilter || "all";
+  const kindOf = f => f.kind || (sh.tabs.find(t=>t.name===f.tab)||{}).kind || "other";
+  const keep = f => flt==="all" || f.sev===flt || kindOf(f)===flt, kinds = ["tracker","strategy","ideas"].filter(k=>sh.tabs.some(t=>t.kind===k));
+  const card = k => { const ts = sh.tabs.filter(t=>t.kind===k), fs = live.filter(f=>kindOf(f)===k), crit = fs.filter(f=>f.sev==="Critical").length, blogs = ts.reduce((s,t)=>s+(t.count||0),0);
+    return `<div><b>${k==="tracker"?plural(blogs,"blog","blogs"):plural(ts.length,"tab","tabs")}</b><span class="small muted">${KIND_SAY[k]}</span><span class="small" style="color:var(--${crit?"crit":fs.length?"warn-ink":"good-ink"})">${fs.length?`${crit?`${crit} critical, `:""}${plural(fs.length-crit,crit?"other":"finding",crit?"other":"findings")}`:"Nothing found"}</span></div>`; };
+  const chips = [["all","All",F.length],["Critical","Critical",cnt("Critical")],["Major","Major",cnt("Major")],["Minor","Minor",cnt("Minor")]].concat(kinds.map(k=>[k,KIND_SAY[k],F.filter(f=>kindOf(f)===k).length]));
+  const todo = [cnt("Critical")?`<b>Fix the ${plural(cnt("Critical"),"critical finding","critical findings")} first.</b> These are plainly wrong and a client would see them.`:"", cnt("Major")?`<b>Then the ${plural(cnt("Major"),"major finding","major findings")}.</b> Each one says where it is and what to write instead.`:"",
+    cnt("Minor")?`<b>${plural(cnt("Minor"),"minor note does","minor notes do")} not block sending.</b> Fix them when you can.`:"", !open?`<b>Send it.</b> Nothing serious is left open.`:""].filter(Boolean);
+  const list = F.map((f,i)=>({f,i})).filter(o=>keep(o.f)).map(({f,i}) => `<article class="finding${f.done?" done":""}"><p class="small"><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <span class="muted">${esc(f.tab)}${f.where?` · ${esc(f.where)}`:""}</span>${f.done?` <span class="pill good">Resolved</span>`:""}</p>
+      <p>${esc(f.problem)}</p>${f.fix?`<p class="small"><b>Do this:</b> ${esc(f.fix)}</p>`:""}
+      <p class="small muted row"><span>${esc(ckName(f.check))} · ${f.src==="rule"?"Rule, same result every time":"AI review, check it if you disagree"}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</p></article>`).join("");
+  return `<div class="card report" id="report"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
+      <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
+      <p>${plural(sh.tabs.length,"tab","tabs")} read. ${live.length?`${plural(live.length,"finding","findings")} open: ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor.`:"Nothing is open."}</p>
+      <div class="counts">${kinds.map(card).join("")}</div>
+      <div class="todo"><h4>What to do now</h4><ol>${todo.map(t=>`<li>${t}</li>`).join("")}</ol></div>
+      <p class="small muted">${sh.mode==="ai"?"Rule checks ran on every tab and the AI read every tracker row.":"Rule checks ran on every tab. The AI review did not run."} Saved to client history.</p>
+      ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
+      <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
+      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row"><button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
+    </div><section class="group">${list || `<p class="note">Nothing matches this filter.</p>`}</section>`; }
+const bookCsv = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""])).map(r=>r.map(csvCell).join(",")).join("\r\n");
+const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
+
 /* ---------- any deliverable (universal QC) ---------- */
 // S.sheet for this kind: kind "any", src (the file as loaded), plan (what the tool understood), rows (the rows or parts to check).
 const ROLE_SAY = {content_link:"the content",strategy_link:"its brief",page_url:"the live page"};
 // Used when the AI is not available to read the layout: go by the column names.
 const ROLE_RE = [["meta_title",/meta\s*title|title\s*tag|(new|suggested|proposed|optimi[sz]ed)\s*title/i],["meta_description",/meta\s*desc|description/i],["strategy_link",/\bcs\b|strategy|brief|outline/i],
   ["content_link",/blog\s*(content|link|doc|draft)|content\s*(link|doc|url)|draft|article\s*(link|doc)|doc(ument)?\s*link|write-?up/i],["reference",/reference|competitor|source|inspiration/i],["page_url",/\burl\b|landing|live\s*(link|page)|published|address|\bpage\b/i],
-  ["keyword",/keyword|\bkw\b|quer(y|ies)/i],["title",/title|topic|headline|\bh1\b|blog name/i],["issue",/issue|flag|finding|problem|error|observation/i],["recommendation",/recommend|suggest|action|fix|solution/i]];
+  ["keyword",/keyword|\bkw\b|quer(y|ies)/i],["title",/t+itle|ttile|topic|headline|\bh1\b|blog name/i],["issue",/issue|flag|finding|problem|error|observation/i],["recommendation",/recommend|suggest|action|fix|solution/i]];
 const LINK_ROLE = /^(content_link|strategy_link|page_url|reference)$/;
 const colHasLink = (src,i) => src.body.some(r=>/https?:\/\//i.test(r[i]||""));
 function guessPlan(src){ if(src.type!=="table") return {type:"other",label:"Document",what:"",unit:"document",columns:[],focus:[]};
   const used = new Set(), columns = [];
-  src.head.forEach((h,i) => { const hit = ROLE_RE.find(([role,re]) => re.test(h) && (role==="keyword" || !used.has(role)) && (!LINK_ROLE.test(role) || colHasLink(src,i))); if(hit){ used.add(hit[0]); columns.push({i,role:hit[0]}); } });
+  src.head.forEach((h,i) => { const hit = ROLE_RE.find(([role,re]) => re.test(h) && !(role==="title" && /check|count|meta|tag/i.test(h)) && (role==="keyword" || !used.has(role)) && (!LINK_ROLE.test(role) || colHasLink(src,i))); if(hit){ used.add(hit[0]); columns.push({i,role:hit[0]}); } });
   const has = r => used.has(r), type = has("content_link") ? "blog_list" : has("meta_title")||has("meta_description") ? "meta_tags" : has("issue") ? "technical_audit" : "other";
   return {type,label:{blog_list:"Content list with linked documents",meta_tags:"Meta tags sheet",technical_audit:"Audit findings",other:"SEO sheet"}[type],what:"",unit:"row",columns,focus:[]}; }
 // The AI's reading of the file, kept honest: a link role only stands if that column really holds links.
@@ -475,7 +583,7 @@ function setAny(src, extra){ const sh = S.sheet;
   S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null}, extra||{});
   S.importNote = ""; buildUnits(); }
 function afterImport(){ if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.planState!=="working") understand(); else render(); }
-const HEAVY_CAP = 20, LIGHT_CAP = 40, PART_CHARS = 9000, PART_CAP = 14;
+const HEAVY_CAP = 40, LIGHT_CAP = 40, PART_CHARS = 9000, PART_CAP = 14;
 // Cuts a long document into parts at its headings, so each part is small enough to review closely.
 function docParts(text){ const out = []; let cur = [], size = 0; const push = () => { if(cur.length){ out.push(cur.join("\n")); cur = []; size = 0; } };
   text.split("\n").forEach(l => { if((/^H[1-3]: /.test(l) && size > PART_CHARS*0.5) || size + l.length > PART_CHARS) push(); cur.push(l.slice(0,PART_CHARS)); size += l.length + 1; }); push(); return out; }
@@ -487,7 +595,7 @@ function buildUnits(){ const sh = S.sheet, src = sh.src; if(!src) return; const 
       if(withLink.length && left){ rows = withLink; notes.push(`${plural(left,"item was","items were")} left out because ${left===1?"it has":"they have"} no content link yet.`); } }
     const cap = heavy ? HEAVY_CAP : LIGHT_CAP; if(rows.length > cap) notes.push(`Checking the first ${cap} of ${rows.length} rows. Run the rest as a second sheet.`);
     const noUrl = v => String(v||"").replace(/https?:\/\/\S+/g,"").replace(/\s+/g," ").trim();
-    sh.rows = rows.slice(0,cap).map((r,k) => ({id:k+1, label:((ti && noUrl(r[ti.i])) || noUrl(r.find(c=>/\p{L}{3}/u.test(noUrl(c)))) || `Row ${k+1}`).slice(0,120),
+    sh.rows = rows.slice(0,cap).map((r,k) => ({id:k+1, label:((ti && noUrl(r[ti.i])) || noUrl(r.find(c=>noUrl(c).split(" ").length >= 3) || r.find(c=>/\p{L}{3}/u.test(noUrl(c)))) || `Row ${k+1}`).slice(0,120),
       cells:src.head.map((h,i)=>({h:h||`Column ${i+1}`,v:r[i]||"",role:role[i]||""})).filter(c=>c.v)}));
   } else { const text = src.type==="doc" ? src.text : [src.head].concat(src.body).map(r=>r.map(c=>String(c||"").replace(/\s+/g," ").trim()).filter(Boolean).join(" | ")).filter(Boolean).join("\n"), ps = docParts(text);
     if(ps.length > PART_CAP) notes.push(`This file is long. Checking the first ${PART_CAP} of ${ps.length} parts.`); if(src.truncated) notes.push("Only the first 120,000 characters of the document were read.");
@@ -509,12 +617,19 @@ function anyCard(){ const sh = S.sheet, plan = sh.plan, n = sh.rows.length, uw =
       ${plan.focus&&plan.focus.length?`<p class="small muted">It looks hardest at: ${plan.focus.map(esc).join(" · ")}.</p>`:""}
       <p class="small muted">Every ${uw[0]} is also checked for brand details, data, SEO, missing parts and language.${sh.planState==="rules"?" The AI was not available to read the layout, so the tool went by the column names.":""}</p></div>` : ""}
     ${sh.note?`<p class="note">${esc(sh.note)}</p>`:""}
+    ${/docs\.google\.com\/spreadsheets\//.test(sh.link||"")?`<p class="small">This is one tab of the sheet. <button type="button" data-act="wholeBook">Check every tab of this sheet</button></p>`:""}
     ${sh.client && !(S.profiles||{})[sh.client] ? `<p class="small muted">Brand checks are sharper when the tool knows the client. Add brand names, products and the correct website under <a href="#history">Clients</a>.</p>`:""}
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div>
     ${n?`<details><summary>Show the ${plural(n,uw[0],uw[1])}</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>#</th><th>${isParts(sh)?"Part":"Row"}</th><th>${isParts(sh)?"Starts with":"What is in it"}</th></tr></thead><tbody>
       ${sh.rows.map(r=>`<tr><td class="num muted">${r.id}</td><td>${esc(r.label)}</td><td class="small muted">${r.text!=null ? esc(r.text.replace(/\s+/g," ").slice(0,140)) : esc(r.cells.filter(c=>c.role!=="title" && !/https?:\/\//i.test(c.v) && /\p{L}/u.test(c.v)).slice(0,3).map(c=>`${c.h}: ${c.v.replace(/\s+/g," ").slice(0,50)}`).join(" · ")) + (r.cells.some(c=>ROLE_SAY[c.role] && /https?:\/\//i.test(c.v)) ? ` · ${plural(r.cells.filter(c=>ROLE_SAY[c.role] && /https?:\/\//i.test(c.v)).length,"link","links")} to open` : "")}</td></tr>`).join("")}
     </tbody></table></div></details>`:""}</div>`; }
+// Loads every tab of the Google Sheet whose link is in the box, instead of the one tab the link points to.
+async function wholeBook(btn){ const link = String(S.sheet.link||"").replace(/([#?&])gid=\d+/g,"$1"); btn.disabled = true; btn.textContent = "Reading every tab...";
+  try{ const x = await api.fn("fetch-sheet",{url:link,format:"xlsx"}), bin = atob(x.base64), bytes = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const base = (link.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[^/]+/)||[""])[0], tabs = bookTabs(bytes, base); if(tabs.length < 2) throw new Error("This sheet has only one tab.");
+    setBook(tabs, {link:S.sheet.link}); render(); toast(`${tabs.length} tabs read.`);
+  }catch(e){ btn.disabled = false; btn.textContent = "Check every tab of this sheet"; setStatus("#gateStatus", /large|4\.5|413|payload/i.test(e.message) ? "This workbook is too large to fetch by link. Download it as Excel and upload the file." : e.message); } }
 async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) return;
   if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first, so the run is saved to the right client."); const c = $("#impClient"); if(c) c.focus(); return; }
   setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running...";
@@ -689,7 +804,7 @@ async function officeDoc(bytes, title){ if(bytes[0] !== 0x50 || bytes[1] !== 0x4
   return lines.length ? docSrc(title, lines.join("\n")) : null; }
 // Many sheets spread one item over several rows: the title on the first row, more keywords and links on the rows under it.
 // This folds each such group into one row, so one blog is one item.
-function mergeBlocks(head, body){ const ti = head.findIndex(h=>/title|topic|blog name/i.test(h) && !/meta|tag/i.test(h)), filled = body.filter(r=>r.some(Boolean)); if(ti < 0) return filled;
+function mergeBlocks(head, body){ const ti = head.findIndex(h=>/t+itle|ttile|topic|blog name/i.test(h) && !/meta|tag|check|count/i.test(h)), filled = body.filter(r=>r.some(Boolean)); if(ti < 0) return filled;
   const loose = filled.filter(r=>!r[ti]).length; if(loose < filled.length*0.15) return filled;
   const out = []; filled.forEach(r => { if(r[ti] || !out.length){ out.push(r.slice()); return; } const top = out[out.length-1]; r.forEach((v,i) => { if(v) top[i] = ((top[i] ? top[i] + "\n" : "") + v).slice(0,1500); }); });
   return out; }
@@ -705,8 +820,11 @@ function importAoa(aoa, extra){ aoa = (aoa||[]).filter(r=>r && r.some(c=>String(
   const find = re => { const i = head.findIndex((h,j)=>!used.has(j) && re.test(h)); if(i>=0) used.add(i); return i; };
   const iSnap = find(/evidence|heading|snapshot|page text|content/i), iSes = find(/session|click|traffic|visit/i), iRec = find(/recommend|action|suggest|fix/i),
         iFlag = find(/flag|issue|remark|observation|finding|problem|comment/i), iUrl = find(/url|link|page|blog/i);
-  // Not a URL-and-flag QC sheet: read it in its own layout instead.
-  if(iUrl<0 || iFlag<0){ const filled = r => r.filter(c=>String(c==null?"":c).trim()).length, top = aoa.slice(0,8), most = Math.max(...top.map(filled));
+  // A QC sheet of flags has real addresses in its URL column and written problems in its flag column.
+  // Anything else (a tracker, a blog list, a strategy) is read in its own layout instead.
+  const share = (i,ok) => { const v = aoa.slice(1).map(r=>cellOf(r,i)).filter(Boolean); return v.length ? v.filter(ok).length / v.length : 0; };
+  const flagSheet = iUrl>=0 && iFlag>=0 && share(iUrl, v=>/^(https?:\/\/\S+|\/\S*|[\w-]+(\.[\w-]+)+(\/\S*)?)$/i.test((v.match(/https?:\/\/\S+/)||[v])[0])) >= 0.6 && share(iFlag, v=>!/https?:\/\//i.test(v) && v.split(/\s+/).length >= 2) >= 0.6;
+  if(!flagSheet){ const filled = r => r.filter(c=>String(c==null?"":c).trim()).length, top = aoa.slice(0,8), most = Math.max(...top.map(filled));
     const hi = Math.max(0, top.findIndex(r => filled(r) >= Math.max(2, most*0.6))), h = Array.from(aoa[hi], c=>String(c==null?"":c).trim());
     setAny({type:"table",head:h,body:mergeBlocks(h, aoa.slice(hi+1,hi+2001).map(r=>h.map((_,i)=>cellOf(r,i).slice(0,1500)))).slice(0,300)}, extra); return ""; }
   const urlOf = v => (v.match(/https?:\/\/\S+/)||[v])[0];
@@ -733,6 +851,7 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
     if(String.fromCharCode(...bytes.subarray(0,4)) === "%PDF") throw new Error("PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text.");
     const office = /csv|text\/plain/i.test(data.contentType||"") ? null : await officeDoc(bytes, "");
     if(office){ setAny(office, {link}); afterImport(); toast("File opened."); return; }
+    if(!/csv|text\/plain/i.test(data.contentType||"") && window.XLSX){ let tabs = []; try{ tabs = bookTabs(bytes, base); }catch(e){ /* not a workbook */ } if(tabs.length >= 3){ setBook(tabs, {link}); render(); toast(`${tabs.length} tabs read.`); return; } }
     const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes, "", base);
     const err = importAoa(aoa, {link});
     if(err){ btn.disabled = false; btn.textContent = "Open it"; setStatus("#impStatus", err); return; }
@@ -861,6 +980,9 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="dismiss"){ S.error = ""; render(); }
   else if(a==="runGate") runGate(b);
   else if(a==="runAny") runAny(b);
+  else if(a==="runBook") runBook(b);
+  else if(a==="wholeBook") wholeBook(b);
+  else if(a==="bookDone"){ const f = sh.findings[Number(id)]; if(f){ f.done = true; const cleared = !bookOpen(), run = S.runs.find(r=>r.id===sh.runId); if(run) run.cleared = cleared; if(sh.runId) api.update("runs", sh.runId, {cleared, results: bookState()}).catch(()=>{}); render(); } }
   else if(a==="copyRemarks"){ const x = sh.results.find(y=>String(y.id)===id), row = x && sh.rows.find(r=>r.id===x.id); if(x && row) copyText(remarksText(x,row), b, "Copied"); }
   else if(a==="openRun") openRun(id, b);
   else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; syncRun(); render(); toast(id==="L3" ? "L3 signed. Approved for client delivery." : `${id} signed.`); }
@@ -872,8 +994,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="filter"){ S.reportFilter = id; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
   else if(a==="downloadClean"){ if(api.kind==="demo") copyText(clearedCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} cleared rows`) + ".csv", clearedCsv(), "text/csv;charset=utf-8"); }
   else if(a==="markFixed"){ const x = sh.results.find(y=>String(y.id)===id); if(x) x.done = true; syncRun(); render(); }
-  else if(a==="copyReport") copyText(sh.kind==="any" ? anySummary() : summaryText(), b, "Copied");
-  else if(a==="downloadCsv"){ const csv = sh.kind==="any" ? anyCsv() : reportCsv(); if(api.kind==="demo") copyText(csv, b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} QC report`) + ".csv", csv, "text/csv;charset=utf-8"); }
+  else if(a==="copyReport") copyText(sh.kind==="book" ? bookSummary() : sh.kind==="any" ? anySummary() : summaryText(), b, "Copied");
+  else if(a==="downloadCsv"){ const csv = sh.kind==="book" ? bookCsv() : sh.kind==="any" ? anyCsv() : reportCsv(); if(api.kind==="demo") copyText(csv, b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} QC report`) + ".csv", csv, "text/csv;charset=utf-8"); }
   else if(a==="printReport") window.print();
   else if(a==="importPaste"){ const t = $("#impPaste").value; if(!t.trim()){ setStatus("#impStatus","Paste the rows first, including the header row."); return; }
     const first = t.trim().split(/\r?\n/)[0];
@@ -897,6 +1019,8 @@ document.addEventListener("change", ev => { const t = ev.target;
     if(/\.(doc|ppt|pdf)$/i.test(f.name)){ setStatus("#impStatus",/pdf$/i.test(f.name) ? "PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text." : "This is the old Word or PowerPoint format. Save it as .docx or .pptx and upload it again."); t.value = ""; return; }
     if(/\.(docx|pptx)$/i.test(f.name)){ f.arrayBuffer().then(b => officeDoc(new Uint8Array(b), base)).then(src => { if(!src){ setStatus("#impStatus","No text could be read from that file."); return; } setAny(src); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
     if(/\.(txt|md)$/i.test(f.name)){ f.text().then(txt => { setAny(docSrc(base, txt)); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
+    if(/\.xls[xm]?$/i.test(f.name) && window.XLSX){ f.arrayBuffer().then(b => { const tabs = bookTabs(new Uint8Array(b), ""); if(tabs.length < 3) throw 0; setBook(tabs); if(!S.sheet.name) S.sheet.name = base; render(); toast(`${tabs.length} tabs read.`); })
+      .catch(() => fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = base; afterImport(); } }).catch(e => setStatus("#impStatus",e.message))); return; }
     fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = base; afterImport(); } }).catch(e => setStatus("#impStatus",e.message)); }
   else if(t.id==="gscFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = mergeGsc(aoa); if(err) setStatus("#gateStatus",err); else render(); }).catch(e => setStatus("#gateStatus",e.message)); }
 });

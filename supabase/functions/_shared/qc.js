@@ -210,7 +210,7 @@ function placeholders(text) {
 // Tests the AI reviewer runs. Severity lives in the web app (SEV in app.js); the codes must match.
 export const AI_TESTS = [
   ["Q1", "Brand and client details are right", "Fail if a brand, product, model, website or market detail is wrong or misspelt, or another client's name or data appears."],
-  ["Q2", "Facts, numbers and data are right", "Fail if a number, calculation, date, reporting period or factual claim is wrong, contradicts another part of the item, or a strong claim has no support."],
+  ["Q2", "Facts, numbers and data are right", "Fail if a number, calculation, date, reporting period or factual claim is wrong, contradicts another part of the item, or a strong claim has no support. Within one row, the title, meta title, meta description, URL and published link must all be about the same place and topic; a different place name in one of them is a copy-paste error."],
   ["Q3", "Matches the live page", "Fail if what the item says about a web page is contradicted by \"page\"."],
   ["Q4", "SEO work is correct", "Fail if an SEO finding, keyword use, search intent, title, meta tag, heading structure, schema or technical recommendation is wrong or against good practice."],
   ["Q5", "Follows the brief", "Fail if the content misses sections, keywords, links, word count or instructions that \"strategy\" or the row itself asks for."],

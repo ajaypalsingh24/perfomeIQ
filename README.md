@@ -10,6 +10,8 @@ A deliverable QA gate for agencies. It works in two ways, and picks the right on
 4. adds checks decided by code, not opinion: every link opens, target keywords are used, no placeholder text, word count matches the brief, title and description lengths,
 5. lists remarks per row or part, each with a severity, where it is, what is wrong and what to do, ready to copy or download as CSV.
 
+**A whole workbook.** Upload an Excel file with several tabs (or press "Check every tab of this sheet" on a Google Sheet). The tool sorts the tabs into trackers, content strategies and idea lists, and gives one list of findings, worst first, each with its tab and row: meta title and description lengths, a published link that goes to a different blog, a full link pasted into a URL, messy or inconsistent URLs, duplicates, spelling mistakes repeated across strategies, and the brand name written more than one way. The AI then reads every tracker row for a wrong place, topic or brand detail.
+
 **A QC sheet of flags.** When the sheet has a URL column and a Flag column, the gate checks whether each flag your team raised is true:
 
 1. fetches the sheet from Google Sheets or Drive (or takes an upload or pasted rows),
