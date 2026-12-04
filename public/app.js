@@ -404,14 +404,14 @@ async function ensureClient(name){ if(S.clientIds[name]) return S.clientIds[name
 function fail(e){ S.error = e && e.message ? e.message : String(e); render(); }
 
 /* ---------- gate run ---------- */
-function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results, qc: sh.qc||{}, approvals: sh.approvals||{}, baseUrl: sh.baseUrl||"", mode: sh.mode||"", aiError: sh.aiError||"", kind: sh.kind||"", plan: sh.plan||null} }; }
+function runState(){ const sh = S.sheet; return { cleared: !sh.results.some(x => verdict(x) !== "pass" && !x.done), results: {rows: sh.rows, results: sh.results, qc: sh.qc||{}, approvals: sh.approvals||{}, baseUrl: sh.baseUrl||"", mode: sh.mode||"", aiError: sh.aiError||"", kind: sh.kind||"", plan: sh.plan||null, questions: sh.questions||[]} }; }
 function syncRun(){ const sh = S.sheet; if(!sh.runId || !sh.results) return; const st = runState(), run = S.runs.find(r=>r.id===sh.runId); if(run) run.cleared = st.cleared;
   api.update("runs", sh.runId, st).catch(fail); }
 async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent = "Opening..."; }
   try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
-    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id}; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
+    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id,questions:d.questions||[]}; BOOK = null; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
     if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
-    S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:""};
+    S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:"",questions:d.questions||[]};
     S.importNote = ""; S.reportFilter = "all"; if(location.hash === "#gate") render(); else location.hash = "gate";
   }catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Open"; } fail(e); } }
 async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) return;
@@ -443,7 +443,7 @@ async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retu
 }
 // Saves a finished run to the client's history and shows the report.
 async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
-  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; S.reportFilter = "all";
+  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; S.reportFilter = "all";
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
   const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length;
@@ -460,7 +460,8 @@ Object.assign(SEV, {B1:"Minor",B2:"Critical",B3:"Minor",B4:"Major",B5:"Major",B6
 const KIND_SAY = {tracker:"Tracker",strategy:"Strategies",ideas:"Idea lists",other:"Other tabs"};
 function tabKind(aoa){ const h = aoa.slice(0,3).map(r=>r.join(" | ")).join(" | ").toLowerCase();
   return /meta\s*title/.test(h) && /publish|url|slug/.test(h) ? "tracker" : /content outline|word limit|seo inputs/.test(h) ? "strategy" : /keyword/.test(h) && /idea|title|topic|cs link/.test(h) ? "ideas" : "other"; }
-function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"});
+function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"}), map = {};
+  wb.SheetNames.forEach(n => { const rg = wb.Sheets[n]["!ref"] ? XLSX.utils.decode_range(wb.Sheets[n]["!ref"]) : {s:{r:0,c:0}}; map[n.trim()] = {sheet:n,r0:rg.s.r,c0:rg.s.c}; }); BOOK = {bytes, map};
   return wb.SheetNames.map(n => { const aoa = wsAoa(wb.Sheets[n], base).map(r=>r.map(c=>String(c==null?"":c))); return {name:n.trim(),aoa,kind:tabKind(aoa),count:0}; }).filter(t=>t.aoa.some(r=>r.some(c=>c.trim()))); }
 function setBook(tabs, extra){ const sh = S.sheet;
   S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null}, extra||{});
@@ -472,6 +473,12 @@ function trackerRows(){ const col = (head,re,not) => head.findIndex(h=>re.test(h
     t.rows = t.aoa.map((r,i)=>({r,n:i+1})).slice(hi+1).filter(x=>t.c.iT >= 0 && (x.r[t.c.iT]||"").trim()); t.count = t.rows.length; }); }
 const rowList = ns => ns.length === 1 ? `row ${ns[0]}` : `rows ${ns.slice(0,8).join(", ")}${ns.length > 8 ? ` and ${ns.length-8} more` : ""}`;
 const tabList = ns => ns.slice(0,2).join(", ") + (ns.length > 2 ? ` and ${ns.length-2} more` : "");
+// The ways the brand name is written in running text, most common first: [[form, {n, tabs}]].
+// Web addresses and URL slugs are left out: there it is always lower case.
+function brandForms(){ const sh = S.sheet, key = String(sh.client||"").toLowerCase().replace(/[^a-z0-9]/g,""); if(key.length < 4) return null;
+  const re = new RegExp("^"+key.split("").join("\\s?")+"$","i"), seen = {};
+  sh.tabs.forEach(t => { if(t.aoa) t.aoa.forEach(r => r.join(" ").split(/\s+/).forEach(w => { const v = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").replace(/['’]s$/,""); if(/[./@_-]/.test(v) || !re.test(v)) return; const o = seen[v] = seen[v] || {n:0,tabs:new Set()}; o.n++; o.tabs.add(t.name); })); });
+  const forms = Object.entries(seen).sort((a,b)=>b[1].n-a[1].n); return forms.length ? forms : null; }
 // Checks decided by code. The same file always gives the same findings.
 function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem,fix,sev,kind) => F.push({sev:sev||SEV[check],tab,where,problem,fix,check,src:"rule",done:false,kind:kind||""});
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cell = (x,i) => i < 0 ? "" : (x.r[i]||"").replace(/\s+/g," ").trim(), name = i => c.head[i] || "";
@@ -494,11 +501,8 @@ function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem
   const text = t => t.aoa.map(r=>r.join(" ")).join(" "), strat = sh.tabs.filter(t=>t.kind === "strategy");
   TYPOS.forEach(([bad,good]) => { const hit = strat.filter(t=>new RegExp("\\b"+bad+"\\b").test(text(t))); if(hit.length) add("B5",plural(hit.length,"strategy tab","strategy tabs"),tabList(hit.map(t=>t.name)),`“${bad}” is misspelt. Writers copy strategy headings into the blog.`,`Change it to “${good}” in every tab.`,"","strategy"); });
   const key = String(sh.client||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-  // The brand name as written in running text. Web addresses and URL slugs are left out: there it is always lower case.
-  if(key.length >= 4){ const re = new RegExp("^"+key.split("").join("\\s?")+"$","i"), seen = {};
-    sh.tabs.forEach(t => text(t).split(/\s+/).forEach(w => { const v = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"").replace(/['’]s$/,""); if(/[./@_-]/.test(v) || !re.test(v)) return; const o = seen[v] = seen[v] || {n:0,tabs:new Set()}; o.n++; o.tabs.add(t.name); }));
-    const forms = Object.entries(seen).sort((a,b)=>b[1].n-a[1].n);
-    forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker")); }
+  const forms = brandForms();
+  if(forms) forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker"));
   return F; }
 function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k), tr = by("tracker"), blogs = tr.reduce((s,t)=>s+(t.count||0),0);
   const parts = [tr.length?`${plural(tr.length,"tracker","trackers")} with ${plural(blogs,"blog","blogs")}`:"", by("strategy").length?plural(by("strategy").length,"content strategy","content strategies"):"", by("ideas").length?plural(by("ideas").length,"idea list","idea lists"):"", by("other").length?plural(by("other").length,"other tab","other tabs"):""].filter(Boolean);
@@ -508,7 +512,7 @@ function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k)
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
 const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
-const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||""}; };
+const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[]}; };
 async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ setStatus("#gateStatus","This is a saved report. Load the file again to run a new check."); return; }
   if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first. It is also how the tool knows the brand name."); const c = $("#impClient"); if(c) c.focus(); return; }
   setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
@@ -527,7 +531,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     await Promise.all([worker(), worker(), worker()]);
   }catch(e){ mode = "rules"; aiError = e.message; }
   const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
-  sh.findings = F; sh.mode = mode; sh.aiError = aiError; S.reportFilter = "all";
+  sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; S.reportFilter = "all";
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
     const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, bad = new Set(F.map(f=>f.tab+"|"+f.where.split(" · ")[0])).size, cleared = !bookOpen();
     const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails,cleared,mode,results:bookState(),by_name:S.user.name});
@@ -553,10 +557,92 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
       <p class="small muted">${sh.mode==="ai"?"Rule checks ran on every tab and the AI read every tracker row.":"Rule checks ran on every tab. The AI review did not run."} Saved to client history.</p>
       ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
-      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row"><button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div><section class="group">${list || `<p class="note">Nothing matches this filter.</p>`}</section>`; }
-const bookCsv = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""])).map(r=>r.map(csvCell).join(",")).join("\r\n");
+      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
+    </div>${questionsHtml()}<section class="group"><header><h2>Findings <span class="muted num">(${F.length})</span></h2></header>${list || `<p class="note">Nothing matches this filter.</p>`}</section>`; }
+const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
+const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
+
+/* ---------- after the QC: the client's questions, a corrected file, downloads ---------- */
+// BOOK holds the workbook as it was loaded, so a corrected copy can be built from it. It is not saved with the run.
+let BOOK = null;
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+function downloadBytes(name, bytes, type){ const a = document.createElement("a"), url = URL.createObjectURL(new Blob([bytes], {type})); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000); }
+const openFindings = () => { const sh = S.sheet; return sh.kind==="book" ? sh.findings.filter(f=>!f.done).map(f=>`[${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}`)
+  : sh.results.flatMap(x => { const row = sh.rows.find(r=>r.id===x.id); return x.done || !row ? [] : (x.remarks||[]).map(m=>`[${m.severity}] ${row.label}${m.where?" · "+m.where:""}: ${m.problem}`); }); };
+// What the file holds, short enough to send: the AI reads this as the client would read the file.
+function deliverableSummary(){ const sh = S.sheet, out = [];
+  if(sh.kind==="book"){ out.push("Workbook tabs: " + sh.tabs.map(t=>`${t.name} (${t.kind}${t.count>1?`, ${t.count} rows`:""})`).join("; ").slice(0,2500));
+    sh.tabs.forEach(t => { if(t.kind!=="tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS].filter(i=>i>=0); out.push(`\nTab “${t.name}” (tracker). Columns: ${c.head.filter(Boolean).join(", ").slice(0,600)}`);
+      t.rows.slice(0,70).forEach(x => out.push(`row ${x.n}: ` + cols.map(i=>(x.r[i]||"").trim().slice(0,140)).join(" | "))); });
+    sh.tabs.filter(t=>t.aoa && t.kind!=="tracker").slice(0,4).forEach(t => out.push(`\nTab “${t.name}” (${t.kind}):\n` + t.aoa.slice(0,40).map(r=>r.filter(Boolean).join(" | ")).filter(Boolean).join("\n").slice(0,2500)));
+  } else { if(sh.plan) out.push(`${sh.plan.label}. ${sh.plan.what||""}`);
+    sh.rows.forEach(r => out.push(r.text != null ? `\nPart ${r.id}: ${r.label}\n${r.text.slice(0,3500)}` : `row ${r.id}: ` + r.cells.map(c=>`${c.h}: ${c.v.replace(/\s+/g," ").slice(0,160)}`).join(" | "))); }
+  return out.join("\n").slice(0,30000); }
+function saveAfter(){ const sh = S.sheet; if(sh.kind==="book"){ if(sh.runId) api.update("runs", sh.runId, {results: bookState()}).catch(()=>{}); } else syncRun(); }
+async function askClient(btn){ const sh = S.sheet; btn.disabled = true; btn.textContent = "Reading it as the client...";
+  try{ const d = await api.fn("qc",{step:"client",client:sh.client,name:sh.name,profile:(S.profiles||{})[sh.client]||"",findings:openFindings(),summary:deliverableSummary()});
+    sh.questions = d.questions || []; saveAfter(); render(); const q = $("#clientQ"); if(q && q.scrollIntoView) q.scrollIntoView({block:"start"});
+    if(!sh.questions.length) toast("No questions came back. Try again.");
+  }catch(e){ btn.disabled = false; btn.textContent = "What will the client ask?"; setStatus("#reportStatus", e.message); } }
+function questionsHtml(){ const qs = S.sheet.questions; if(!qs || !qs.length) return "";
+  return `<section class="group" id="clientQ"><header><h2>What the client may ask <span class="muted num">(${qs.length})</span></h2><span class="small muted">An AI read the file the way a sceptical client would. Have these answers ready, or change the file so the question never comes.</span></header>
+    ${qs.map((q,i)=>`<article class="finding"><p><b>${i+1}. ${esc(q.question)}</b></p><p class="small muted">${esc(q.about)}${q.why?` · ${esc(q.why)}`:""}</p>${q.answer?`<p class="small"><b>Your answer:</b> ${esc(q.answer)}</p>`:""}${q.fix?`<p class="small"><b>Or change the file:</b> ${esc(q.fix)}</p>`:""}</article>`).join("")}</section>`; }
+function afterButtons(){ const sh = S.sheet; if(api.kind==="demo") return "";
+  const fixed = sh.kind==="book" ? `<button type="button" data-act="revisedBook" ${BOOK?"":`disabled title="Load the file again to build a corrected copy"`}>Download corrected Excel</button>` : isParts(sh) ? `<button type="button" data-act="revisedDoc">Download corrected Word file</button>` : "";
+  return `<button type="button" class="primary" data-act="askClient">${sh.questions&&sh.questions.length?"Ask the client's questions again":"What will the client ask?"}</button>${fixed}<button type="button" data-act="reportXlsx">Download report (Excel)</button>`; }
+const questionsAoa = () => [["No.","Client question","About","Why they would ask","Answer to have ready","Change in the file"]].concat((S.sheet.questions||[]).map((q,i)=>[i+1,q.question,q.about,q.why,q.answer,q.fix]));
+function sheetOf(aoa, widths){ const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(w=>({wch:w})); return ws; }
+function addSheet(wb, name, ws){ const i = wb.SheetNames.indexOf(name); if(i >= 0){ wb.SheetNames.splice(i,1); delete wb.Sheets[name]; } XLSX.utils.book_append_sheet(wb, ws, name); }
+function reportXlsx(){ const sh = S.sheet, wb = XLSX.utils.book_new(), book = sh.kind==="book";
+  addSheet(wb, "QC findings", sheetOf(book ? bookAoa() : anyAoa(), book ? [10,22,34,70,60,34,12,10] : [6,40,10,10,10,26,70,60,30,40]));
+  if(sh.questions && sh.questions.length) addSheet(wb, "Client questions", sheetOf(questionsAoa(), [6,60,24,50,60,50]));
+  downloadBytes(fileSafe(`${sh.client} ${sh.name} QC report`) + ".xlsx", XLSX.write(wb,{type:"array",bookType:"xlsx"}), XLSX_TYPE); }
+// A copy of the loaded workbook with the corrections written into its cells, plus a tab that lists every change.
+// Formulas and links are kept. Colours and bold are not: this library cannot write them.
+async function revisedBook(btn){ const sh = S.sheet; if(!BOOK) return; btn.disabled = true; btn.textContent = "Correcting the file...";
+  try{ const wb = XLSX.read(BOOK.bytes,{type:"array",cellStyles:true}), log = [["Tab","Cell","Before","After","Why"]];
+    const put = (tab, a, val, why) => { const ws = wb.Sheets[BOOK.map[tab].sheet], cell = ws[a], old = cell ? String(cell.v == null ? "" : cell.v) : ""; if(old === val) return;
+      ws[a] = Object.assign(cell && cell.l ? {l:cell.l} : {}, cell && cell.s ? {s:cell.s} : {}, {t:"s",v:val}); log.push([tab,a,old.slice(0,400),val.slice(0,400),why]); };
+    // 1. Spelling and the brand name, in every tab. Web addresses are left alone.
+    const forms = brandForms(), swaps = TYPOS.map(([bad,good])=>[new RegExp("\\b"+bad+"\\b","g"),good,"Spelling"])
+      .concat(forms ? forms.slice(1).map(([f])=>[new RegExp("(?<![\\w./@-])"+f.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![\\w/@-]|\\.\\w)","g"),forms[0][0],"Brand name written one way"]) : []);
+    sh.tabs.forEach(t => { const m = BOOK.map[t.name]; if(!m) return; const ws = wb.Sheets[m.sheet]; Object.keys(ws).forEach(a => { const cell = ws[a]; if(a[0]==="!" || !cell || cell.t!=="s" || cell.f || typeof cell.v!=="string" || /^https?:\/\/\S+$/.test(cell.v.trim())) return;
+      let nv = cell.v, why = ""; swaps.forEach(([re,to,w]) => { const x = nv.replace(re,to); if(x !== nv){ nv = x; why = w; } }); if(nv !== cell.v) put(t.name, a, nv, why); }); });
+    // 2. Tracker rows with a finding: the AI writes the corrected cell. Links are never made up, so link findings stay open.
+    const units = [], fixed = new Set();
+    sh.tabs.forEach(t => { if(t.kind!=="tracker" || !t.rows || !BOOK.map[t.name]) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS].filter(i=>i>=0), notes = {};
+      const note = (n,txt) => { (notes[n] = notes[n]||[]).push(txt); };
+      sh.findings.forEach(f => { const m = f.tab===t.name && !f.done && f.src==="ai" && /^row (\d+)\b/.exec(f.where||""); if(m) note(Number(m[1]), `${f.where}: ${f.problem} ${f.fix||""}`); });
+      t.rows.forEach(x => { const mt = (x.r[c.iMT]||"").replace(/\s+/g," ").trim().length, md = (x.r[c.iMD]||"").replace(/\s+/g," ").trim().length;
+        if(c.iMT>=0 && mt > 60) note(x.n, `“${c.head[c.iMT]}” is ${mt} characters. Shorten it to 60 or fewer and keep the keyword.`); if(c.iMD>=0 && md > 160) note(x.n, `“${c.head[c.iMD]}” is ${md} characters. Shorten it to 160 or fewer.`); });
+      t.rows.forEach(x => { if(notes[x.n]) units.push({id:units.length+1,t,x,cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,1200)})).filter(k=>k.v),remarks:notes[x.n]}); }); });
+    let aiNote = "";
+    for(let i = 0; i < units.length; i += 10){ const b = units.slice(i,i+10); btn.textContent = `Correcting rows: ${i} of ${units.length}`;
+      try{ const d = await api.fn("qc",{step:"revise",client:sh.client,profile:(S.profiles||{})[sh.client]||"",units:b.map(u=>({id:u.id,cells:u.cells,remarks:u.remarks}))});
+        (d.rows||[]).forEach(r => { const u = b.find(k=>k.id===r.id); if(!u) return; const m = BOOK.map[u.t.name]; r.changes.forEach(ch => { const ci = u.t.c.head.indexOf(ch.column); if(ci >= 0){ put(u.t.name, XLSX.utils.encode_cell({r:u.x.n-1+m.r0,c:ci+m.c0}), ch.value, ch.why || "QC remark"); fixed.add(u.t.name+"|"+u.x.n); } }); });
+      }catch(e){ aiNote = e.message; break; } }
+    // 3. What changed, what is still open, and the client's questions.
+    if(log.length === 1) log.push(["","","","","Nothing could be corrected automatically. See “Still to fix by hand”."]);
+    addSheet(wb, "QC changes", sheetOf(log, [26,8,60,60,34]));
+    const left = sh.findings.filter(f => !f.done && !/^B[56]$/.test(f.check) && !(f.check==="B1" && !aiNote) && !(f.src==="ai" && fixed.has(f.tab+"|"+((/^row (\d+)/.exec(f.where||"")||[])[1]))));
+    addSheet(wb, "Still to fix by hand", sheetOf([["Severity","Tab","Where","Problem","Do this"]].concat(left.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix])), [10,22,34,70,60]));
+    if(sh.questions && sh.questions.length) addSheet(wb, "Client questions", sheetOf(questionsAoa(), [6,60,24,50,60,50]));
+    downloadBytes(fileSafe(`${sh.client} ${sh.name} corrected`) + ".xlsx", XLSX.write(wb,{type:"array",bookType:"xlsx"}), XLSX_TYPE);
+    toast(`${plural(log.length-1,"cell","cells")} corrected. The tab “QC changes” lists each one.` + (aiNote ? " Some rows were not corrected: " + aiNote : ""));
+  }catch(e){ setStatus("#reportStatus","The corrected file could not be built: " + e.message); }
+  btn.disabled = false; btn.textContent = "Download corrected Excel"; }
+// A document, part by part: each part with remarks is rewritten by the AI, the rest is kept word for word.
+async function revisedDoc(btn){ const sh = S.sheet; btn.disabled = true; const out = []; let changed = 0;
+  try{ for(const row of sh.rows){ const x = sh.results.find(y=>y.id===row.id), rem = x && !x.done ? (x.remarks||[]).map(m=>`${m.where?m.where+": ":""}${m.problem} ${m.fix||""}`) : [];
+      btn.textContent = `Correcting part ${row.id} of ${sh.rows.length}`;
+      if(!rem.length){ out.push(row.text); continue; } const d = await api.fn("qc",{step:"rewrite",client:sh.client,profile:(S.profiles||{})[sh.client]||"",text:row.text,remarks:rem}); out.push(d.text || row.text); if(d.changed) changed++; }
+    let list = false; const body = out.join("\n").split("\n").map(l => { const h = l.match(/^H([1-6]): (.*)$/), li = l.match(/^- (.*)$/), open = li && !list ? "<ul>" : "", close = !li && list ? "</ul>" : ""; list = Boolean(li);
+      return close + open + (h ? `<h${h[1]}>${esc(h[2])}</h${h[1]}>` : li ? `<li>${esc(li[1])}</li>` : `<p>${esc(l)}</p>`); }).join("\n") + (list ? "</ul>" : "");
+    downloadFile(fileSafe(`${sh.client} ${sh.name} corrected`) + ".doc", `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(sh.name)}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5}</style></head><body>${body}</body></html>`, "application/msword");
+    toast(`${plural(changed,"part","parts")} corrected. Search the file for [CHECK to see what still needs a person.`);
+  }catch(e){ setStatus("#reportStatus","The corrected file could not be built: " + e.message); }
+  btn.disabled = false; btn.textContent = "Download corrected Word file"; }
 
 /* ---------- any deliverable (universal QC) ---------- */
 // S.sheet for this kind: kind "any", src (the file as loaded), plan (what the tool understood), rows (the rows or parts to check).
@@ -708,8 +794,8 @@ function anyReportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(ver
       ${top?`<p class="small">Check that failed most: <b>${esc(ckName(top[0]))}</b> (${sev(top[0])}, ${plural(top[1],uw[0],uw[1])}).</p>`:""}
       ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
-      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row"><button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${groups || `<p class="note">Nothing matches this filter.</p>`}
+      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
+    </div>${questionsHtml()}${groups || `<p class="note">Nothing matches this filter.</p>`}
     <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>`; }
 function remarksText(x, row){ const rem = x.remarks||[], extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note);
   return [row.label].concat(rem.map((m,i)=>`${i+1}. [${m.severity}] ${m.where?m.where+": ":""}${m.problem}${m.fix?" Do this: "+m.fix:""}`), extra.map(([id,r])=>`- ${r.s==="fail"?"Failed":"Verify"}: ${ckName(id)}. ${r.note}`)).join("\n"); }
@@ -717,12 +803,13 @@ function anySummary(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
   const lines = [`${sh.name}, ${sh.client} (${fmtD(today())})`, `QC score: ${q.score==null?"n/a":q.score+"/100"}. Decision: ${q.decision[0]}.`, open ? `Do not send yet. ${open} still open.` : "Cleared to send.", ""];
   res.forEach((x,i) => { const row = sh.rows.find(y=>y.id===x.id); if(!row || (vs[i]==="pass" && !(x.remarks||[]).length)) return; lines.push(`${STAMP[vs[i]].toUpperCase()}${x.done?" (resolved)":""} · ` + remarksText(x,row), ""); });
   return lines.join("\n").trim(); }
-function anyCsv(){ const sh = S.sheet, head = ["No.","Item","Verdict","Resolved","Severity","Where","Problem","Do this","Check","Document"];
+function anyAoa(){ const sh = S.sheet, head = ["No.","Item","Verdict","Resolved","Severity","Where","Problem","Do this","Check","Document"];
   const rows = sh.results.flatMap(x => { const row = sh.rows.find(y=>y.id===x.id); if(!row) return []; const v = STAMP[verdict(x)], doc = ((x.opened||{}).content||(x.opened||{}).page||{}).url || "", rem = x.remarks||[];
     const extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note).map(([id,r])=>[row.id,row.label,v,x.done?"Yes":"",r.s==="fail"?sev(id):"Verify","",r.note,"",ckName(id),doc]);
     const out = rem.map(m=>[row.id,row.label,v,x.done?"Yes":"",m.severity,m.where,m.problem,m.fix,m.check?ckName(m.check):"",doc]).concat(extra);
     return out.length ? out : [[row.id,row.label,v,"","","","No issues found","","",doc]]; });
-  return [head].concat(rows).map(r=>r.map(csvCell).join(",")).join("\r\n"); }
+  return [head].concat(rows); }
+const anyCsv = () => anyAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 
 /* ---------- report output ---------- */
 function summaryText(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), c = k => vs.filter(v=>v===k).length, open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
@@ -981,6 +1068,10 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="runGate") runGate(b);
   else if(a==="runAny") runAny(b);
   else if(a==="runBook") runBook(b);
+  else if(a==="askClient") askClient(b);
+  else if(a==="revisedBook") revisedBook(b);
+  else if(a==="revisedDoc") revisedDoc(b);
+  else if(a==="reportXlsx") reportXlsx();
   else if(a==="wholeBook") wholeBook(b);
   else if(a==="bookDone"){ const f = sh.findings[Number(id)]; if(f){ f.done = true; const cleared = !bookOpen(), run = S.runs.find(r=>r.id===sh.runId); if(run) run.cleared = cleared; if(sh.runId) api.update("runs", sh.runId, {cleared, results: bookState()}).catch(()=>{}); render(); } }
   else if(a==="copyRemarks"){ const x = sh.results.find(y=>String(y.id)===id), row = x && sh.rows.find(r=>r.id===x.id); if(x && row) copyText(remarksText(x,row), b, "Copied"); }

@@ -270,6 +270,16 @@ const rd = await qc({ step: "read", url: `https://docs.google.com/document/d/${D
 assert.equal(rd.status, 200); assert.equal(rd.body.kind, "gdoc"); assert.ok(rd.body.words > 200 && rd.body.headings.length === 3);
 assert.equal((await qc({ step: "read", url: "https://docs.google.com/document/d/2AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit" })).status, 422);
 assert.equal((await qc({ step: "nope" })).status, 400);
+// after the QC: client questions, corrected rows, a revised part
+const cq = await qc({ step: "client", client: "Brand", name: "Blog tracker", findings: ["Index row 6: meta says Kasol"], summary: "Index | 99 blogs" }, async (sy, u) => { asked = u; return '{"questions":[{"question":"Why does the Coorg page mention Kasol?","about":"Index row 6","why":"Meta names another place","answer":"Copy error, fixed.","fix":"Correct the meta."},{"question":""}]}'; });
+assert.equal(cq.body.questions.length, 1); assert.ok(asked.includes("1. Index row 6") && asked.includes("99 blogs"));
+const rvz = await qc({ step: "revise", units: [{ id: 6, cells: [{ h: "Meta title", v: "Best Time to Visit Coorg & How to Reach Kasol Easily" }, { h: "URL", v: "x" }], remarks: ["Meta says Kasol; blog is Coorg."] }, { id: 7, cells: [], remarks: [] }] },
+  async () => '[{"id":6,"changes":[{"column":"Meta title","value":"Best Time to Visit Coorg & How to Reach Coorg Easily","why":"Wrong place"},{"column":"Made up","value":"x"},{"column":"URL","value":"x"}]},{"id":99,"changes":[]}]');
+assert.deepEqual(rvz.body.rows, [{ id: 6, changes: [{ column: "Meta title", value: "Best Time to Visit Coorg & How to Reach Coorg Easily", why: "Wrong place" }] }]);
+const long = "H2: Summary\n" + "Organic clicks grew twelve percent. ".repeat(20);
+assert.equal((await qc({ step: "rewrite", text: long, remarks: ["Fix TBD"] }, async () => "short")).body.text, long, "a reply that drops most of the text is not used");
+assert.equal((await qc({ step: "rewrite", text: long, remarks: ["x"] }, async () => long.replace("twelve", "12"))).body.changed, true);
+assert.equal((await qc({ step: "client", summary: "x" }, async () => { throw new Error("no key"); })).status, 502);
 // the web app names and grades every test the server can return
 const appJs = (await import("node:fs")).readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 for (const t of AI_TESTS.concat(RULE_TESTS)) assert.ok(appJs.includes(`["${t[0]}","${t[1]}"`), `app.js knows test ${t[0]}`);

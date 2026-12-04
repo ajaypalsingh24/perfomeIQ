@@ -12,6 +12,8 @@ A deliverable QA gate for agencies. It works in two ways, and picks the right on
 
 **A whole workbook.** Upload an Excel file with several tabs (or press "Check every tab of this sheet" on a Google Sheet). The tool sorts the tabs into trackers, content strategies and idea lists, and gives one list of findings, worst first, each with its tab and row: meta title and description lengths, a published link that goes to a different blog, a full link pasted into a URL, messy or inconsistent URLs, duplicates, spelling mistakes repeated across strategies, and the brand name written more than one way. The AI then reads every tracker row for a wrong place, topic or brand detail.
 
+**After the QC.** On any report: "What will the client ask?" has an AI read the file as a sceptical client and list the questions it would send back, each with the answer to have ready and the change that removes the question. "Download corrected Excel" writes the fixes into a copy of the workbook (spelling, brand name, and AI-corrected tracker cells) and adds tabs listing every change, what is still to fix by hand, and the client questions; formulas and links are kept, colours and bold are not. A Word, Google Doc or pasted document gets "Download corrected Word file". The report itself downloads as Excel, CSV or PDF (through the print dialog).
+
 **A QC sheet of flags.** When the sheet has a URL column and a Flag column, the gate checks whether each flag your team raised is true:
 
 1. fetches the sheet from Google Sheets or Drive (or takes an upload or pasted rows),
