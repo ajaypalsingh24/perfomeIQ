@@ -10,9 +10,10 @@ const IC = {
   gate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   checks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></svg>',
   history:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>',
+  guide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg>',
   failures:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>'
 };
-const NAV = [["overview","Overview"],["gate","Run the gate"],["checks","Checks library"],["history","Client history"],["failures","Process failures"]];
+const NAV = [["overview","Overview"],["gate","Run the gate"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
   C1:"Flags are being raised without opening the live page. Make a page screenshot or heading list a required column in the QC template.",
   C2:"Recommendations are written without a traffic check. Add Search Console clicks to the template and require sign-off for any Draft, noindex or delete action.",
@@ -45,7 +46,7 @@ const RULES = {
 };
 function verdict(x){ const v = Object.entries(x.res);
   if(x.res.C1 && x.res.C1.s === "fail") return "false_flag";
-  if(v.some(([,r]) => r.s === "fail")) return "fix";
+  if(v.some(([id,r]) => r.s === "fail" && sev(id) !== "Minor")) return "fix"; // minor notes alone do not hold a row back
   if(v.some(([,r]) => r.s === "skip")) return "manual";
   return "pass"; }
 const VL = {pass:["Pass","good"],fix:["Fix before sending","warn"],false_flag:["False flag","crit"],manual:["Needs a manual check","neutral"]};
@@ -176,7 +177,7 @@ const VHEAD = {
   false_flag:["Remove these rows","The live page or the evidence contradicts the flag. Sending these costs credibility."],
   fix:["Fix before sending","The row is not safe to send as written."],
   manual:["Verification required","The gate could not decide these rows from the evidence. A person has to check them."],
-  pass:["Safe to send","Every check passed."]
+  pass:["Safe to send","Nothing here holds the row back. Minor notes are worth a look."]
 };
 const STAMP = {pass:"Pass",fix:"Fix",false_flag:"False flag",manual:"Verify"};
 const plural = (n, one, many) => `${n} ${n===1?one:many}`;
@@ -189,14 +190,17 @@ function pageLine(x){
 }
 function exhibit(x, row, v){ const u = fullUrl(row), all = Object.entries(x.res).filter(([,r])=>r.s!=="pass");
   // When the AI did not run at all, say so once instead of once per check.
-  const noAi = all.filter(([,r])=>r.s==="skip" && /^AI (check did not run|is not connected)/.test(r.note||"")), bad = all.filter(e=>!noAi.includes(e));
+  const noAi = all.filter(([,r])=>r.s==="skip" && /^AI (check did not run|is not connected)/.test(r.note||"")), shown = all.filter(e=>!noAi.includes(e));
+  const bad = v==="false_flag" ? shown.filter(([id])=>id==="C1") : shown, more = v==="false_flag" ? shown.filter(([id])=>id!=="C1") : [];
+  const line = ([id,r]) => `<li><span class="${r.s==="fail"?"failed":"undecided"}">${r.s==="fail"?`Failed · ${sev(id)}`:"Verification required"}:</span> ${RULE[id]?`<span class="mono">${RULE[id]}</span> `:""}${esc((chk(id)||{}).name||id)}${r.note?`. ${esc(r.note)}`:""}${r.s==="fail"?` <span class="src ${srcOf(id,r)}">${SRC[srcOf(id,r)]}</span>`:""}</li>`;
   return `<article class="exhibit ${v}${x.done?" done":""}">
-    <header><span class="rowno">ROW ${String(row.id).padStart(2,"0")}</span><span class="mono url">${/^https:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(row.url)}</a>`:esc(row.url)}</span>${x.done?`<span class="pill good">Resolved</span>`:""}<span class="stamp ${v}">${STAMP[v]}</span></header>
+    <header><span class="rowno">ROW ${String(row.id).padStart(2,"0")}</span><span class="mono url">${/^https:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(row.url)}</a>`:esc(row.url)}</span>${x.done?`<span class="pill good">Resolved</span>`:""}<span class="stamp ${v}">${v==="pass" && bad.length ? "Pass with notes" : STAMP[v]}</span></header>
     <div class="cols">
       <div><h4>What the sheet says</h4><p><b>Flag.</b> ${esc(row.flag)}</p><p><b>Recommendation.</b> ${esc(row.rec||"None given")}</p>${Number(row.sessions)?`<p class="small muted num">${fmt(row.sessions)} sessions a month</p>`:""}</div>
       <div><h4>What the gate found</h4><p>${pageLine(x)}</p>
         ${x.res.C1 && x.res.C1.s==="pass" && x.res.C1.fact?`<p><span class="src page">Verified on the live page</span> The flag is true. ${esc(x.res.C1.fact)}</p>`:""}
-        ${bad.length ? `<ul class="clean">${bad.map(([id,r])=>`<li><span class="${r.s==="fail"?"failed":"undecided"}">${r.s==="fail"?`Failed · ${sev(id)}`:"Verification required"}:</span> ${RULE[id]?`<span class="mono">${RULE[id]}</span> `:""}${esc((chk(id)||{}).name||id)}${r.note?`. ${esc(r.note)}`:""}${r.s==="fail"?` <span class="src ${srcOf(id,r)}">${SRC[srcOf(id,r)]}</span>`:""}</li>`).join("")}</ul>` : noAi.length ? "" : `<p class="small muted">All ${Object.keys(x.res).length} checks passed.</p>`}
+        ${bad.length ? `<ul class="clean">${bad.map(line).join("")}</ul>` : noAi.length ? "" : `<p class="small muted">All ${Object.keys(x.res).length} checks passed.</p>`}
+        ${more.length?`<details><summary class="small muted">${plural(more.length,"more note","more notes")} on this row</summary><ul class="clean" style="margin-top:6px">${more.map(line).join("")}</ul></details>`:""}
         ${noAi.length?`<p class="small muted">${plural(noAi.length,"AI check","AI checks")} did not run for this row, so a person has to verify: ${noAi.map(([id])=>esc((chk(id)||{}).name||id)).join("; ")}.</p>`:""}</div>
     </div>
     ${x.objection||x.evidence?`<footer>${x.objection?`<p><b>The client will ask:</b> ${esc(x.objection)}</p>`:""}${x.evidence?`<p><b>Do this:</b> ${esc(x.evidence)}</p>`:""}</footer>`:""}
@@ -209,23 +213,33 @@ function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
   const said = [c("false_flag")?`${plural(c("false_flag"),"row is","rows are")} wrong and should be removed`:"", c("fix")?`${plural(c("fix"),"row needs","rows need")} a fix`:"", c("manual")?`${plural(c("manual"),"row needs","rows need")} a person to check`:"", c("pass")?`${plural(c("pass"),"row is","rows are")} safe`:""].filter(Boolean).join(". ");
   const hasCrit = x => !x.done && Object.entries(x.res).some(([id,r])=>r.s==="fail" && sev(id)==="Critical");
   const flt = S.reportFilter || "all", keep = o => flt==="all" || (flt==="critical" ? hasCrit(o.x) : o.v===flt);
-  const tally = {}; res.forEach(x => { if(!x.done) Object.entries(x.res).forEach(([id,r]) => { if(r.s==="fail") tally[id] = (tally[id]||0)+1; }); });
-  const top = Object.entries(tally).sort((p,q)=>q[1]-p[1])[0], onPage = res.filter(x=>x.res.C1 && x.res.C1.src==="page").length;
+  const tally = {}; res.forEach((x,i) => { if(!x.done) Object.entries(x.res).forEach(([id,r]) => { if(r.s==="fail" && !(vs[i]==="false_flag" && id!=="C1")) tally[id] = (tally[id]||0)+1; }); });
+  const top = Object.entries(tally).sort((p,q)=>(WEIGHT[sev(q[0])]-WEIGHT[sev(p[0])]) || (q[1]-p[1]))[0], notes = res.filter((x,i)=>vs[i]==="pass" && Object.values(x.res).some(r=>r.s==="fail")).length, onPage = res.filter(x=>x.res.C1 && x.res.C1.src==="page").length;
   const chips = [["all","All rows",res.length],["critical","Critical",res.filter(hasCrit).length],["false_flag","False flags",c("false_flag")],["fix","Fix",c("fix")],["manual","Verify",c("manual")],["pass","Safe",c("pass")]];
   const groups = VORDER.map(k => { const items = res.map((x,i)=>({x,v:vs[i]})).filter(o=>o.v===k && keep(o)); if(!items.length) return "";
     const cards = items.map(o=>{const row=sh.rows.find(y=>y.id===o.x.id); return row?exhibit(o.x,row,o.v):""}).join("");
     const head = `<header><h2>${VHEAD[k][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${VHEAD[k][1]}</span></header>`;
-    return k==="pass" ? `<details class="group safe" ${flt==="pass"?"open":""}><summary>${VHEAD[k][0]} (${items.length}). Show these rows</summary><div class="group" style="margin-top:10px">${cards}</div></details>` : `<section class="group">${head}${cards}</section>`; }).join("");
-  const q = qcScore();
+    return k==="pass" ? `<details class="group safe" ${flt==="pass"?"open":""}><summary>${VHEAD[k][0]} (${items.length})${notes?`, ${notes} with minor notes`:""}. Show these rows</summary><div class="group" style="margin-top:10px">${cards}</div></details>` : `<section class="group">${head}${cards}</section>`; }).join("");
+  const q = qcScore(), ap = sh.approvals || {};
+  const nFF = res.filter((x,i)=>vs[i]==="false_flag" && !x.done).length, nFix = res.filter((x,i)=>vs[i]==="fix" && !x.done).length, nMan = res.filter((x,i)=>vs[i]==="manual" && !x.done).length;
+  const nextLevel = LEVELS.find(l=>!ap[l[0]]);
+  const todo = [
+    nFF ? `<b>Remove ${plural(nFF,"wrong row","wrong rows")}.</b> The page already has what these rows say is missing, or the flag is not true. Press “Remove the false flags”.` : "",
+    nFix ? `<b>Correct ${plural(nFix,"row","rows")} in your own sheet.</b> Each card below says what is wrong and what to write instead under “Do this”. When a row is corrected, press “Mark resolved” on its card.` : "",
+    nMan ? `<b>Check ${plural(nMan,"row","rows")} yourself.</b> The gate could not decide these. Open the page, check the flag, then press “Mark resolved”.` : "",
+    !open && nextLevel ? `<b>Get the ${nextLevel[0]} sign-off.</b> Scroll to Sign-off below. ${nextLevel[1]} is next.` : "",
+    !open && !nextLevel ? `<b>Send it.</b> All three sign-offs are in. This deliverable is approved for the client.` : ""
+  ].filter(Boolean);
   return `<div class="card report" id="report">
       <div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
         <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
         <p>${said}.</p>
         <p><span class="stamp ${q.decision[2]}" style="font-size:13px;padding:2px 11px">${q.decision[0]}</span>${q.decision[1]?` <span class="small muted" style="margin-left:6px">${q.decision[1]}</span>`:""}</p></div>
         <div class="stack" style="gap:4px;align-items:center">${scoreRing(q.score, q.decision[2])}<h4>QC score</h4></div></div>
+      <div class="todo"><h4>What to do now</h4><ol>${todo.map(t=>`<li>${t}</li>`).join("")}</ol>${open?`<p class="small muted">When no row is left open, this turns to “Cleared to send” and the sign-offs unlock.</p>`:""}</div>
       <div class="counts"><div><b>${q.open.Critical}</b><span class="pill crit">Critical</span></div><div><b>${q.open.Major}</b><span class="pill warn">Major</span></div><div><b>${q.open.Minor}</b><span class="pill neutral">Minor</span></div><div><b>${q.verify}</b><span class="small muted">checks to verify by hand</span></div><div><b>${fmt(risk)}</b><span class="small muted">sessions a month at risk in open rows</span></div></div>
       <p class="small muted">${plural(res.length,"row","rows")} checked against ${plural(nChecks,"check","checks")}. ${api.kind==="demo"||sh.sample?"":`${read} of ${res.length} live pages read. `}${sh.mode==="ai"?"Rule checks and AI checks ran.":"Rule checks ran. AI checks did not run."} Saved to client history.</p>
-      ${top||onPage?`<p class="small">${top?`Most common problem: <b>${esc((chk(top[0])||{}).name||top[0])}</b> (${plural(top[1],"row","rows")}). `:""}${onPage?`${plural(onPage,"flag was","flags were")} settled by facts read from the live page, with no AI involved.`:""}</p>`:""}
+      ${top||onPage?`<p class="small">${top?`Biggest problem: <b>${esc((chk(top[0])||{}).name||top[0])}</b> (${sev(top[0])}, ${plural(top[1],"row","rows")}). `:""}${onPage?`${plural(onPage,"flag was","flags were")} settled by facts read from the live page, with no AI involved.`:""}</p>`:""}
       ${sh.aiError?`<p class="note warn">AI checks did not run: ${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show rows">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${res.some((x,i)=>vs[i]==="false_flag"&&!x.done)?`<button class="primary" type="button" data-act="dropFalse">Remove the false flags</button>`:""}
@@ -238,6 +252,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     <div class="grid g2"><label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Who is this deliverable for?"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
       <label>Deliverable name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog QC sheet, December"></label></div>
     <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/..." aria-label="Google Sheets or Google Drive link" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Get the sheet</button></form>
+    <p class="small"><a href="#guide">New here? See how it works in four steps.</a></p>
     <p class="small muted" id="impStatus" role="status">The sheet must be shared as “Anyone with the link can view”, and needs a URL column and a Flag column. Recommendation, Page evidence and Sessions are optional.</p>
     <div class="row" style="justify-content:flex-start"><span class="small muted">No link?</span>
       <label class="filebtn">Upload a file<input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls"></label>
@@ -275,9 +290,11 @@ const EXTRA_CORE = [
 const WEIGHT = {Critical:3,Major:2,Minor:1};
 // QC score: share of check results that pass, weighted by severity. Results that could not be decided are left out.
 function qcScore(){ const res = S.sheet.results || []; let earned = 0, possible = 0; const open = {Critical:0,Major:0,Minor:0}; let verify = 0;
-  res.forEach(x => Object.entries(x.res).forEach(([id,r]) => { const w = WEIGHT[sev(id)];
-    if(r.s === "skip"){ if(!x.done) verify++; return; }
-    possible += w; if(r.s === "pass" || x.done) earned += w; else open[sev(id)]++; }));
+  res.forEach(x => { const ff = verdict(x) === "false_flag";
+    Object.entries(x.res).forEach(([id,r]) => { const w = WEIGHT[sev(id)];
+      if(ff && id !== "C1") return; // the row is being removed; its other notes are not separate problems
+      if(r.s === "skip"){ if(!x.done) verify++; return; }
+      possible += w; if(r.s === "pass" || x.done) earned += w; else open[sev(id)]++; }); });
   const score = possible ? Math.round(earned/possible*100) : null;
   const decision = open.Critical ? ["Rejected","An unresolved critical error rejects the deliverable, whatever the score.","false_flag"]
     : verify ? ["Verification required","Some checks could not be decided. A person has to verify them.","manual"]
@@ -322,6 +339,35 @@ function qcHtml(){ const sh = S.sheet, ap = sh.approvals || {}, done = qcCount()
           return `<details><summary>${si+1}. ${q[0]} <span class="muted num">(${n}/${ids.length})</span></summary><div class="stack" style="gap:6px;margin:8px 0 4px 4px">
             ${q[1].map((t,ii)=>{ const id = ids[ii], auto = qcAuto(id);
               return `<label style="flex-direction:row;align-items:flex-start;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="qc-${si+1}-${ii+1}" style="width:auto;margin-top:4px" ${auto==null?`data-qc="${id}"`:"disabled"} ${qcTicked(id)?"checked":""}><span>${esc(t)}${auto==null?"":` <span class="pill ${auto?"good":"crit"}">${auto?"Checked by the gate":"Gate found a problem"}</span>`}</span></label>`; }).join("")}</div></details>`; }).join("")}</div></details></div>`; }
+
+/* ---------- guide ---------- */
+V.guide = () => `
+  <div class="card"><h2 style="font-size:24px">Before a sheet goes to the client, this tool <span class="hi">checks it the way the client would.</span></h2>
+    <p class="muted" style="max-width:70ch">A QC sheet or audit is a list of rows. Each row says: this page has this problem, do this. If even one row is wrong, the client stops trusting the whole sheet. The gate reads every row, opens the page it talks about, and tells you which rows are wrong or risky before the client sees them.</p></div>
+  <div class="grid g2">
+    <div class="card"><h4>Step 1</h4><h3>Give it the sheet</h3><p>On <a href="#gate">Check a sheet</a>, type the client name, then paste the Google Sheets link, upload the file, or paste the rows. The sheet needs a <b>URL</b> column and a <b>Flag</b> column (the problem you found).</p></div>
+    <div class="card"><h4>Step 2</h4><h3>Press Run the gate</h3><p>For every row the tool opens the live page, compares it with your flag, and runs each check. Some checks are fixed rules, some are an AI reviewer acting as a strict client. This takes a few seconds per row.</p></div>
+    <div class="card"><h4>Step 3</h4><h3>Read the report</h3><p>Every row lands in one of four groups. The box “What to do now” at the top of the report tells you the next action in plain words.</p></div>
+    <div class="card"><h4>Step 4</h4><h3>Fix, sign off, send</h3><p>Correct the rows in your own sheet and mark them resolved. When nothing is open, three people sign off (L1, L2, L3). Then it is approved for the client.</p></div>
+  </div>
+  <div class="card"><h2>The four groups in a report</h2>
+    <div class="scroll"><table><thead><tr><th>Stamp</th><th>What it means</th><th>What you do</th></tr></thead><tbody>
+      <tr><td><span class="stamp false_flag">False flag</span></td><td>Your row is wrong. Example: the row says “meta description missing” but the page has one.</td><td>Remove the row from the sheet.</td></tr>
+      <tr><td><span class="stamp fix">Fix</span></td><td>The problem may be real, but the row is risky as written. Example: it says to delete a page that gets traffic.</td><td>Rewrite the row using “Do this”, then mark it resolved.</td></tr>
+      <tr><td><span class="stamp manual">Verify</span></td><td>The tool could not decide, usually because the page could not be read or the AI is off.</td><td>Check it yourself, then mark it resolved.</td></tr>
+      <tr><td><span class="stamp pass">Pass</span></td><td>Nothing holds the row back.</td><td>Nothing. It is safe to send.</td></tr>
+    </tbody></table></div></div>
+  <div class="card"><h2>Words you will see</h2><dl class="kv">
+    <dt>QC score</dt><dd>How much of the sheet passed, out of 100. Serious checks count more than small ones.</dd>
+    <dt>Critical, Major, Minor</dt><dd>How serious a failed check is. One open Critical issue rejects the whole sheet. Minor notes never block it.</dd>
+    <dt>Rejected / Cleared</dt><dd>Rejected means do not send yet. Cleared to send means no row is left open.</dd>
+    <dt>Verified on the live page</dt><dd>The tool read this fact from the page itself. It is not an opinion.</dd>
+    <dt>AI review</dt><dd>The AI reviewer's judgement. Treat it as a strict colleague's opinion and check it if you disagree.</dd>
+    <dt>Sessions at risk</dt><dd>Monthly traffic of pages that a row tells the client to delete, draft or noindex.</dd>
+    <dt>Sign-off L1, L2, L3</dt><dd>The person who made the sheet, a subject expert, and the project owner each approve it. L2 must be a different person from L1.</dd>
+    <dt>Repeat problem</dt><dd>The same check failed in three or more sheets for one client. That points to a process gap, not one person's mistake.</dd>
+    <dt>Checks</dt><dd>The list of tests. When a client catches a new kind of mistake, add it on the <a href="#checks">Checks</a> page and it runs on every sheet from then on.</dd></dl></div>
+  <div class="card"><h2>What it cannot do yet</h2><ul class="clean"><li>It reads sheets, not PDFs, decks or Word files.</li><li>It does not judge logos, fonts or layout.</li><li>Pages that build their content with JavaScript may not be readable.</li><li>It can be wrong. A person still makes the final call on every open row.</li></ul></div>`;
 
 /* ---------- data ---------- */
 const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
@@ -513,7 +559,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read, every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {overview:"Overview",gate:"Check a sheet",checks:"Checks",history:"Clients",failures:"Repeat problems"};
+const TITLES = {overview:"Overview",gate:"Check a sheet",checks:"Checks",history:"Clients",failures:"Repeat problems",guide:"How it works"};
 function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
