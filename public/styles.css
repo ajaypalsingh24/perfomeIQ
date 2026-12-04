@@ -4,32 +4,32 @@
    An italic serif word sits inside the sans headlines. Verdicts stay as rubber stamps.
    Chart colours and pass/fix/fail colours are separate from the accent and never reuse it. */
 :root{
-  --bg:#f5f5f2; --surface:#ffffff; --surface-2:#f0f0ec; --ink:#0d0e12; --muted:#62646e; --line:#e5e5df; --hover:#efefea;
-  --accent:#cdfb3a; --accent-ink:#0d0e12; --mark:#cdfb3a; --violet:#5b4bdb; --ring-track:#e5e5df;
-  --nav-on:#0d0e12; --nav-on-ink:#f5f5f2; --nav-on-icon:#cdfb3a;
-  --good:#1e7a46; --good-soft:#e1f4e8; --warn:#9a5b00; --warn-soft:#fbecd2; --crit:#b3261e; --crit-soft:#fbe3e1;
+  --bg:#eef1f8; --surface:#ffffff; --surface-2:#f1f3fa; --ink:#101233; --muted:#5c6184; --line:#dfe3f0; --hover:#eef0fb;
+  --accent:#3447ff; --accent-ink:#ffffff; --mark:#ffe45c; --violet:#3447ff; --ring-track:#dfe3f0;
+  --nav-on:#3447ff; --nav-on-ink:#ffffff; --nav-on-icon:#ffe45c; --rail:#0f1130;
+  --good:#137a4b; --good-soft:#dcf5e8; --warn:#9a5b00; --warn-soft:#fdecc8; --crit:#c2261d; --crit-soft:#fde4e1;
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
-  --grid:#e7e7e7; --shadow:0 1px 2px rgba(13,14,18,.04),0 12px 32px -12px rgba(13,14,18,.10);
-  --display:"Geist","Helvetica Neue",Arial,system-ui,sans-serif;
-  --body:"Geist","Helvetica Neue",Arial,system-ui,sans-serif;
-  --serif:"Instrument Serif","Iowan Old Style",Georgia,serif;
-  --mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;
-  --r:20px;
+  --grid:#e3e6f0; --shadow:0 1px 2px rgba(16,18,51,.05),0 18px 40px -18px rgba(52,71,255,.22);
+  --display:"Bricolage Grotesque","Helvetica Neue",Arial,system-ui,sans-serif;
+  --body:"Figtree","Helvetica Neue",Arial,system-ui,sans-serif;
+  --serif:"Bricolage Grotesque","Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:22px;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#0a0b0e; --surface:#131419; --surface-2:#1b1d24; --ink:#f2f3f5; --muted:#9a9daa; --line:#25272f; --hover:#1b1d24;
-    --accent:#cdfb3a; --accent-ink:#0d0e12; --mark:rgba(205,251,58,.38); --violet:#a79bff; --ring-track:#2a2c35;
-    --nav-on:#cdfb3a; --nav-on-ink:#0d0e12; --nav-on-icon:#0d0e12;
+    --bg:#090a1c; --surface:#12142e; --surface-2:#1a1d3d; --ink:#f1f2fb; --muted:#9fa4c6; --line:#262a52; --hover:#1a1d3d;
+    --accent:#6f7dff; --accent-ink:#0b0c22; --mark:rgba(255,228,92,.34); --violet:#97a1ff; --ring-track:#2a2e58;
+    --nav-on:#6f7dff; --nav-on-ink:#0b0c22; --nav-on-icon:#0b0c22; --rail:#0c0d24;
     --good:#6fd296; --good-soft:#163424; --warn:#f0b455; --warn-soft:#3a2b10; --crit:#ff8a80; --crit-soft:#401b18;
     --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
     --grid:#2c2e37; --shadow:none; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0a0b0e; --surface:#131419; --surface-2:#1b1d24; --ink:#f2f3f5; --muted:#9a9daa; --line:#25272f; --hover:#1b1d24;
-  --accent:#cdfb3a; --accent-ink:#0d0e12; --mark:rgba(205,251,58,.38); --violet:#a79bff; --ring-track:#2a2c35;
-    --nav-on:#cdfb3a; --nav-on-ink:#0d0e12; --nav-on-icon:#0d0e12;
+  --bg:#090a1c; --surface:#12142e; --surface-2:#1a1d3d; --ink:#f1f2fb; --muted:#9fa4c6; --line:#262a52; --hover:#1a1d3d;
+    --accent:#6f7dff; --accent-ink:#0b0c22; --mark:rgba(255,228,92,.34); --violet:#97a1ff; --ring-track:#2a2e58;
+    --nav-on:#6f7dff; --nav-on-ink:#0b0c22; --nav-on-icon:#0b0c22; --rail:#0c0d24;
   --good:#6fd296; --good-soft:#163424; --warn:#f0b455; --warn-soft:#3a2b10; --crit:#ff8a80; --crit-soft:#401b18;
   --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
   --grid:#2c2e37; --shadow:none; color-scheme:dark;
@@ -270,3 +270,63 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 details.more>summary{cursor:pointer;list-style:none;display:inline-block;padding:9px 16px;border:1px solid var(--line);border-radius:999px;font-weight:500}
 details.more>summary::-webkit-details-marker{display:none}
 @media print{details.more{display:none}}
+
+/* ---------- 2026 look: inspection blue ----------
+   Cool paper canvas, deep navy side rail, one cobalt for every action, a yellow highlighter for the verdict.
+   Display type is Bricolage Grotesque; body is Figtree. Labels are plain sentence case. */
+body{font-size:15px;background:radial-gradient(900px 480px at 100% -10%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+h1,h2,h3{font-weight:700;letter-spacing:-.025em}
+h1 em,h2 em,.headline em{font-family:inherit;font-style:normal;font-weight:inherit}
+h4,th{font-family:var(--body);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
+button{border-radius:12px;font-weight:600}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
+button.primary:hover{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button.primary:disabled:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+select,input,textarea{border-radius:12px;border-color:var(--line);background:var(--surface)}
+.filebtn,details.more>summary,details.group>summary{border-radius:12px;font-weight:600}
+.rail{--surface:var(--rail);--ink:#ffffff;--muted:rgba(255,255,255,.64);--line:rgba(255,255,255,.14);--hover:rgba(255,255,255,.09);
+  background:radial-gradient(260px 220px at 0% 0%,rgba(52,71,255,.55),transparent 70%),var(--rail);color:#fff;border:0;border-radius:26px;padding:22px 14px}
+.rail .logo{font-size:21px;font-weight:700;color:#fff}
+.logo i{border-radius:10px;background:var(--mark);color:#101233;width:32px;height:32px;font-size:17px}
+.signin .logo i,.pitch .logo i{background:#ffe45c}
+nav a{padding:11px 13px;border-radius:13px;font-weight:600}
+nav a.on{box-shadow:0 10px 22px -10px rgba(52,71,255,.9)}
+.rail button{background:rgba(255,255,255,.08);border-color:transparent;color:#fff}
+.rail button:hover{background:rgba(255,255,255,.16);color:#fff;border-color:transparent}
+.rail .pill.good{background:rgba(111,210,150,.18);color:#8fe3b1} .rail .pill.neutral{background:rgba(255,255,255,.1);color:rgba(255,255,255,.7)}
+.top h1{font-size:32px;font-weight:700;letter-spacing:-.035em}
+.avatar{background:var(--accent);color:var(--accent-ink)}
+.card{border-color:transparent;padding:22px}
+.tile .n{font-size:46px;font-weight:700}
+.g4>.tile:first-child{background:linear-gradient(135deg,#3447ff,#1d2bd6);border-color:transparent;color:#fff;--muted:rgba(255,255,255,.78)}
+.g4>.tile:first-child .n{color:#fff}
+.pill{padding:3px 11px;font-size:12.5px}
+.bar i{background:var(--accent)}
+.switch:checked{background:var(--accent)} .switch:checked::after{background:#fff}
+.tip,#toast{background:#0f1130}
+#toast{border-radius:14px}
+#toast button{background:#ffe45c;border-color:#ffe45c;color:#101233}
+.linkrow{border-radius:16px;background:var(--surface);border-color:var(--line);padding:7px}
+.linkrow input,.linkrow button{border-radius:11px}
+.report{border:0;border-radius:26px;padding:28px;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--surface) 46%)}
+.report .headline{font-size:clamp(32px,4.2vw,52px);font-weight:800;letter-spacing:-.04em}
+.hi{background:linear-gradient(transparent 52%,var(--mark) 52%)}
+.finding{border-color:transparent;box-shadow:var(--shadow);border-radius:18px;padding:16px 20px}
+.finding.crit{border-left:5px solid var(--crit)}.finding.warn{border-left:5px solid var(--warn)}
+.fnum{font-family:var(--body);font-weight:700;color:var(--ink);font-size:13px}
+.fprob{font-size:16px;font-weight:500}
+.fixbox{background:var(--surface-2);border-radius:12px;padding:10px 14px}
+.card.attn{border-left:5px solid var(--crit)}
+.brief{border-left:5px solid var(--accent)}
+.src,.exhibit .rowno,.stamp,.ring .ringl,.eyebrow,.mock .mono{font-family:var(--body);letter-spacing:.02em}
+.src,.ring .ringl,.eyebrow{text-transform:none}
+.src{font-size:11px;font-weight:600}
+.exhibit .rowno{background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700}
+.chips button{border-radius:10px}.chips button.on{background:var(--accent);color:var(--accent-ink)}
+.pitch{background:radial-gradient(60% 50% at 8% 0%,rgba(52,71,255,.85),transparent 70%),radial-gradient(45% 40% at 100% 100%,rgba(255,228,92,.2),transparent 70%),#0f1130}
+.pitch h1{font-weight:800}.pitch h1 em{color:#ffe45c}
+.mock b{color:#ffe45c}.proof b{background:#ffe45c;color:#101233}
+.tabs{border-radius:14px}.tabs button{border-radius:11px}
+@media (max-width:760px){.rail{border-radius:18px;padding:8px 12px}}
+@media print{body{background:#fff}.report{background:#fff}}
