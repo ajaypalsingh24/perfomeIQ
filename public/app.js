@@ -87,48 +87,48 @@ const delta = (a,b,unit) => a==null || b==null || a===b ? "" : `<span class="del
 
 /* ---------- views ---------- */
 const V = {};
-V.overview = () => { const rs = fRuns(), ms = months(rs), cur = ms[ms.length-1], prev = ms[ms.length-2];
-  const inM = m => rs.filter(r=>r.date.slice(0,7)===m), items = rs.reduce((s,r)=>s+r.rows,0), all = rate(rs), fails = r => Object.values(r.fails).reduce((a,b)=>a+b,0);
-  const caught = rs.reduce((s,r)=>s+fails(r),0), bySev = {Critical:0,Major:0,Minor:0}; rs.forEach(r=>Object.entries(r.fails).forEach(([id,n]) => { bySev[sev(id)] += n; }));
+// The newest check of each file. Checking a file again replaces its earlier result, so only the latest one counts.
+function latestRuns(rs){ const m = new Map(); rs.forEach((r,i) => { const k = r.client.toLowerCase()+"|"+r.name.trim().toLowerCase(), o = m.get(k); m.set(k, {r, i, n:(o ? o.n : 0)+1}); });
+  return [...m.values()].sort((a,b)=>a.i-b.i).map(o=>Object.assign({}, o.r, {times:o.n})); }
+V.overview = () => { const all = fRuns(), rs = latestRuns(all), ms = months(all), fails = r => Object.values(r.fails).reduce((a,b)=>a+b,0);
+  const waiting = rs.filter(r=>!r.cleared).reverse(), ready = rs.filter(r=>r.cleared).reverse(), toFix = waiting.reduce((s,r)=>s+fails(r),0);
+  const bySev = {Critical:0,Major:0,Minor:0}; waiting.forEach(r=>Object.entries(r.fails).forEach(([id,n]) => { bySev[sev(id)] += n; }));
   const pf = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed" && (S.filter==="all" || p.client===S.filter));
-  const waiting = rs.filter(r=>!r.cleared).reverse(), cleared = rs.length - waiting.length;
-  const topIds = new Set(waiting.slice(0,5).map(r=>r.id)), rest = rs.slice().reverse().filter(r=>!topIds.has(r.id)).slice(0,8);
-  // The check that hurt a run most: the most serious one first, then the most frequent.
-  const worst = r => { const e = Object.entries(r.fails).filter(([,n])=>n).sort((a,b)=>(WEIGHT[sev(b[0])]-WEIGHT[sev(a[0])]) || (b[1]-a[1]))[0]; return e ? `${ckName(e[0])} · ${e[1]}` : ""; };
+  // The check that hurt a file most: the most serious one first, then the most frequent.
+  const worst = r => { const e = Object.entries(r.fails).filter(([,n])=>n).sort((a,b)=>(WEIGHT[sev(b[0])]-WEIGHT[sev(a[0])]) || (b[1]-a[1]))[0]; return e ? ckName(e[0]) : ""; };
   const shown = S.filter==="all" ? S.clients.filter(c=>runsFor(c).length).slice(0,8) : [S.filter];
   const series = shown.map(c=>({name:c,color:cColor(c),pts:ms.map(m=>rate(S.runs.filter(r=>r.client===c && r.date.slice(0,7)===m)))}));
-  const board = S.clients.filter(c=>runsFor(c).length).map(c=>{ const r = runsFor(c); return {c,rate:rate(r),n:r.length,open:r.filter(x=>!x.cleared).length,last:r[r.length-1].date}; }).sort((x,y)=>y.rate-x.rate);
+  const board = S.clients.filter(c=>runsFor(c).length).map(c=>{ const r = runsFor(c), l = latestRuns(r); return {c,n:l.length,open:l.filter(x=>!x.cleared).length,last:r[r.length-1].date}; }).sort((x,y)=>(y.open-x.open) || x.c.localeCompare(y.c));
   const byCheck = everyCheck().map(k=>({k,n:rs.reduce((s,r)=>s+(r.fails[k.id]||0),0)})).filter(x=>x.n).sort((a,b)=>b.n-a.n), mx = byCheck.length ? byCheck[0].n : 1;
   const failRow = x => `<div class="row" style="flex-wrap:nowrap"><span style="flex:1 1 230px">${esc(x.k.name)} <span class="pill ${SEVP[sev(x.k.id)]}" style="font-size:11px">${sev(x.k.id)}</span></span><div style="flex:1;min-width:70px"><div class="bar"><i class="data" style="width:${Math.round(x.n/mx*100)}%"></i></div></div><span class="num" style="flex:0 0 34px;text-align:right">${x.n}</span></div>`;
-  const runRow = r => `<div class="row runrow"><span style="flex:1 1 250px;min-width:0"><i class="dot" style="background:${cColor(r.client)}"></i> <b>${esc(r.name)}</b><br><span class="small muted">${esc(r.client)} · ${esc(fmtD(r.date))} · ${plural(r.rows,"item","items")}${worst(r)?` · most failed: ${esc(worst(r))}`:""}</span></span>
-      <div style="flex:0 1 130px;min-width:70px"><div class="bar"><i class="data" style="width:${pct(r.pass,r.rows)}%"></i></div></div><span class="num" style="flex:0 0 42px;text-align:right">${pct(r.pass,r.rows)}%</span>${r.cleared?`<span class="pill good">Cleared</span>`:`<span class="pill crit">Open</span>`}<button type="button" data-act="openRun" data-id="${r.id}">Open</button></div>`;
+  const runRow = r => { const n = fails(r); return `<div class="row runrow"><span style="flex:1 1 240px;min-width:0"><i class="dot" style="background:${cColor(r.client)}"></i> <b>${esc(r.name)}</b><br><span class="small muted">${esc(r.client)} · ${esc(fmtD(r.date))}${r.times>1?` · checked ${r.times} times, this is the latest`:""}</span></span>
+      <span class="small" style="flex:1 1 220px">${r.cleared ? "Nothing left to fix" : n ? `<b>${plural(n,"problem","problems")} found.</b>${worst(r)?` Main check failed: ${esc(worst(r))}.`:""}` : "A person has to check this one."}</span>
+      ${r.cleared?`<span class="pill good">Ready to send</span>`:`<span class="pill crit">Not ready</span>`}<button type="button" data-act="openRun" data-id="${r.id}">Open</button><button type="button" data-act="fileRemove" data-id="${r.id}" title="Take this file off the dashboard, for example a test">Remove</button></div>`; };
   return `
-  <div class="card ${waiting.length?"attn":""}"><div><h2>${waiting.length?`${plural(waiting.length,"deliverable is","deliverables are")} waiting on you`:"Nothing is waiting on you"}</h2><span class="small muted">${waiting.length?"Checked, but not yet cleared to send. Open one to see what is left to fix. The bar is the share of items that passed every check the first time.":"Every deliverable that was checked is cleared to send."}</span></div>
-    ${waiting.slice(0,5).map(runRow).join("")}${waiting.length>5?`<a href="#history" class="small">And ${waiting.length-5} more in client history</a>`:""}</div>
+  <div class="card ${waiting.length?"attn":""}"><div><h2>${waiting.length?`${plural(waiting.length,"file is","files are")} not ready to send`:"Every file is ready to send"}</h2><span class="small muted">${waiting.length?"These were checked and still have problems. Open one to see what to fix.":rs.length?"Nothing is waiting on you.":"Check your first file to see it here."}</span></div>
+    ${waiting.slice(0,6).map(runRow).join("")}${waiting.length>6?`<a href="#history" class="small">And ${waiting.length-6} more in client history</a>`:""}</div>
   <div class="grid g4">
-    <div class="card tile"><span class="l">Deliverables checked</span><div class="row"><span class="n">${rs.length}</span>${spark(ms.map(m=>inM(m).length),"var(--s1)")}</div><span class="small muted">${cleared} cleared to send · ${waiting.length} still open</span></div>
-    <div class="card tile"><span class="l">Clean on the first check · target 95%</span><div class="row"><span class="n">${all==null?"n/a":all+"%"}</span>${spark(ms.map(m=>rate(inM(m))),"var(--s1)")}</div><span class="small muted">${fmt(items)} items checked${prev?" · "+delta(rate(inM(cur)),rate(inM(prev))," pts")+" vs "+mLabel(prev):""}</span></div>
-    <div class="card tile"><span class="l">Problems caught before the client</span><div class="row"><span class="n">${fmt(caught)}</span>${spark(ms.map(m=>inM(m).reduce((s,r)=>s+fails(r),0)),"var(--s1)")}</div><span class="small muted">${bySev.Critical} critical · ${bySev.Major} major · ${bySev.Minor} minor</span></div>
-    <div class="card tile"><span class="l">Repeat problems open · target 0</span><div class="row"><span class="n">${pf.length}</span>${pf.length?`<span class="pill crit">Needs an owner</span>`:`<span class="pill good">Clear</span>`}</div><span class="small muted">Same check failing in 3 or more runs</span></div>
+    <div class="card tile"><span class="l">Files checked</span><div class="row"><span class="n">${rs.length}</span></div><span class="small muted">${plural(all.length,"check","checks")} run in total</span></div>
+    <div class="card tile"><span class="l">Ready to send</span><div class="row"><span class="n">${ready.length}</span></div><span class="small muted">${waiting.length} not ready yet</span></div>
+    <div class="card tile"><span class="l">Problems still to fix</span><div class="row"><span class="n">${fmt(toFix)}</span></div><span class="small muted">${bySev.Critical} critical · ${bySev.Major} major · ${bySev.Minor} minor</span></div>
+    <div class="card tile"><span class="l">Repeat problems</span><div class="row"><span class="n">${pf.length}</span>${pf.length?`<span class="pill crit">Needs an owner</span>`:`<span class="pill good">None</span>`}</div><span class="small muted">The same mistake in 3 or more checks</span></div>
   </div>
   <div class="grid g21">
-    <div class="card">${ms.length >= 2 ? `<div class="row"><div><h2>Clean on the first check, by month</h2><span class="small muted">Share of items that passed every check the first time</span></div></div>
+    <div class="card">${ms.length >= 2 ? `<div><h2>Clean on the first check, by month</h2><span class="small muted">Share of items with no problem the first time a file was checked</span></div>
       ${lineChart("trend", ms.map(mLabel), series, "First-time pass rate by month")}
       <div class="legend">${series.map(s=>`<span><i class="dot" style="background:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`
-      : `<div><h2>Other recent deliverables</h2><span class="small muted">Newest first. A month-by-month trend appears here once there are two months of runs.</span></div>${rest.length ? rest.map(runRow).join("") : `<p class="muted">${rs.length?"Everything recent is listed above.":"No runs yet."}</p>`}`}</div>
+      : `<div><h2>Ready to send</h2><span class="small muted">Files with nothing left to fix, newest first</span></div>${ready.length ? ready.slice(0,6).map(runRow).join("") : `<p class="muted">No file is ready yet. Fix the problems on a file and mark them resolved, and it moves here.</p>`}`}</div>
     <div class="card"><h2>Clients</h2>
-      <div class="scroll"><table><thead><tr><th>Client</th><th>Clean first time</th><th>Open</th><th>Last checked</th></tr></thead><tbody>
-      ${board.map(b=>`<tr><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="dot" style="background:${cColor(b.c)}"></i>${esc(b.c)}</span><br><span class="small muted">${plural(b.n,"run","runs")}</span></td><td class="num"><b>${b.rate}%</b></td><td class="num">${b.open?`<span class="pill crit">${b.open}</span>`:`<span class="pill good">0</span>`}</td><td class="num small">${esc(fmtD(b.last))}</td></tr>`).join("")}
+      <div class="scroll"><table><thead><tr><th>Client</th><th>Files</th><th>Not ready</th><th>Last checked</th></tr></thead><tbody>
+      ${board.map(b=>`<tr><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="dot" style="background:${cColor(b.c)}"></i>${esc(b.c)}</span></td><td class="num">${b.n}</td><td class="num">${b.open?`<span class="pill crit">${b.open}</span>`:`<span class="pill good">0</span>`}</td><td class="num small">${esc(fmtD(b.last))}</td></tr>`).join("")}
       </tbody></table></div><a href="#history" class="small">Open client history and feedback</a></div>
   </div>
   <div class="grid g2">
-    <div class="card"><div><h2>What goes wrong most</h2><span class="small muted">Problems caught, by check. The label says how serious each one is.</span></div>
-      ${byCheck.length ? byCheck.slice(0,6).map(failRow).join("") + (byCheck.length > 6 ? `<details><summary class="small">Show all ${byCheck.length} checks</summary><div class="stack" style="gap:10px;margin-top:10px">${byCheck.slice(6).map(failRow).join("")}</div></details>` : "") : `<p class="muted">No problems on record.</p>`}
-      <a href="#checks" class="small">Open the checks library</a></div>
+    <div class="card"><div><h2>What goes wrong most</h2><span class="small muted">Problems found, by check, counting the latest check of each file</span></div>
+      ${byCheck.length ? byCheck.slice(0,5).map(failRow).join("") + (byCheck.length > 5 ? `<details><summary class="small">Show all ${byCheck.length}</summary><div class="stack" style="gap:10px;margin-top:10px">${byCheck.slice(5).map(failRow).join("")}</div></details>` : "") : `<p class="muted">No problems on record.</p>`}</div>
     <div class="card"><h2>Repeat problems to act on</h2>
-      ${pf.length ? pf.slice(0,5).map(p=>`<div class="row"><span><b>${esc(p.check.name)}</b><br><span class="small muted">${esc(p.client)} · ${p.rows} rows</span></span><span class="pill crit">${p.runs} of ${p.of} runs</span></div>`).join("")+`<a href="#failures" class="small">Open repeat problems</a>` : `<p class="muted">No check has failed in three or more runs for the same client.</p>`}</div>
-  </div>
-  ${ms.length >= 2 ? `<div class="card"><div><h2>Recent deliverables</h2><span class="small muted">Newest first</span></div>${rs.slice(-8).reverse().map(runRow).join("")}</div>` : ""}`;
+      ${pf.length ? pf.slice(0,5).map(p=>`<div class="row"><span><b>${esc(p.check.name)}</b><br><span class="small muted">${esc(p.client)}</span></span><span class="pill crit">${p.runs} of ${p.of} checks</span></div>`).join("")+`<a href="#failures" class="small">Open repeat problems</a>` : `<p class="muted">No mistake has come back three times for the same client.</p>`}</div>
+  </div>`;
 };
 
 V.checks = () => { const mx = Math.max(1,...S.checks.map(c=>failTotal(c.id)));
@@ -1132,7 +1132,7 @@ function render(){
       <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
-        ${r!=="gate"?`<a href="#gate"><button class="primary" type="button">Check a deliverable</button></a>`:""}
+        ${r!=="gate"?`<a href="#gate"><button class="primary" type="button">Check a file</button></a>`:""}
         <span class="userchip"><span class="avatar">${esc(S.user.name.split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase())}</span><span><b>${esc(S.user.name)}</b><br><span class="muted small">${esc(S.user.role||S.user.email)}</span></span></span>
         <button type="button" data-act="signout">Sign out</button></div></header>
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
@@ -1190,6 +1190,9 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="runAny") runAny(b);
   else if(a==="runBook") runBook(b);
   else if(a==="askClient") askClient(b);
+  else if(a==="fileRemove"){ const r0 = S.runs.find(r=>String(r.id)===id); if(!r0) return; if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "Click again to remove"; return; }
+    const same = S.runs.filter(r=>r.client===r0.client && r.name.trim().toLowerCase()===r0.name.trim().toLowerCase()), ids = new Set(same.map(r=>r.id)); b.disabled = true;
+    Promise.all(same.map(r=>api.update("runs", r.id, {mode:"removed"}))).then(() => { S.runs = S.runs.filter(r=>!ids.has(r.id)); render(); toast(`“${r0.name}” was taken off the dashboard.`); }).catch(e => { b.disabled = false; toast("Could not remove: " + e.message); }); }
   else if(a==="runRemove"){ b.disabled = true; api.update("runs", id, {mode:"removed"}).then(() => { S.runs = S.runs.filter(r=>String(r.id)!==id); render(); toast("Removed from history. The numbers no longer count it."); }).catch(e => { b.disabled = false; toast("Could not remove: " + e.message); }); }
   else if(a==="fbRemove"){ api.update("runs", id, {mode:"feedback-removed"}).then(() => { S.notes = (S.notes||[]).filter(n=>String(n.id)!==id); render(); toast("Removed."); }).catch(e => toast("Could not remove: " + e.message)); }
   else if(a==="revisedBook") revisedBook(b);
