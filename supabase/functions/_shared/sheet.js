@@ -3,7 +3,7 @@
 // No Google sign-in is involved, so a file that is not shared by link cannot be read.
 
 const UA = "ClientKaVakilBot/1.0 (deliverable QA)";
-const MAX_BYTES = 5_000_000;
+const MAX_BYTES = 3_300_000; // the reply is sent as text, which makes it a third larger; the host stops at about 4.5 MB
 export const ID = /^[A-Za-z0-9_-]{20,}$/;
 const allowedHost = (h) => h === "docs.google.com" || h === "drive.google.com" || h === "drive.usercontent.google.com" || h.endsWith(".googleusercontent.com");
 
@@ -15,13 +15,21 @@ export function sheetSource(raw, format) {
   try { u = new URL(String(raw ?? "").trim()); } catch { return null; }
   if (u.protocol !== "https:") return null;
   if (u.hostname === "docs.google.com") {
-    const m = u.pathname.match(/^\/spreadsheets\/d\/([^/]+)/);
+    // A Word or PowerPoint file uploaded to Drive and opened in Docs or Slides, or a plain /file/ link.
+    const f = u.pathname.match(/^\/(?:document|presentation|file)\/(?:u\/\d+\/)?d\/([^/]+)/);
+    if (f && ID.test(f[1])) return { kind: "file", id: f[1], url: `https://drive.google.com/uc?export=download&id=${f[1]}` };
+    const m = u.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([^/]+)/);
     if (!m || !ID.test(m[1])) return null;
     const gid = (u.hash.match(/gid=(\d+)/) || u.search.match(/gid=(\d+)/) || [])[1];
-    return { kind: "sheet", id: m[1], url: `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=${format === "xlsx" ? "xlsx" : "csv"}${gid ? `&gid=${gid}` : ""}` };
+    const csv = `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gid ? `&gid=${gid}` : ""}`, xlsx = `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx`, file = `https://drive.google.com/uc?export=download&id=${m[1]}`;
+    // rtpof=true marks an Excel file that was uploaded to Drive and opened in Sheets: take the file itself first.
+    const uploaded = u.searchParams.get("rtpof") === "true";
+    const order = uploaded ? [file, xlsx, csv] : format === "xlsx" ? [xlsx, file] : [csv, xlsx, file];
+    return { kind: "sheet", id: m[1], url: order[0], alt: order.slice(1) };
   }
   if (u.hostname === "drive.google.com") {
-    const id = (u.pathname.match(/^\/file\/d\/([^/]+)/) || [])[1] || u.searchParams.get("id") || "";
+    if (/^\/drive\/(u\/\d+\/)?folders\//.test(u.pathname)) return { kind: "folder" };
+    const id = (u.pathname.match(/^\/(?:u\/\d+\/)?file\/(?:u\/\d+\/)?d\/([^/]+)/) || [])[1] || u.searchParams.get("id") || "";
     if (!ID.test(id)) return null;
     return { kind: "file", id, url: `https://drive.google.com/uc?export=download&id=${id}` };
   }
@@ -61,7 +69,7 @@ export async function googleGet(start, { html = false } = {}) {
       if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 502, error: `Google returned an error (${r.status}). Try again in a minute.` }; }
       const contentType = r.headers.get("content-type") ?? "";
       const bytes = new Uint8Array(await r.arrayBuffer());
-      if (bytes.length > MAX_BYTES) return { ok: false, status: 413, error: "That file is larger than 5 MB. Upload a smaller export." };
+      if (bytes.length > MAX_BYTES) return { ok: false, status: 413, error: "That file is larger than 3 MB, which is too big to open by link. Use Upload a file instead." };
       // A web page instead of a file means a sign-in wall or a warning page.
       if (!html && /text\/html/i.test(contentType)) return { ok: false, status: 403, error: NOT_SHARED };
       return { ok: true, bytes, contentType };
@@ -78,7 +86,10 @@ export async function googleGet(start, { html = false } = {}) {
 export async function fetchSheet(body) {
   const src = sheetSource(body?.url, body?.format);
   if (!src) return { status: 400, body: { error: "That is not a Google Sheets or Google Drive file link. Copy the link from the browser's address bar while the sheet is open." } };
-  const g = await googleGet(src.url);
+  if (src.kind === "folder") return { status: 400, body: { error: "That link is a Drive folder. Open the file inside it, copy that file's link, and paste it here." } };
+  // Try the best address first, then the other ways Google can hand over the same file.
+  let g = await googleGet(src.url);
+  for (const next of src.alt || []) { if (g.ok || g.status === 413) break; const again = await googleGet(next); if (again.ok || again.status === 413) g = again; }
   if (!g.ok) return { status: g.status, body: { error: g.error } };
   return { status: 200, body: { base64: toBase64(g.bytes), contentType: g.contentType, kind: src.kind } };
 }

@@ -114,6 +114,25 @@ assert.equal((await fetchSheet(link(2))).status, 403);
 assert.match((await fetchSheet(link(2))).body.error, /Anyone with the link/);
 assert.equal((await fetchSheet(link(3))).status, 502);
 assert.equal((await fetchSheet(link(4))).status, 403);
+// Files that were uploaded to Drive (Excel, Word, PowerPoint) are taken as the file itself.
+{
+  const idx = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+  const up = sheetSource(`https://docs.google.com/spreadsheets/d/${idx}/edit?usp=sharing&ouid=1&rtpof=true&sd=true`);
+  assert.equal(up.url, `https://drive.google.com/uc?export=download&id=${idx}`);
+  assert.ok(up.alt[0].includes("format=xlsx"));
+  const nat = sheetSource(`https://docs.google.com/spreadsheets/d/${idx}/edit#gid=5`);
+  assert.ok(nat.url.includes("format=csv&gid=5")); assert.equal(nat.alt.length, 2);
+  assert.equal(sheetSource(`https://docs.google.com/document/d/${idx}/edit?rtpof=true`).kind, "file");
+  assert.equal(sheetSource(`https://docs.google.com/presentation/d/${idx}/edit`).url, `https://drive.google.com/uc?export=download&id=${idx}`);
+  assert.equal(sheetSource(`https://drive.google.com/file/d/${idx}/view?usp=drive_link`).id, idx);
+  assert.equal(sheetSource(`https://drive.google.com/open?id=${idx}`).id, idx);
+  assert.equal((await fetchSheet({ url: "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz" })).status, 400);
+  const realFetch = globalThis.fetch; const seen = [];
+  globalThis.fetch = async (url) => { seen.push(String(url)); return String(url).includes("format=csv") ? new Response("no", { status: 400 }) : new Response(new Uint8Array([80, 75, 3, 4]), { status: 200, headers: { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } }); };
+  const out = await fetchSheet({ url: `https://docs.google.com/spreadsheets/d/${idx}/edit` });
+  assert.equal(out.status, 200); assert.equal(seen.length, 2); assert.ok(seen[1].includes("format=xlsx"));
+  globalThis.fetch = realFetch;
+}
 console.log("Sheet link tests passed.");
 
 // --- facts read from the live page, no AI ---

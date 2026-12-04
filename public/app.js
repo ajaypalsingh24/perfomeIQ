@@ -1114,7 +1114,11 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
   const toBytes = b64 => { const bin = atob(b64), out = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
   try{
     if(!/^https:\/\/(docs\.google\.com\/spreadsheets\/|drive\.google\.com\/)/i.test(link)){ // a Google Doc, Slides file or web page
-      const d = await api.fn("qc",{step:"read",url:link});
+      const gfile = (link.match(/^https:\/\/docs\.google\.com\/(?:document|presentation)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/)||[])[1], uploaded = gfile && /[?&]rtpof=true/.test(link);
+      // A Word or PowerPoint file that was uploaded to Drive: take the file itself, so the logo and font checks can run.
+      const asFile = async () => { const x = await api.fn("fetch-sheet",{url:link}), o = await officeDoc(toBytes(x.base64), ""); if(!o) throw new Error("This file could not be read. Upload it instead."); setAny(o, {link}); afterImport(); toast("File opened."); };
+      if(uploaded){ try{ await asFile(); return; }catch(e){ /* fall back to reading it as a Google file */ } }
+      let d; try{ d = await api.fn("qc",{step:"read",url:link}); }catch(e){ if(gfile && !uploaded){ try{ await asFile(); return; }catch(e2){ /* show the first error */ } } throw e; }
       if(!d || !d.text) throw new Error("The server returned an unexpected reply.");
       setAny({type:"doc",title:d.title||"",text:d.text,headings:(d.headings||[]).map(h=>h.text),words:d.words||0,truncated:Boolean(d.truncated)},{link});
       if(!S.sheet.name && d.title) S.sheet.name = d.title.replace(/ - Google (Docs|Slides)$/,"").slice(0,80);
