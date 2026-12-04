@@ -263,3 +263,10 @@ details.group>summary{background:var(--surface);border:1px solid var(--line);bor
 .runrow{flex-wrap:wrap;gap:10px;padding:7px 0}
 .runrow+.runrow{border-top:1px solid var(--line)}
 .runrow b{font-weight:600}
+/* simple report: actions in one line, the fix and its button together, a quiet "More" */
+.acts2{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.fixbox.row{flex-wrap:nowrap;gap:12px;align-items:center;justify-content:space-between}
+.fixbox.row>span{flex:1}
+details.more>summary{cursor:pointer;list-style:none;display:inline-block;padding:9px 16px;border:1px solid var(--line);border-radius:999px;font-weight:500}
+details.more>summary::-webkit-details-marker{display:none}
+@media print{details.more{display:none}}

@@ -140,9 +140,9 @@ V.checks = () => { const mx = Math.max(1,...S.checks.map(c=>failTotal(c.id)));
     <span class="pill ${c.origin==="Core"?"neutral":"warn"}" style="align-self:flex-start;white-space:normal">${esc(c.origin)}</span></div>`).join("")}</div>
   <div class="card"><h2>Checks for any deliverable</h2><p class="small muted" style="max-width:75ch">When a file is not a URL-and-flag QC sheet, the tool reads it in its own layout and runs these on every row or part. Checks added from client objections run there too.</p>
     <div class="scroll"><table><thead><tr><th>Code</th><th>What must be true</th><th>Severity</th><th>Decided by</th><th>Caught</th></tr></thead><tbody>${ANY_CHECKS.map(c=>`<tr><td class="mono">${c[0]}</td><td>${esc(c[1])}</td><td><span class="pill ${SEVP[c[2]]}">${c[2]}</span></td><td class="small muted">${c[0][0]==="R"?"Rule, same result every time":"AI review"}</td><td class="num">${failTotal(c[0])}</td></tr>`).join("")}</tbody></table></div></div>
-  <form id="checkForm" class="card"><h2>Turn a client objection into a check</h2>
+  <form id="checkForm" class="card"><h2>Add your own check</h2><p class="small muted" style="max-width:75ch">Write a rule in your own words, or paste what a client complained about. It joins the checklist and runs on every file from then on. Example: “Every report must name the reporting period on the first page.”</p>
     <div class="grid g2"><label>Client<select id="ckClient">${S.clients.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label><span></span></div>
-    <label>What the client said, or the error they caught<textarea id="ckText" required placeholder="The client pointed out that we recommended redirecting a page that is still running a paid campaign."></textarea></label>
+    <label>Your rule, or what the client said<textarea id="ckText" required placeholder="The client pointed out that we recommended redirecting a page that is still running a paid campaign."></textarea></label>
     <div class="row"><span class="small muted" id="ckStatus">The AI turns the objection into a general test. Without AI the text is saved as the check as written.</span><button class="primary" type="submit" id="ckBtn">Add check</button></div></form>`;
 };
 
@@ -260,7 +260,7 @@ function reportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(verdic
 V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c=>c.on).length;
   const needBase = n && !sh.sample && api.kind!=="demo" && sh.rows.some(r=>!/^https?:\/\//i.test(r.url));
   return `
-  <div class="card noprint"><div class="stack" style="gap:4px"><h2>Check a deliverable</h2><p class="muted">Paste the link to anything your team is about to send: a QC sheet, a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format and works out what to check.</p></div>
+  <div class="card noprint"><div class="stack" style="gap:4px"><h2>Add the file your team is about to send</h2><p class="muted">Paste its link, or drop the file anywhere on this page. The tool reads it, runs the whole checklist and tells you what to fix before the client sees it.</p></div>
     <div class="grid g2"><label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Who is this deliverable for?"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
       <label>Deliverable name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog content, December"></label></div>
     <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Docs, Slides or Drive link" aria-label="Link to the deliverable" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
@@ -290,7 +290,7 @@ const sev = id => SEV[id] || "Major";
 // Checks for any deliverable (universal QC): [code, name, severity].
 // The server runs them (supabase/functions/_shared/qc.js). Codes and names must match that file.
 const ANY_CHECKS = [["Q1","Brand and client details are right","Critical"],["Q2","Facts, numbers and data are right","Critical"],["Q3","Matches the live page","Critical"],["Q4","SEO work is correct","Major"],["Q5","Follows the brief","Major"],["Q6","Recommendations are safe and specific","Major"],["Q7","Nothing is missing","Major"],["Q8","Language and formatting are clean","Minor"],
-  ["R1","Every linked document opens","Major"],["R2","Target keywords are used","Major"],["R3","No placeholder text is left","Major"],["R4","Word count matches the brief","Major"],["R5","Title and description lengths are right","Minor"]];
+  ["R1","Every linked document opens","Major"],["R2","Target keywords are used","Major"],["R3","No placeholder text is left","Major"],["R4","Word count matches the brief","Major"],["R5","Title and description lengths are right","Minor"],["R6","Logo is on the file","Major"],["R7","Fonts are consistent","Minor"]];
 const ANYC = {}; ANY_CHECKS.forEach(c => { ANYC[c[0]] = {id:c[0],name:c[1],how:"",type:c[0][0]==="R"?"rule":"ai",origin:"Core",on:true}; SEV[c[0]] = c[2]; });
 const SEVP = {Critical:"crit",Major:"warn",Minor:"neutral"};
 // Where each built-in check sits in the agency's QC rule list.
@@ -453,7 +453,7 @@ async function runGate(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retu
 }
 // Saves a finished run to the client's history and shows the report.
 async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
-  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all";
+  sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
   const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length;
@@ -536,7 +536,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS,c.iP].filter(i=>i >= 0);
     t.rows.forEach(x => units.push({tab:t.name,id:units.length+1,n:x.n,label:(x.r[c.iT]||"").trim().slice(0,120),cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,400),role:""})).filter(k=>k.v)})); });
   const n = units.length, batches = []; for(let i = 0; i < n; i += 5) batches.push(units.slice(i,i+5));
-  const base = {step:"review",covered:"Meta title and meta description length. Spaces, capitals and trailing slashes in URLs. A published URL that is written differently from the planned URL, or has a full link pasted inside it. Duplicate rows. Report a published link only when it goes to a different topic or place than the title.",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:[],context:"",
+  const base = {step:"review",covered:"Meta title and meta description length. Spaces, capitals and trailing slashes in URLs. A published URL that is written differently from the planned URL, or has a full link pasted inside it. Duplicate rows. Report a published link only when it goes to a different topic or place than the title.",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(),context:"",
     plan:{type:"other",label:"Blog tracker",what:"Each row is one blog: its title, meta title, meta description, planned URL and the link it was published at.",focus:["Title, meta title and meta description name the same place and topic","Place and brand names are spelt right","Nothing is copied from another row by mistake"]}};
   const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "", missed = 0; const A = [];
   const live = units.map(u => { const t = sh.tabs.find(k=>k.name===u.tab), x = t.rows.find(r=>r.n===u.n), url = ((x.r[t.c.iP]||"").match(/https?:\/\/\S+/)||[""])[0]; return url ? {t,x,url} : null; }).filter(Boolean);
@@ -577,7 +577,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     if(/header|column name/i.test(a.label)){ const k = a.tab+"|"+a.label.toLowerCase().replace(/[^a-z]/g,""); if(heads[k]) return; heads[k] = 1; F.push({sev:a.sev,tab:a.tab,where:a.label,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); return; }
     F.push({sev:a.sev,tab:a.tab,where:`row ${a.n}${a.label?` · ${a.label}`:""}`,problem:a.problem,fix:a.fix,check:a.check,src:a.src,done:false}); });
   if(mode === "ai" && strat.length){ let next = 0, seen = 0, lost = 0;
-    const sbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:[],context:"",covered:"Spelling of common words and how the brand name is written.",
+    const sbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(),context:"",covered:"Spelling of common words and how the brand name is written.",
       plan:{type:"content_strategy",label:"Content strategy for one blog",what:"One item is one strategy tab: the blog title, keywords with search volumes, the content outline with its headings, SEO inputs and the word limit.",focus:["The outline answers the title and the primary keyword","Headings are in a sensible order with no repeats or gaps","Years, places and facts in the outline are right and consistent","Instructions to the writer are clear and do not contradict each other"]}};
     const worker = async () => { while(next < strat.length){ const b = strat.slice(next, next += 2); phase = `AI is reading the strategies: ${seen} of ${strat.length}`; show();
         try{ const d = await api.fn("qc", Object.assign({units:b.map((t,i)=>({id:i+1,label:t.name,text:t.aoa.map(r=>r.filter(Boolean).join(" | ")).filter(Boolean).join("\n").slice(0,11000)}))}, sbase));
@@ -590,40 +590,40 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
   const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
-  sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; S.reportFilter = "all";
+  sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
     const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, bad = new Set(F.map(f=>f.tab+"|"+f.where.split(" · ")[0])).size, cleared = !bookOpen();
     const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails,cleared,mode,results:bookState(),by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,cleared,mode,by:S.user.name,at:""});
   }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
   render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
-function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(f=>!f.done), cnt = s => live.filter(f=>f.sev===s).length, open = bookOpen(), flt = S.reportFilter || "all";
-  const kindOf = f => f.kind || (sh.tabs.find(t=>t.name===f.tab)||{}).kind || "other";
-  const keep = f => flt==="all" || f.sev===flt || kindOf(f)===flt, kinds = ["tracker","strategy","ideas"].filter(k=>sh.tabs.some(t=>t.kind===k));
-  const card = k => { const ts = sh.tabs.filter(t=>t.kind===k), fs = live.filter(f=>kindOf(f)===k), crit = fs.filter(f=>f.sev==="Critical").length, blogs = ts.reduce((s,t)=>s+(t.count||0),0);
-    return `<div><b>${k==="tracker"?plural(blogs,"blog","blogs"):plural(ts.length,"tab","tabs")}</b><span class="small muted">${KIND_SAY[k]}</span><span class="small" style="color:var(--${crit?"crit":fs.length?"warn-ink":"good-ink"})">${fs.length?`${crit?`${crit} critical, `:""}${plural(fs.length-crit,crit?"other":"finding",crit?"other":"findings")}`:"Nothing found"}</span></div>`; };
-  const chips = [["all","All",F.length],["Critical","Critical",cnt("Critical")],["Major","Major",cnt("Major")],["Minor","Minor",cnt("Minor")]].concat(kinds.map(k=>[k,KIND_SAY[k],F.filter(f=>kindOf(f)===k).length]));
-  const todo = [cnt("Critical")?`<b>Fix the ${plural(cnt("Critical"),"critical finding","critical findings")} first.</b> These are plainly wrong and a client would see them.`:"", cnt("Major")?`<b>Then the ${plural(cnt("Major"),"major finding","major findings")}.</b> Each one says where it is and what to write instead.`:"",
-    cnt("Minor")?`<b>${plural(cnt("Minor"),"minor note does","minor notes do")} not block sending.</b> Fix them when you can.`:"", !open?`<b>Send it.</b> Nothing serious is left open.`:""].filter(Boolean);
-  const bs = bookScore();
-  const SEC = {Critical:["Critical: fix these first","Plainly wrong. A client would see them."],Major:["Major: fix before sending","Each says where it is and what to write instead."],Minor:["Minor: fix when you can","These do not block sending."]};
-  let num = 0; const shown = F.map((f,i)=>({f,i})).filter(o=>keep(o.f));
-  const list = ["Critical","Major","Minor"].map(sv => { const items = shown.filter(o=>o.f.sev===sv); if(!items.length) return "";
-    return `<section class="group"><header><h2>${SEC[sv][0]} <span class="muted num">(${items.length})</span></h2><span class="small muted">${SEC[sv][1]}</span></header>${items.map(({f,i}) => `<article class="finding ${SEVP[sv]}${f.done?" done":""}"><p class="small"><span class="fnum">${++num}</span><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <b>${esc(f.tab)}</b>${f.where?` <span class="muted">· ${esc(f.where)}</span>`:""}${f.done?` <span class="pill good">Resolved</span>`:""}</p>
-      <p class="fprob">${esc(f.problem)}</p>${f.fix?`<p class="fixbox"><b>Do this:</b> ${esc(f.fix)}</p>`:""}
-      <p class="small muted row"><span>${esc(ckName(f.check))} · ${f.src==="rule"?"Rule, same result every time":"AI review, check it if you disagree"}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</p></article>`).join("")}</section>`; }).join("");
+function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(f=>!f.done), cnt = s => live.filter(f=>f.sev===s).length, open = bookOpen(), flt = S.reportFilter || "all", bs = bookScore();
+  const kindOf = f => f.kind || (sh.tabs.find(t=>t.name===f.tab)||{}).kind || "other", kinds = ["tracker","strategy","ideas"].filter(k=>F.some(f=>kindOf(f)===k)), keep = f => flt==="all" || f.sev===flt || kindOf(f)===flt;
+  // One finding: where it is, what is wrong, what to do. Nothing else.
+  const card = (f,i,n) => `<article class="finding ${SEVP[f.sev]||""}${f.done?" done":""}"><p class="small"><span class="fnum">${n}</span><span class="pill ${SEVP[f.sev]||"warn"}">${esc(f.sev)}</span> <b>${esc(f.tab)}</b>${f.where?` <span class="muted">· ${esc(f.where)}</span>`:""} <span class="src ${f.src==="rule"?"rule":"ai"}" title="${esc(ckName(f.check))}">${f.src==="rule"?"Rule":"AI"}</span>${f.done?` <span class="pill good">Resolved</span>`:""}</p>
+      <p class="fprob">${esc(f.problem)}</p><div class="fixbox row"><span>${f.fix?`<b>Do this:</b> ${esc(f.fix)}`:""}</span>${f.done?"":`<button type="button" class="noprint" data-act="bookDone" data-id="${i}">Mark resolved</button>`}</div></article>`;
+  const all = F.map((f,i)=>({f,i})), first = all.filter(o=>!o.f.done && o.f.sev!=="Minor").slice(0,5), firstIds = new Set(first.map(o=>o.i)), restAll = all.filter(o=>!firstIds.has(o.i)), rest = restAll.filter(o=>keep(o.f)); let num = first.length;
+  const nOf = test => restAll.filter(o=>test(o.f)).length, chips = [["all","All",restAll.length],["Critical","Critical",nOf(f=>f.sev==="Critical")],["Major","Major",nOf(f=>f.sev==="Major")],["Minor","Minor",nOf(f=>f.sev==="Minor")]].concat(kinds.map(k=>[k,KIND_SAY[k],nOf(f=>kindOf(f)===k)]));
+  const read = ["tracker","strategy","ideas","other"].map(k=>{ const ts = sh.tabs.filter(t=>t.kind===k); return ts.length ? (k==="tracker" ? `${plural(ts.reduce((s,t)=>s+(t.count||0),0),"blog","blogs")} in the tracker` : `${ts.length} ${KIND_SAY[k].toLowerCase()}`) : ""; }).filter(Boolean).join(", ");
   return `<div class="card report" id="report"><div class="row" style="align-items:flex-start"><div class="stack" style="gap:6px;flex:1;min-width:260px"><h4>QC report · ${esc(sh.client)} · ${esc(sh.name)} · ${esc(fmtD(today()))}</h4>
-      <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
-        <p><span class="stamp ${bs.decision[2]}" style="font-size:13px;padding:2px 11px">${bs.decision[0]}</span> <span class="small muted" style="margin-left:6px">${bs.clean} of ${bs.total} items have no serious problem.${bs.decision[1]?" "+bs.decision[1]:""}</span></p></div>
+        <p class="headline"><span class="hi">${open?"Do not send this yet.":"Cleared to send."}</span></p>
+        <p><span class="stamp ${bs.decision[2]}" style="font-size:13px;padding:2px 11px">${bs.decision[0]}</span></p>
+        <p>${live.length?`<b>${plural(live.length,"thing","things")} to fix:</b> ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor. ${bs.clean} of ${bs.total} blogs and tabs have no serious problem.`:"Nothing is left to fix."}</p></div>
         <div class="stack" style="gap:4px;align-items:center">${scoreRing(bs.score, bs.decision[2])}<h4>QC score</h4></div></div>
-      <p>${plural(sh.tabs.length,"tab","tabs")} read. ${live.length?`${plural(live.length,"finding","findings")} open: ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor.`:"Nothing is open."}</p>
-      <div class="counts">${kinds.map(card).join("")}</div>
-      <div class="todo"><h4>What to do now</h4><ol>${todo.map(t=>`<li>${t}</li>`).join("")}</ol></div>
-      <p class="small muted">${sh.mode==="ai"?"Rule checks ran on every tab. The AI read every tracker row and every strategy.":"Rule checks ran on every tab. The AI review did not run."} ${sh.pageNote?esc(sh.pageNote)+" ":""}Saved to client history.</p>
       ${sh.aiError?`<p class="note warn">${sh.mode==="ai"?"":"The AI review did not run: "}${esc(sh.aiError)}</p>`:""}
+      <div class="acts2 noprint"><button class="primary" type="button" data-act="revisedBook" ${BOOK?"":`disabled title="Load the file again to build a corrected copy"`}>Download corrected Excel</button><button type="button" data-act="reportXlsx">Download report (Excel)</button><button type="button" data-act="printReport">Save as PDF</button>
+        <details class="more"><summary>More</summary><div class="acts2" style="margin-top:8px"><button type="button" data-act="downloadCsv">Download remarks (CSV)</button><button type="button" data-act="copyReport">Copy all remarks</button><button type="button" data-act="askClient">Ask the client's questions again</button></div></details></div>
+      <span class="small muted" id="reportStatus" role="status"></span>
+    </div>
+    ${briefHtml()}
+    ${first.length?`<section class="group"><header><h2>Fix these first</h2><span class="small muted">${first.length===1?"The most serious problem.":`The ${first.length} most serious problems.`} Each says where it is and what to do.</span></header>${first.map((o,k)=>card(o.f,o.i,k+1)).join("")}</section>`:""}
+    ${questionsHtml()}
+    ${restAll.length?`<details class="group safe" id="allFind" ${S.allOpen || flt!=="all" || !first.length?"open":""}><summary>${first.length?`Show the other ${plural(restAll.length,"finding","findings")}`:`Show all ${plural(restAll.length,"finding","findings")}`}</summary><div class="group" style="margin-top:10px">
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
-      <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy remarks as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${briefHtml()}${questionsHtml()}${list || `<p class="note">Nothing matches this filter.</p>`}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
+      ${rest.map(o=>card(o.f,o.i,++num)).join("") || `<p class="note">Nothing matches this filter.</p>`}</div></details>`:""}
+    <details class="group safe"><summary>How this was checked</summary><div class="card" style="margin-top:10px"><p class="small">${plural(sh.tabs.length,"tab","tabs")} read: ${read}. ${sh.mode==="ai"?"Fixed rules ran on every tab, and the AI read every tracker row and every strategy.":"Fixed rules ran on every tab. The AI review did not run."} ${esc(sh.pageNote||"")}</p>
+      <p class="small muted">A finding marked “Rule” comes from a fixed check and is the same every time. One marked “AI” is a reviewer's judgement: check it if you disagree. Hover over the mark to see which check it was.</p></div></details>
+    ${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
 const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
@@ -695,8 +695,16 @@ async function askClient(btn){ const sh = S.sheet; btn.disabled = true; btn.text
     if(!sh.questions.length) toast("No questions came back. Try again.");
   }catch(e){ btn.disabled = false; btn.textContent = "What will the client ask?"; setStatus("#reportStatus", e.message); } }
 function questionsHtml(){ const qs = S.sheet.questions; if(!qs || !qs.length) return "";
-  return `<section class="group" id="clientQ"><header><h2>What the client may ask <span class="muted num">(${qs.length})</span></h2><span class="small muted">An AI read the file the way a sceptical client would. Have these answers ready, or change the file so the question never comes.</span></header>
-    ${qs.map((q,i)=>`<article class="finding"><p><b>${i+1}. ${esc(q.question)}</b></p><p class="small muted">${esc(q.about)}${q.why?` · ${esc(q.why)}`:""}</p>${q.answer?`<p class="small"><b>Your answer:</b> ${esc(q.answer)}</p>`:""}${q.fix?`<p class="small"><b>Or change the file:</b> ${esc(q.fix)}</p>`:""}</article>`).join("")}</section>`; }
+  const one = (q,i) => `<article class="finding"><p><b>${i+1}. ${esc(q.question)}</b></p><p class="small muted">${esc(q.about)}${q.why?` · ${esc(q.why)}`:""}</p>${q.answer?`<p class="small"><b>Your answer:</b> ${esc(q.answer)}</p>`:""}${q.fix?`<p class="small"><b>Or change the file:</b> ${esc(q.fix)}</p>`:""}</article>`;
+  return `<section class="group" id="clientQ"><header><h2>What the client may ask</h2><span class="small muted">An AI read the file the way a sceptical client would. Have these answers ready, or change the file so the question never comes.</span></header>
+    ${qs.slice(0,3).map(one).join("")}${qs.length > 3 ? `<details class="group safe"><summary>Show ${plural(qs.length-3,"more question","more questions")}</summary><div class="group" style="margin-top:10px">${qs.slice(3).map((q,i)=>one(q,i+3)).join("")}</div></details>` : ""}</section>`; }
+// Logo and fonts, read from the Word or PowerPoint file itself. Added to the first part of the report.
+function formatFindings(){ const sh = S.sheet, f = sh.src && sh.src.format, x = sh.results && sh.results[0]; if(!f || !x) return;
+  const note = (code, fail, text, fix, sev) => { x.res[code] = {s: fail ? "fail" : "pass", note: fail ? text : "", src:"rule"}; if(text) (x.remarks = x.remarks || []).unshift({where:"Whole file",problem:text,fix,severity:sev,check:code}); };
+  const place = f.kind==="Word" ? "page header" : "slide master or first slide";
+  note("R6", !f.images, !f.images ? `This ${f.kind} file has no logo or image anywhere.` : !f.logo ? `No logo was found in the ${place}. The file has ${plural(f.images,"image","images")} elsewhere.` : "", f.images ? `Check the logo is on the first page, and add it to the ${place} if your template has it there.` : "Add your logo, and the client's if your template has it.", f.images ? "Minor" : "Major");
+  note("R7", false, f.fonts.length > 3 ? `${f.fonts.length} different fonts are used: ${f.fonts.slice(0,6).join(", ")}.` : "", "Use the template's one or two fonts throughout.", "Minor"); }
+const customChecks = () => S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,12).map(c=>({code:c.id,name:c.name,how:c.how}));
 function afterButtons(){ const sh = S.sheet; if(api.kind==="demo") return "";
   const fixed = sh.kind==="book" ? `<button type="button" data-act="revisedBook" ${BOOK?"":`disabled title="Load the file again to build a corrected copy"`}>Download corrected Excel</button>` : isParts(sh) ? `<button type="button" data-act="revisedDoc">Download corrected Word file</button>` : "";
   return `<button type="button" class="primary" data-act="askClient">${sh.questions&&sh.questions.length?"Ask the client's questions again":"What will the client ask?"}</button>${fixed}<button type="button" data-act="reportXlsx">Download report (Excel)</button>`; }
@@ -846,7 +854,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });
-    await finishRun(mode, aiError);
+    formatFindings(); await finishRun(mode, aiError);
   }catch(e){ btn.disabled = false; btn.textContent = "Run the QC"; if(prog) prog.hidden = true; setStatus("#gateStatus","The QC could not run: " + e.message); }
 }
 function openedLine(o, what){ if(!o) return ""; const a = /^https:\/\//.test(o.url||"") ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.h)}</a>` : esc(o.h);
@@ -982,14 +990,14 @@ async function unzip(bytes, want){ const dv = new DataView(bytes.buffer, bytes.b
   while(e >= 0 && dv.getUint32(e,true) !== 0x06054b50) e--; if(e < 0) return out;
   const n = dv.getUint16(e+10,true); let p = dv.getUint32(e+16,true);
   for(let i = 0; i < n && dv.getUint32(p,true) === 0x02014b50; i++){ const method = dv.getUint16(p+10,true), size = dv.getUint32(p+20,true), nl = dv.getUint16(p+28,true), el = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), off = dv.getUint32(p+42,true);
-    const name = new TextDecoder().decode(bytes.subarray(p+46,p+46+nl)); p += 46+nl+el+cl; if(!want(name)) continue;
+    const name = new TextDecoder().decode(bytes.subarray(p+46,p+46+nl)); p += 46+nl+el+cl; (out.__names = out.__names || []).push(name); if(!want(name)) continue;
     const start = off + 30 + dv.getUint16(off+26,true) + dv.getUint16(off+28,true), data = bytes.subarray(start, start+size);
     out[name] = method === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); }
   return out; }
 const xmlText = v => v.replace(/<[^>]+>/g,"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
 // A Word or PowerPoint file as plain lines, headings marked "H2: text". Returns null for any other kind of file.
 async function officeDoc(bytes, title){ if(bytes[0] !== 0x50 || bytes[1] !== 0x4b) return null;
-  const z = await unzip(bytes, n => /^word\/(document\.xml|_rels\/document\.xml\.rels)$|^ppt\/slides\/slide\d+\.xml$/.test(n)), lines = [];
+  const z = await unzip(bytes, n => /^word\/(document\.xml|_rels\/document\.xml\.rels|header\d*\.xml)$|^ppt\/slides\/slide\d+\.xml$|^ppt\/slide(Masters\/slideMaster|Layouts\/slideLayout)\d+\.xml$/.test(n)), lines = [];
   if(z["word/document.xml"]){ const rels = {}; (z["word/_rels/document.xml.rels"]||"").replace(/<Relationship\b[^>]*>/g, m => { const id = (m.match(/\bId="([^"]+)"/)||[])[1], t = xmlText((m.match(/\bTarget="([^"]+)"/)||[])[1]||""); if(id && /^https?:/i.test(t)) rels[id] = t; return ""; });
     const para = x => { const style = (x.match(/<w:pStyle\b[^>]*w:val="([^"]+)"/)||[])[1]||"", lvl = /^Title$/i.test(style) ? "1" : (style.match(/^Heading\s?([1-6])$/i)||[])[1];
       const t = (x.replace(/<w:hyperlink\b[^>]*r:id="([^"]+)"[^>]*>([\s\S]*?)<\/w:hyperlink>/g, (m,id,inner) => inner + (rels[id] ? `<w:t> (${rels[id].replace(/&/g,"&amp;")})</w:t>` : "")).replace(/<w:(tab|br)\/>/g,"<w:t> </w:t>").match(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g)||[]).map(xmlText).join("").replace(/\s+/g," ").trim();
@@ -998,7 +1006,10 @@ async function officeDoc(bytes, title){ if(bytes[0] !== 0x50 || bytes[1] !== 0x4
       else { const l = para(blk); if(l) lines.push(l); } return ""; });
   } else { const slides = Object.keys(z).map(n => [Number((n.match(/slide(\d+)\.xml$/)||[])[1]), z[n]]).filter(x => x[0]).sort((a,b)=>a[0]-b[0]); if(!slides.length) return null;
     slides.forEach(([n,xml]) => { lines.push(`H2: Slide ${n}`); (xml.match(/<a:p\b[\s\S]*?<\/a:p>/g)||[]).forEach(x => { const t = (x.match(/<a:t\b[^>]*>[\s\S]*?<\/a:t>/g)||[]).map(xmlText).join("").replace(/\s+/g," ").trim(); if(t) lines.push(t); }); }); }
-  return lines.length ? docSrc(title, lines.join("\n")) : null; }
+  if(!lines.length) return null; const src = docSrc(title, lines.join("\n")), names = z.__names || [], word = Boolean(z["word/document.xml"]), xml = re => Object.keys(z).filter(n=>re.test(n)).map(n=>z[n]).join(" "), pic = /<a:blip|<v:imagedata|<p:pic\b/;
+  src.format = {kind: word ? "Word" : "PowerPoint", images: names.filter(n=>/^(word|ppt)\/media\//.test(n)).length, logo: word ? pic.test(xml(/^word\/header/)) : pic.test(xml(/^ppt\/slide(Masters|Layouts)\//)) || pic.test(z["ppt/slides/slide1.xml"] || ""),
+    fonts: [...new Set(((word ? z["word/document.xml"] : xml(/^ppt\/slides\//)).match(word ? /w:ascii="[^"]+"/g : /typeface="[^"+][^"]*"/g) || []).map(m=>m.replace(/^[^"]*"|"$/g,"")))]};
+  return src; }
 // Many sheets spread one item over several rows: the title on the first row, more keywords and links on the rows under it.
 // This folds each such group into one row, so one blog is one item.
 function mergeBlocks(head, body){ const ti = head.findIndex(h=>/t+itle|ttile|topic|blog name/i.test(h) && !/meta|tag|check|count/i.test(h)), filled = body.filter(r=>r.some(Boolean)); if(ti < 0) return filled;
@@ -1109,7 +1120,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read, every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {overview:"Overview",gate:"Check a deliverable",checks:"Checks",history:"Clients",failures:"Repeat problems",guide:"How it works"};
+const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
 function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
@@ -1129,7 +1140,7 @@ function render(){
         ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been through the gate <em>yet.</em></span></h2><p class="muted">Paste the link to anything your team is about to send: a QC sheet, a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format, checks it and saves the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first deliverable</button></a></div></div>`:V[r]()}</div></main></div></div>`;
   saveDraft();
 }
-function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "overview"; }
+function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "gate"; }
 function setStatus(id, text){ const el = $(id); if(el) el.textContent = text; }
 window.addEventListener("hashchange", () => { render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
 async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
@@ -1248,3 +1259,9 @@ document.addEventListener("change", ev => { const t = ev.target;
     if(user) await enter(user); else { S.booted = true; render(); }
   }catch(e){ $("#root").innerHTML = `<p style="padding:24px">The app could not start: ${esc(e.message)}</p>`; }
 })();
+
+// The list of all findings stays open once opened, and a file can be dropped anywhere on the check page.
+document.addEventListener("toggle", ev => { if(ev.target && ev.target.id === "allFind") S.allOpen = ev.target.open; }, true);
+document.addEventListener("dragover", ev => { if($("#impFile")) ev.preventDefault(); });
+document.addEventListener("drop", ev => { const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0], inp = $("#impFile"); if(!f || !inp) return; ev.preventDefault();
+  try{ const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event("change",{bubbles:true})); }catch(e){ setStatus("#impStatus","Use the Upload a file button for this file."); } });
