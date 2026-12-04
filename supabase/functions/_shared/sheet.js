@@ -7,7 +7,7 @@ const MAX_BYTES = 3_300_000; // the reply is sent as text, which makes it a thir
 export const ID = /^[A-Za-z0-9_-]{20,}$/;
 const allowedHost = (h) => h === "docs.google.com" || h === "drive.google.com" || h === "drive.usercontent.google.com" || h.endsWith(".googleusercontent.com");
 
-const NOT_SHARED = "Google would not hand over this file because it is not shared by link. In Google, open Share, set General access to \"Anyone with the link\" as Viewer, then try again. Or upload the file instead.";
+const NOT_SHARED = "Google would not hand over this file because it is not shared by link. In Google, open Share, set General access to \"Anyone with the link\" as Viewer, then try again. Or download the file and drop it on this page.";
 
 // Turns a link a person copied from the browser into the address Google serves the file from.
 export function sheetSource(raw, format) {
@@ -34,6 +34,14 @@ export function sheetSource(raw, format) {
     return { kind: "file", id, url: `https://drive.google.com/uc?export=download&id=${id}` };
   }
   return null;
+}
+
+// The name Google gives the download, which is the name the file has in Drive.
+export function fileName(disposition) {
+  const cd = String(disposition ?? ""), star = cd.match(/filename\*=UTF-8''([^;]+)/i), quoted = cd.match(/filename="([^"]+)"/i);
+  let name = quoted ? quoted[1] : "";
+  if (star) { try { name = decodeURIComponent(star[1].trim()); } catch { /* keep the plain one */ } }
+  return name.replace(/[\u0000-\u001f]/g, "").slice(0, 200);
 }
 
 function toBase64(bytes) {
@@ -69,10 +77,10 @@ export async function googleGet(start, { html = false } = {}) {
       if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 502, error: `Google returned an error (${r.status}). Try again in a minute.` }; }
       const contentType = r.headers.get("content-type") ?? "";
       const bytes = new Uint8Array(await r.arrayBuffer());
-      if (bytes.length > MAX_BYTES) return { ok: false, status: 413, error: "That file is larger than 3 MB, which is too big to open by link. Use Upload a file instead." };
+      if (bytes.length > MAX_BYTES) return { ok: false, status: 413, error: "That file is larger than 3 MB, which is too big to open by link. Download it and drop it on this page instead." };
       // A web page instead of a file means a sign-in wall or a warning page.
       if (!html && /text\/html/i.test(contentType)) return { ok: false, status: 403, error: NOT_SHARED };
-      return { ok: true, bytes, contentType };
+      return { ok: true, bytes, contentType, name: fileName(r.headers.get("content-disposition")) };
     }
     return { ok: false, status: 502, error: "Google redirected too many times." };
   } catch (e) {
@@ -91,5 +99,5 @@ export async function fetchSheet(body) {
   let g = await googleGet(src.url);
   for (const next of src.alt || []) { if (g.ok || g.status === 413) break; const again = await googleGet(next); if (again.ok || again.status === 413) g = again; }
   if (!g.ok) return { status: g.status, body: { error: g.error } };
-  return { status: 200, body: { base64: toBase64(g.bytes), contentType: g.contentType, kind: src.kind } };
+  return { status: 200, body: { base64: toBase64(g.bytes), contentType: g.contentType, kind: src.kind, name: g.name || "" } };
 }

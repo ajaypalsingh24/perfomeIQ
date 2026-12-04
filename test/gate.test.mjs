@@ -133,6 +133,18 @@ assert.equal((await fetchSheet(link(4))).status, 403);
   assert.equal(out.status, 200); assert.equal(seen.length, 2); assert.ok(seen[1].includes("format=xlsx"));
   globalThis.fetch = realFetch;
 }
+// The name Google gives a download becomes the file name in the tool.
+{
+  const { fileName } = await import("../supabase/functions/_shared/sheet.js");
+  assert.equal(fileName('attachment; filename="Blog strategy.xlsx"'), "Blog strategy.xlsx");
+  assert.equal(fileName("attachment; filename=\"x.csv\"; filename*=UTF-8''MG%20blogs%20-%20Sheet1.csv"), "MG blogs - Sheet1.csv");
+  assert.equal(fileName(null), "");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("a,b\n1,2\n", { status: 200, headers: { "content-type": "text/csv", "content-disposition": "attachment; filename=\"Plan - Tab1.csv\"" } });
+  const out = await fetchSheet({ url: "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit" });
+  assert.equal(out.body.name, "Plan - Tab1.csv");
+  globalThis.fetch = realFetch;
+}
 console.log("Sheet link tests passed.");
 
 // --- facts read from the live page, no AI ---

@@ -29,6 +29,21 @@ A deliverable QA gate for agencies. It works in two ways, and picks the right on
 
 When a client catches an error the gate missed, you add it as a new check and it runs on every future deliverable. Each client can have notes that the AI checks read on every run.
 
+## The report, the same for every kind of file
+
+- **The decision.** Blocked (a critical problem is open), Needs revision (a major problem is open, or a point needs a person to check), Ready for sign-off, or Approved (three people signed). The Dashboard and the Clients page show the same words.
+- **The score and the counts.** A score out of 100, tiles for critical, major, to verify and minor, and how much of the file is clean. A tile filters the list.
+- **Checks that failed most**, and **check by check**: when the same file (same client, same name) is checked again, the report shows how many problems each check found.
+- **Fix these first**: the five most serious problems. Each problem can be marked resolved by itself.
+- **Sign-off**: Self QC, Technical and data QC, Final business QC. The second has to be a different person from the first. Names and dates are saved with the report.
+- **PDF report**: one click. It is built in the browser with pdfmake (`public/vendor/pdfmake.min.js` and `vfs_fonts.js`, MIT licence), loaded only when the button is pressed. Its font draws Latin, Greek and Cyrillic text and the rupee sign. A report with other scripts opens the print window instead.
+
+Counts for the Dashboard are stored inside the run's `fails` column under keys that start with `_` (`_f` found, `_c` critical, `_m` major, `_n` minor, `_v` to verify, `_s` sign-offs), so no database change is needed.
+
+## Client names
+
+A client typed two ways ("go stop" and "goSTOPS") would split its history. The client field corrects letter case by itself, suggests the existing client when a name is nearly the same, and the Clients page can merge one client into another.
+
 ### What it does not do yet
 
 It reads Google Sheets, Docs and Slides, Excel, Word (.docx) and PowerPoint (.pptx) files, web pages and pasted text. It does not read PDF files, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
