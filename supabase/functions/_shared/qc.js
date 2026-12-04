@@ -36,18 +36,65 @@ export function htmlToDoc(html, focus) {
   b = b.replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (m, a, inner) => {
     const h = a.match(/href\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
     const url = h ? unwrap(ent(h[1] ?? h[2] ?? "")) : "";
-    if (/^https?:\/\//i.test(url) && links.length < 80) links.push({ url: url.slice(0, 300), text: clean(inner).slice(0, 80) });
-    return inner;
+    if (!/^https?:\/\//i.test(url) || links.length >= 400) return inner;
+    links.push({ url: url.slice(0, 300), text: clean(inner).slice(0, 80), line: 0 });
+    return `${inner}@@L${links.length - 1}@@`; // a marker, so each link is known by the line it sits on
   });
-  const mark = (level, t) => { const x = clean(t); return x ? `\n@@H${level} ${x}\n` : "\n"; };
-  b = b.replace(/<p\b[^>]*class\s*=\s*"[^"]*\btitle\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi, (m, t) => mark(1, t));
-  b = b.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (m, l, t) => mark(l, t));
+  const idOf = (attrs) => { const m = attrs.match(/\bid\s*=\s*"([^"\s]+)"/i); return m ? "#" + m[1] : ""; };
+  const mark = (level, attrs, t) => { const x = clean(t); return x ? `\n@@H${level}${idOf(attrs)} ${x}\n` : "\n"; };
+  b = b.replace(/<p\b([^>]*class\s*=\s*"[^"]*\btitle\b[^"]*"[^>]*)>([\s\S]*?)<\/p>/gi, (m, a, t) => mark(1, a, t));
+  b = b.replace(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi, (m, l, a, t) => mark(l, a, t));
   b = b.replace(/<li\b[^>]*>/gi, "\n- ").replace(/<\/(p|div|li|tr|table|ul|ol|section|blockquote)>|<br\s*\/?>/gi, "\n").replace(/<\/(td|th)>/gi, " | ");
   const headings = [];
   const lines = ent(b.replace(/<[^>]+>/g, " ")).split("\n").map((s) => s.replace(/[ \t ]+/g, " ").replace(/(\s*\|\s*)+$/, "").trim()).filter((s) => s && s !== "-")
-    .map((l) => { const m = l.match(/^@@H([1-6]) (.*)$/); if (!m) return l; headings.push({ level: Number(m[1]), text: m[2].slice(0, 160) }); return `H${m[1]}: ${m[2]}`; });
+    .map((raw, i) => { const l = raw.replace(/\s*@@L(\d+)@@/g, (x, n) => { links[Number(n)].line = i; return ""; }).trim();
+      const m = l.match(/^@@H([1-6])(?:#(\S+))? (.*)$/); if (!m) return l; headings.push({ level: Number(m[1]), text: m[3].slice(0, 160), id: m[2] || "", line: i }); return `H${m[1]}: ${m[3]}`; });
   const text = lines.join("\n");
   return { title, text, headings, words: text.split(/\s+/).filter(Boolean).length, links };
+}
+
+// Agencies often keep many blogs in one long document. This cuts out the one a row points to:
+// by the heading its link jumps to, or else by the heading that matches the row's title.
+export function docSection(d, anchor, title) {
+  const hs = d.headings;
+  let k = anchor ? hs.findIndex((h) => h.id === anchor) : -1;
+  if (k < 0 && title && hs.length) {
+    const top = Math.min(...hs.map((h) => h.level));
+    if (hs.filter((h) => h.level === top).length >= 2) { // more than one top heading: more than one piece in this document
+      const want = [...new Set(norm(title).split(" ").filter((w) => w.length > 2 && !STOP.has(w)))];
+      let best = -1, score = 0;
+      hs.forEach((h, i) => { const got = new Set(norm(h.text).split(" ")), s = want.length ? want.filter((w) => got.has(w)).length / want.length : 0; if (s > score) { score = s; best = i; } });
+      if (score >= 0.7) k = best;
+    }
+  }
+  if (k < 0) return d;
+  const start = hs[k].line, next = hs.slice(k + 1).find((h) => h.level <= hs[k].level), end = next ? next.line : Infinity;
+  const all = d.text.split("\n");
+  if (start === 0 && end >= all.length) return d;
+  const text = all.slice(start, end).join("\n"), words = text.split(/\s+/).filter(Boolean).length;
+  if (words < 80) return d; // that heading holds almost nothing, so the whole document is the safer read
+  const inside = (x) => x.line >= start && x.line < end;
+  return { ...d, text, words, headings: hs.filter(inside).map((h) => ({ ...h, line: h.line - start })), links: d.links.filter(inside), section: hs[k].text };
+}
+
+// Some sites build the page in the browser, so the HTML holds the article only as data inside scripts. This digs it out.
+export function embeddedDoc(html) {
+  const found = [];
+  const take = (v) => { if (typeof v === "string" && v.length >= 400 && /\s/.test(v) && found.length < 60) found.push(v); };
+  const walk = (v, depth) => { if (depth > 14) return; if (typeof v === "string") take(v); else if (Array.isArray(v)) v.forEach((x) => walk(x, depth + 1)); else if (v && typeof v === "object") for (const k in v) walk(v[k], depth + 1); };
+  for (const m of String(html).matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/json/i.test(m[1])) { try { walk(JSON.parse(m[2]), 0); } catch { /* not valid JSON */ } continue; }
+    for (const q of m[2].matchAll(/"((?:[^"\\\n]|\\.){400,})"/g)) { try { take(JSON.parse(`"${q[1]}"`)); } catch { /* not a plain string */ } }
+  }
+  // Keep only strings that read like writing, not like code or data.
+  const docs = found.map((v) => htmlToDoc(/<(p|h[1-6]|li|div|br)\b/i.test(v) ? v : v.replace(/</g, "&lt;").replace(/\n/g, "<br>"), false))
+    .filter((d) => d.words >= 80 && (d.text.match(/[\p{L}\s,.]/gu) || []).length / d.text.length >= 0.9).sort((x, y) => y.words - x.words);
+  if (!docs.length) return null;
+  const main = docs[0], seen = new Set([main.text.slice(0, 200)]);
+  for (const d of docs.slice(1, 6)) { if (seen.has(d.text.slice(0, 200)) || main.text.includes(d.text.slice(0, 200))) continue; seen.add(d.text.slice(0, 200)); const off = main.text.split("\n").length;
+    main.headings.push(...d.headings.map((h) => ({ ...h, line: h.line + off }))); main.links.push(...d.links.map((l) => ({ ...l, line: l.line + off }))); main.text += "\n" + d.text; main.words += d.words; }
+  main.title = clean(String(html).match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
+  return main;
 }
 
 // A small CSV reader: quoted cells, doubled quotes and line breaks inside cells.
@@ -72,15 +119,21 @@ const firstUrl = (s) => (String(s ?? "").match(/https?:\/\/[^\s<>"')\]]+/i) || [
 // Works out how to read a link. Returns { kind, url } or { kind: "unreadable", note }.
 export function linkSource(raw) {
   let u;
-  try { u = new URL(firstUrl(raw) || String(raw ?? "").trim()); } catch { return { kind: "unreadable", note: "Not a link" }; }
+  try { u = new URL(unwrap(firstUrl(raw) || String(raw ?? "").trim())); } catch { return { kind: "unreadable", note: "Not a link" }; }
   if (u.hostname === "docs.google.com") {
     if (u.protocol !== "https:") return { kind: "unreadable", note: "Not a secure Google link" };
+    u.pathname = u.pathname.replace(/^\/(document|spreadsheets|presentation)\/u\/\d+\//, "/$1/"); // links copied while signed in to a second account
     let m = u.pathname.match(/^\/document\/d\/([^/]+)/);
     if (m) {
       if (!ID.test(m[1])) return { kind: "unreadable", note: "This Google Docs link is not a normal document link. Open the document and copy the link from the address bar" };
-      const tab = u.searchParams.get("tab") || "";
-      return { kind: "gdoc", url: `https://docs.google.com/document/d/${m[1]}/export?format=html${/^t\.[A-Za-z0-9]+$/.test(tab) ? `&tab=${tab}` : ""}` };
+      const tab = u.searchParams.get("tab") || "", anchor = (u.hash.match(/heading=(h\.[A-Za-z0-9_]+)/) || [])[1] || "";
+      return { kind: "gdoc", anchor, url: `https://docs.google.com/document/d/${m[1]}/export?format=html${/^t\.[A-Za-z0-9]+$/.test(tab) ? `&tab=${tab}` : ""}` };
     }
+    // A link to another tab of a workbook, given by the tab's name (the web app writes these as #sheet=Name).
+    m = u.pathname.match(/^\/spreadsheets\/d\/([^/]+)/);
+    const tabName = (u.hash.match(/[#&]sheet=([^&]+)/) || [])[1];
+    if (m && ID.test(m[1]) && tabName) { let name = tabName; try { name = decodeURIComponent(tabName); } catch { /* keep as written */ }
+      return { kind: "gsheet", url: `https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(name)}` }; }
     m = u.pathname.match(/^\/presentation\/d\/([^/]+)/);
     if (m && ID.test(m[1])) return { kind: "gslides", url: `https://docs.google.com/presentation/d/${m[1]}/export/txt` };
     const s = sheetSource(u.toString());
@@ -94,8 +147,9 @@ export function linkSource(raw) {
 
 const WHY = (e) => /Anyone with the link/.test(e) ? "It is not shared by link. In Google, set Share to “Anyone with the link”, Viewer" : String(e).replace(/\.$/, "");
 
-// Opens a link and returns its text. { ok, kind, note, title, text, headings, words, links }.
-export async function readLink(raw) {
+// Opens a link and returns its text. { ok, kind, note, title, text, headings, words, links, section? }.
+// title: the name of the piece wanted, used to find it inside a document that holds several.
+export async function readLink(raw, title) {
   const src = linkSource(raw);
   const bad = (note) => ({ ok: false, kind: src.kind, note, title: "", text: "", headings: [], words: 0, links: [] });
   if (src.kind === "unreadable") return bad(src.note);
@@ -103,14 +157,19 @@ export async function readLink(raw) {
     const r = await fetchRaw(src.url);
     if (!r.ok) return bad(r.note);
     const d = htmlToDoc(r.html, true);
-    return d.words < 60 ? bad("The page returned almost no text. It may build its content with JavaScript") : { ok: true, kind: "web", note: "Read from the live page", ...d };
+    if (d.words >= 60) return { ok: true, kind: "web", note: "Read from the live page", ...d };
+    const e = embeddedDoc(r.html);
+    return e ? { ok: true, kind: "web", note: "Read from data inside the page, because the page builds itself in the browser. Some text may be missing", ...e }
+      : bad("This web page shows its text only after it loads in a browser, so it cannot be read from here. Use the Google Doc link of the content instead");
   }
   const g = await googleGet(src.url, { html: src.kind === "gdoc" });
   if (!g.ok) return bad(WHY(g.error));
   const body = new TextDecoder().decode(g.bytes);
   if (src.kind === "gdoc") {
-    const d = htmlToDoc(body, false);
-    return d.words < 5 ? bad("The document is empty") : { ok: true, kind: "gdoc", note: "Read from Google Docs", ...d };
+    const whole = htmlToDoc(body, false);
+    if (whole.words < 5) return bad("The document is empty");
+    const d = docSection(whole, src.anchor, title);
+    return { ok: true, kind: "gdoc", note: d.section ? "Read from Google Docs, one section of a longer document" : "Read from Google Docs", ...d };
   }
   const text = src.kind === "gsheet" ? csvToText(body) : body.replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
   if (text.length < 20) return bad("The file is empty");
@@ -217,7 +276,7 @@ note: under 25 words; empty for pass.
 remarks: every concrete thing to correct, most serious first, at most 8 per item. where: the column, heading or sentence it sits in, under 10 words. problem: what is wrong, with the evidence, under 25 words. fix: what to write or do instead, as an instruction to the person who made it, under 25 words. Every failed test needs at least one remark. An item that passes every test has no remarks.
 summary: one sentence on the state of this item, under 25 words.`;
 
-const LIGHT_MAX = 8, HEAVY_MAX = 2, CONTENT_CAP = 24000, STRATEGY_CAP = 10000, TEXT_CAP = 12000;
+const LIGHT_MAX = 8, HEAVY_MAX = 2, CONTENT_CAP = 24000, STRATEGY_CAP = 14000, TEXT_CAP = 12000;
 const cut = (s, n) => (s.length > n ? s.slice(0, n) + "\n[The rest was cut off to fit. Do not report the cut as a problem.]" : s);
 const roleCell = (u, role) => u.cells.find((c) => c.role === role && c.v);
 const linkCell = (u, role) => u.cells.find((c) => c.role === role && firstUrl(c.v));
@@ -239,7 +298,8 @@ async function review(body, ask) {
   // 1. Open what each item links to.
   const opened = await Promise.all(units.map(async (u) => {
     const c = linkCell(u, "content_link"), s = linkCell(u, "strategy_link"), p = linkCell(u, "page_url");
-    const [content, strategy, raw] = await Promise.all([c ? readLink(c.v) : null, s ? readLink(s.v) : null, p && resolveUrl(firstUrl(p.v), "") ? fetchRaw(resolveUrl(firstUrl(p.v), "")) : null]);
+    const name = (roleCell(u, "title") || {}).v || u.label;
+    const [content, strategy, raw] = await Promise.all([c ? readLink(c.v, name) : null, s ? readLink(s.v, name) : null, p && resolveUrl(firstUrl(p.v), "") ? fetchRaw(resolveUrl(firstUrl(p.v), "")) : null]);
     const page = !p ? null : !raw ? { ok: false, note: "This address is not allowed" } : raw.ok ? { ok: true, note: "Read from the live page", facts: extractPage(raw.html, raw.finalUrl) } : { ok: false, note: raw.note };
     return { c, s, p, content, strategy, page };
   }));
@@ -258,10 +318,8 @@ async function review(body, ask) {
     if (kws.length && o.content && o.content.ok) {
       const tn = norm(body_), set = wordSetOf(tn), use = kws.map((k) => [k, kwUse(k, tn, set)]);
       const missing = use.filter((x) => x[1] === "missing").map((x) => x[0]), loose = use.filter((x) => x[1] === "loose").map((x) => x[0]);
-      const head = norm((o.content.headings.find((h) => h.level === 1) || {}).text || o.content.title || ""), inTitle = head ? kwUse(kws[0], head, wordSetOf(head)) !== "missing" : null;
-      measured.keywords = { total: kws.length, not_found_at_all: missing, words_present_but_not_as_a_phrase: loose, primary_keyword: kws[0], primary_keyword_in_title: inTitle };
-      const note = [missing.length ? `Not found in the content: ${missing.slice(0, 8).map((k) => `“${k}”`).join(", ")}.` : "", inTitle === false ? `The title does not include the primary keyword “${kws[0]}”.` : ""].filter(Boolean).join(" ");
-      rule("R2", note, "Keywords", missing.length ? "Work each missing keyword into a relevant section, in natural wording." : "Add the primary keyword to the title.", "Major");
+      measured.keywords = { total: kws.length, not_found_at_all: missing, words_present_but_not_as_a_phrase: loose, primary_keyword: kws[0] };
+      rule("R2", missing.length ? `Not found in the content: ${missing.slice(0, 8).map((k) => `“${k}”`).join(", ")}.` : "", "Keywords", "Work each missing keyword into a relevant section, in natural wording.", "Major");
     }
     if (body_) {
       const ph = placeholders(body_);
@@ -284,7 +342,7 @@ async function review(body, ask) {
       if (md && md.v.length < 70) notes.push(`“${md.h}” is only ${md.v.length} characters; it can say more.`);
       rule("R5", notes.join(" "), [mt && mt.h, md && md.h].filter(Boolean).join(", "), "Rewrite to fit the length without losing the keyword.", "Minor");
     }
-    const link = (cell, doc) => (cell ? { h: cell.h, url: firstUrl(cell.v), ok: Boolean(doc && doc.ok), note: doc ? doc.note : "", words: doc && doc.ok ? doc.words || (doc.facts ? doc.facts.words : 0) : 0, headings: doc && doc.ok && doc.headings ? doc.headings.length : 0 } : null);
+    const link = (cell, doc) => (cell ? { h: cell.h, url: firstUrl(cell.v), ok: Boolean(doc && doc.ok), note: doc ? doc.note : "", words: doc && doc.ok ? doc.words || (doc.facts ? doc.facts.words : 0) : 0, headings: doc && doc.ok && doc.headings ? doc.headings.length : 0, section: (doc && doc.ok && doc.section) || "" } : null);
     return { id: u.id, res, remarks, summary: "", measured, opened: { content: link(o.c, o.content), strategy: link(o.s, o.strategy), page: link(o.p, o.page) } };
   });
 

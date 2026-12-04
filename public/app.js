@@ -254,11 +254,11 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
   <div class="card noprint"><div class="stack" style="gap:4px"><h2>Check a deliverable</h2><p class="muted">Paste the link to anything your team is about to send: a QC sheet, a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format and works out what to check.</p></div>
     <div class="grid g2"><label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Who is this deliverable for?"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
       <label>Deliverable name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog content, December"></label></div>
-    <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Google Docs or web page link" aria-label="Link to the deliverable" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
+    <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Docs, Slides or Drive link" aria-label="Link to the deliverable" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
     <p class="small"><a href="#guide">New here? See how it works in four steps.</a></p>
-    <p class="small muted" id="impStatus" role="status">No special columns or template needed. Google files must be shared as “Anyone with the link can view”, and so must the documents a sheet links to.</p>
+    <p class="small muted" id="impStatus" role="status">Works with Google Sheets, Docs and Slides, Excel, Word and PowerPoint files, and web pages. No template needed. Google files must be shared as “Anyone with the link can view”, and so must the documents a sheet links to.</p>
     <div class="row" style="justify-content:flex-start"><span class="small muted">No link?</span>
-      <label class="filebtn">Upload a file<input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls,.txt,.md,.docx,.pdf,.pptx"></label>
+      <label class="filebtn">Upload a file<input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls,.docx,.pptx,.txt,.md,.doc,.ppt,.pdf"></label>
       <button type="button" data-act="togglePaste">${S.showPaste?"Hide paste box":"Paste it"}</button><button type="button" data-act="loadSample">Try sample rows</button></div>
     ${S.showPaste?`<label>Rows copied from a sheet (with the header row), or the text of any document<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use this</button></div>`:""}
   </div>
@@ -355,7 +355,7 @@ V.guide = () => `
   <div class="card"><h2 style="font-size:24px">Before a sheet goes to the client, this tool <span class="hi">checks it the way the client would.</span></h2>
     <p class="muted" style="max-width:70ch">Give it anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report, a QC sheet. You do not have to say what it is or use a template. The tool reads the file in your own layout, works out what it is, opens the documents and pages it links to, and tells you what a strict client would catch.</p></div>
   <div class="grid g2">
-    <div class="card"><h4>Step 1</h4><h3>Give it the sheet</h3><p>On <a href="#gate">Check a deliverable</a>, type the client name, then paste the link to a Google Sheet, a Google Doc or a web page. You can also upload a file or paste text. The tool then tells you what it understood the file to be.</p></div>
+    <div class="card"><h4>Step 1</h4><h3>Give it the sheet</h3><p>On <a href="#gate">Check a deliverable</a>, type the client name, then paste the link to a Google Sheet, Doc or Slides file, or a file in Drive. You can also upload an Excel, Word or PowerPoint file, or paste text. The tool then tells you what it understood the file to be.</p></div>
     <div class="card"><h4>Step 2</h4><h3>Press Run</h3><p>For every row or part the tool opens what it links to (the blog, its brief, the live page) and runs each check: brand details, data, SEO, the brief, missing parts, language. Some checks are fixed rules, some are an AI reviewer acting as a strict client. This takes a few seconds per row.</p></div>
     <div class="card"><h4>Step 3</h4><h3>Read the report</h3><p>Every row lands in one of four groups. The box “What to do now” at the top of the report tells you the next action in plain words.</p></div>
     <div class="card"><h4>Step 4</h4><h3>Fix, sign off, send</h3><p>Correct the rows in your own sheet and mark them resolved. When nothing is open, three people sign off (L1, L2, L3). Then it is approved for the client.</p></div>
@@ -381,7 +381,7 @@ V.guide = () => `
     <dt>Sign-off L1, L2, L3</dt><dd>The person who made the sheet, a subject expert, and the project owner each approve it. L2 must be a different person from L1.</dd>
     <dt>Repeat problem</dt><dd>The same check failed in three or more sheets for one client. That points to a process gap, not one person's mistake.</dd>
     <dt>Checks</dt><dd>The list of tests. When a client catches a new kind of mistake, add it on the <a href="#checks">Checks</a> page and it runs on every sheet from then on.</dd></dl></div>
-  <div class="card"><h2>What it cannot do yet</h2><ul class="clean"><li>It reads Google Sheets, Docs and Slides, web pages, Excel and CSV files and pasted text. It does not read PDF or Word files yet.</li><li>It checks what is written. It cannot see your Search Console or GA4, so it cannot confirm that a traffic number is the real one.</li><li>It does not judge logos, fonts or layout.</li><li>Pages that build their content with JavaScript may not be readable.</li><li>It can be wrong. A person still makes the final call on every open row.</li></ul></div>`;
+  <div class="card"><h2>What it cannot do yet</h2><ul class="clean"><li>It reads Google Sheets, Docs and Slides, Excel, Word and PowerPoint files, web pages and pasted text. It does not read PDF files yet.</li><li>It checks what is written. It cannot see your Search Console or GA4, so it cannot confirm that a traffic number is the real one.</li><li>It does not judge logos, fonts or layout.</li><li>Pages that build their content with JavaScript may not be readable.</li><li>It can be wrong. A person still makes the final call on every open row.</li></ul></div>`;
 
 /* ---------- data ---------- */
 const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
@@ -470,7 +470,7 @@ function mergePlan(ai, src){ const g = guessPlan(src); if(!ai) return g; if(src.
   g.columns.forEach(c => { if(!cols.some(x=>x.i===c.i) && (c.role==="keyword" || !cols.some(x=>x.role===c.role))) cols.push(c); });
   return Object.assign({}, ai, {columns:cols}); }
 const linksLost = src => src && src.type==="table" && src.head.some((h,i) => /link|\burl\b|\bdoc\b|\bcs\b|strategy|brief|reference/i.test(h) && src.body.some(r=>r[i]) && !colHasLink(src,i));
-const docSrc = (title, text) => ({type:"doc",title,text:text.slice(0,120000),headings:[],words:text.split(/\s+/).filter(Boolean).length,truncated:text.length>120000});
+const docSrc = (title, text) => ({type:"doc",title,text:text.slice(0,120000),headings:text.slice(0,120000).split("\n").filter(l=>/^H[1-6]: /.test(l)).map(l=>l.replace(/^H\d: /,"")),words:text.split(/\s+/).filter(Boolean).length,truncated:text.length>120000});
 function setAny(src, extra){ const sh = S.sheet;
   S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null}, extra||{});
   S.importNote = ""; buildUnits(); }
@@ -484,7 +484,7 @@ function buildUnits(){ const sh = S.sheet, src = sh.src; if(!src) return; const 
     const ci = plan.columns.find(c=>c.role==="content_link"), ti = plan.columns.find(c=>c.role==="title"), heavy = plan.columns.some(c=>/^(content_link|strategy_link)$/.test(c.role));
     let rows = src.body.filter(r=>r.some(Boolean));
     if(ci){ const withLink = rows.filter(r=>/https?:\/\//i.test(r[ci.i]||"")), left = rows.length - withLink.length;
-      if(withLink.length && left){ rows = withLink; notes.push(`${plural(left,"row was","rows were")} left out because ${left===1?"it has":"they have"} no content link yet.`); } }
+      if(withLink.length && left){ rows = withLink; notes.push(`${plural(left,"item was","items were")} left out because ${left===1?"it has":"they have"} no content link yet.`); } }
     const cap = heavy ? HEAVY_CAP : LIGHT_CAP; if(rows.length > cap) notes.push(`Checking the first ${cap} of ${rows.length} rows. Run the rest as a second sheet.`);
     const noUrl = v => String(v||"").replace(/https?:\/\/\S+/g,"").replace(/\s+/g," ").trim();
     sh.rows = rows.slice(0,cap).map((r,k) => ({id:k+1, label:((ti && noUrl(r[ti.i])) || noUrl(r.find(c=>/\p{L}{3}/u.test(noUrl(c)))) || `Row ${k+1}`).slice(0,120),
@@ -539,8 +539,9 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
   }catch(e){ btn.disabled = false; btn.textContent = "Run the QC"; if(prog) prog.hidden = true; setStatus("#gateStatus","The QC could not run: " + e.message); }
 }
 function openedLine(o, what){ if(!o) return ""; const a = /^https:\/\//.test(o.url||"") ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.h)}</a>` : esc(o.h);
-  return o.ok ? `<p class="small"><span class="src page">Read</span> ${a}, ${what}: ${fmt(o.words)} words${o.headings?`, ${plural(o.headings,"heading","headings")}`:""}.</p>`
-              : `<p class="small"><span class="src">Not read</span> ${a}, ${what}. ${esc(o.note)}.</p>`; }
+  const where = String(o.url||"").replace(/^https?:\/\/(www\.)?/,"").replace(/[?#].*$/,"");
+  return o.ok ? `<p class="small"><span class="src page">Read</span> ${a}, ${what}: ${fmt(o.words)} words${o.headings?`, ${plural(o.headings,"heading","headings")}`:""}${o.section?`, from the section “${esc(o.section.slice(0,70))}” of a longer document`:""}.</p>`
+              : `<p class="small"><span class="src">Not read</span> ${a}, ${what}. ${esc(o.note)}.${where?` <span class="muted" style="overflow-wrap:anywhere">Address tried: ${esc(where.slice(0,110))}</span>`:""}</p>`; }
 const ckName = id => (chk(id)||{}).name || id;
 function anyExhibit(x, row, v){ const part = row.text != null, key = (row.cells||[]).filter(c=>/^(title|keyword|issue|recommendation|meta_title|meta_description)$/.test(c.role)).slice(0,4);
   const rem = x.remarks||[], skips = Object.entries(x.res).filter(([,r])=>r.s==="skip"), off = skips.filter(([,r])=>/^(AI check did not run|Not checked|No result)/.test(r.note||"")), ask = skips.filter(e=>!off.includes(e));
@@ -593,7 +594,8 @@ function anyReportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(ver
       ${sh.aiError?`<p class="note warn">The AI review did not run: ${esc(sh.aiError)}</p>`:""}
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row"><button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
-    </div>${groups || `<p class="note">Nothing matches this filter.</p>`}${qcHtml()}`; }
+    </div>${groups || `<p class="note">Nothing matches this filter.</p>`}
+    <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>`; }
 function remarksText(x, row){ const rem = x.remarks||[], extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note);
   return [row.label].concat(rem.map((m,i)=>`${i+1}. [${m.severity}] ${m.where?m.where+": ":""}${m.problem}${m.fix?" Do this: "+m.fix:""}`), extra.map(([id,r])=>`- ${r.s==="fail"?"Failed":"Verify"}: ${ckName(id)}. ${r.note}`)).join("\n"); }
 function anySummary(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), q = qcScore(), open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
@@ -651,15 +653,46 @@ function textToAoa(t){ const lines = t.split(/\r?\n/);
   if(window.XLSX){ const wb = XLSX.read(t,{type:"string"}); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false}); }
   return lines.map(l=>l.split(",")); }
 // One worksheet as rows. Where a cell is linked text or a file chip, the address behind it is added to the cell.
-function wsAoa(ws){ const aoa = XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
-  try{ const rg = XLSX.utils.decode_range(ws["!ref"]); Object.keys(ws).forEach(k => { const c = ws[k]; if(k[0]==="!" || !c || !c.l || !/^https?:\/\//i.test(c.l.Target||"")) return;
-    const a = XLSX.utils.decode_cell(k), row = aoa[a.r-rg.s.r]; if(!row) return; const i = a.c-rg.s.c, cur = String(row[i]==null?"":row[i]); if(!/https?:\/\//i.test(cur)) row[i] = (cur ? cur+" " : "") + c.l.Target; }); }catch(e){ /* an empty sheet has no range */ }
+// base: the workbook's own address. A link to another tab of the same workbook ("#gid=12" or "#'Tab name'!A1") is turned into a full address the server can open.
+function wsAoa(ws, base){ const aoa = XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
+  const full = t => { if(/^https?:\/\//i.test(t)) return t; if(!base || t[0] !== "#") return "";
+    if(/^#gid=\d+/.test(t)) return base + "/edit" + t; const m = t.slice(1).match(/^'((?:[^']|'')+)'!|^([^!]+)!/); return m ? base + "/edit#sheet=" + encodeURIComponent((m[1]||m[2]).replace(/''/g,"'")) : ""; };
+  try{ const rg = XLSX.utils.decode_range(ws["!ref"]); Object.keys(ws).forEach(k => { const c = ws[k]; if(k[0]==="!" || !c || !c.l) return; const t = full(String(c.l.Target||"")); if(!t) return;
+    const a = XLSX.utils.decode_cell(k), row = aoa[a.r-rg.s.r]; if(!row) return; const i = a.c-rg.s.c, cur = String(row[i]==null?"":row[i]); if(!/https?:\/\//i.test(cur)) row[i] = (cur ? cur+" " : "") + t; }); }catch(e){ /* an empty sheet has no range */ }
   return aoa; }
 const rowKey = r => (r||[]).map(c=>String(c==null?"":c).replace(/https?:\/\/\S+/g,"").trim()).filter(Boolean).join("|");
 // like: the header row of the tab the person meant, used to find that tab in a workbook with several.
-function bytesToAoa(bytes, like){ if(!window.XLSX) return textToAoa(new TextDecoder().decode(bytes));
-  const wb = XLSX.read(bytes,{type:"array"}), all = wb.SheetNames.map(n=>wsAoa(wb.Sheets[n]));
-  return (like && all.find(a => a.slice(0,12).some(r => rowKey(r) === like))) || all[0] || []; }
+function bytesToAoa(bytes, like, base){ if(!window.XLSX) return textToAoa(new TextDecoder().decode(bytes));
+  const wb = XLSX.read(bytes,{type:"array"}), all = wb.SheetNames.map(n=>wsAoa(wb.Sheets[n], base));
+  return like ? all.find(a => a.slice(0,12).some(r => rowKey(r) === like)) || [] : all[0] || []; }
+// Reads files out of a zip with the browser's own decompressor. Word and PowerPoint files are zips.
+async function unzip(bytes, want){ const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {}; let e = bytes.length - 22;
+  while(e >= 0 && dv.getUint32(e,true) !== 0x06054b50) e--; if(e < 0) return out;
+  const n = dv.getUint16(e+10,true); let p = dv.getUint32(e+16,true);
+  for(let i = 0; i < n && dv.getUint32(p,true) === 0x02014b50; i++){ const method = dv.getUint16(p+10,true), size = dv.getUint32(p+20,true), nl = dv.getUint16(p+28,true), el = dv.getUint16(p+30,true), cl = dv.getUint16(p+32,true), off = dv.getUint32(p+42,true);
+    const name = new TextDecoder().decode(bytes.subarray(p+46,p+46+nl)); p += 46+nl+el+cl; if(!want(name)) continue;
+    const start = off + 30 + dv.getUint16(off+26,true) + dv.getUint16(off+28,true), data = bytes.subarray(start, start+size);
+    out[name] = method === 0 ? new TextDecoder().decode(data) : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text(); }
+  return out; }
+const xmlText = v => v.replace(/<[^>]+>/g,"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+// A Word or PowerPoint file as plain lines, headings marked "H2: text". Returns null for any other kind of file.
+async function officeDoc(bytes, title){ if(bytes[0] !== 0x50 || bytes[1] !== 0x4b) return null;
+  const z = await unzip(bytes, n => /^word\/(document\.xml|_rels\/document\.xml\.rels)$|^ppt\/slides\/slide\d+\.xml$/.test(n)), lines = [];
+  if(z["word/document.xml"]){ const rels = {}; (z["word/_rels/document.xml.rels"]||"").replace(/<Relationship\b[^>]*>/g, m => { const id = (m.match(/\bId="([^"]+)"/)||[])[1], t = xmlText((m.match(/\bTarget="([^"]+)"/)||[])[1]||""); if(id && /^https?:/i.test(t)) rels[id] = t; return ""; });
+    const para = x => { const style = (x.match(/<w:pStyle\b[^>]*w:val="([^"]+)"/)||[])[1]||"", lvl = /^Title$/i.test(style) ? "1" : (style.match(/^Heading\s?([1-6])$/i)||[])[1];
+      const t = (x.replace(/<w:hyperlink\b[^>]*r:id="([^"]+)"[^>]*>([\s\S]*?)<\/w:hyperlink>/g, (m,id,inner) => inner + (rels[id] ? `<w:t> (${rels[id].replace(/&/g,"&amp;")})</w:t>` : "")).replace(/<w:(tab|br)\/>/g,"<w:t> </w:t>").match(/<w:t\b[^>]*>[\s\S]*?<\/w:t>/g)||[]).map(xmlText).join("").replace(/\s+/g," ").trim();
+      return !t ? "" : lvl ? `H${lvl}: ${t}` : (/<w:numPr>/.test(x) ? "- " : "") + t; };
+    z["word/document.xml"].replace(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p\b[\s\S]*?<\/w:p>/g, blk => { if(blk.startsWith("<w:tbl>")) (blk.match(/<w:tr\b[\s\S]*?<\/w:tr>/g)||[]).forEach(tr => { const cells = (tr.match(/<w:tc>[\s\S]*?<\/w:tc>/g)||[]).map(tc => (tc.match(/<w:p\b[\s\S]*?<\/w:p>/g)||[]).map(para).filter(Boolean).join(" ")); if(cells.some(Boolean)) lines.push(cells.join(" | ")); });
+      else { const l = para(blk); if(l) lines.push(l); } return ""; });
+  } else { const slides = Object.keys(z).map(n => [Number((n.match(/slide(\d+)\.xml$/)||[])[1]), z[n]]).filter(x => x[0]).sort((a,b)=>a[0]-b[0]); if(!slides.length) return null;
+    slides.forEach(([n,xml]) => { lines.push(`H2: Slide ${n}`); (xml.match(/<a:p\b[\s\S]*?<\/a:p>/g)||[]).forEach(x => { const t = (x.match(/<a:t\b[^>]*>[\s\S]*?<\/a:t>/g)||[]).map(xmlText).join("").replace(/\s+/g," ").trim(); if(t) lines.push(t); }); }); }
+  return lines.length ? docSrc(title, lines.join("\n")) : null; }
+// Many sheets spread one item over several rows: the title on the first row, more keywords and links on the rows under it.
+// This folds each such group into one row, so one blog is one item.
+function mergeBlocks(head, body){ const ti = head.findIndex(h=>/title|topic|blog name/i.test(h) && !/meta|tag/i.test(h)), filled = body.filter(r=>r.some(Boolean)); if(ti < 0) return filled;
+  const loose = filled.filter(r=>!r[ti]).length; if(loose < filled.length*0.15) return filled;
+  const out = []; filled.forEach(r => { if(r[ti] || !out.length){ out.push(r.slice()); return; } const top = out[out.length-1]; r.forEach((v,i) => { if(v) top[i] = ((top[i] ? top[i] + "\n" : "") + v).slice(0,1500); }); });
+  return out; }
 function fileToAoa(file){ return new Promise((resolve,reject) => { const r = new FileReader();
   r.onload = () => { try{ resolve(bytesToAoa(new Uint8Array(r.result))); }catch(e){ reject(new Error("That file could not be read. Save it as CSV or .xlsx and try again.")); } };
   r.onerror = () => reject(new Error("That file could not be read."));
@@ -675,7 +708,7 @@ function importAoa(aoa, extra){ aoa = (aoa||[]).filter(r=>r && r.some(c=>String(
   // Not a URL-and-flag QC sheet: read it in its own layout instead.
   if(iUrl<0 || iFlag<0){ const filled = r => r.filter(c=>String(c==null?"":c).trim()).length, top = aoa.slice(0,8), most = Math.max(...top.map(filled));
     const hi = Math.max(0, top.findIndex(r => filled(r) >= Math.max(2, most*0.6))), h = Array.from(aoa[hi], c=>String(c==null?"":c).trim());
-    setAny({type:"table",head:h,body:aoa.slice(hi+1,hi+301).map(r=>h.map((_,i)=>cellOf(r,i).slice(0,1500)))}, extra); return ""; }
+    setAny({type:"table",head:h,body:mergeBlocks(h, aoa.slice(hi+1,hi+2001).map(r=>h.map((_,i)=>cellOf(r,i).slice(0,1500)))).slice(0,300)}, extra); return ""; }
   const urlOf = v => (v.match(/https?:\/\/\S+/)||[v])[0];
   const body = aoa.slice(1).filter(r=>cellOf(r,iUrl) && cellOf(r,iFlag));
   if(!body.length) return "No rows had both a URL and a flag.";
@@ -696,12 +729,16 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
     const data = await api.fn("fetch-sheet",{url:link});
     if(!data || !data.base64) throw new Error("The server returned an unexpected reply.");
     const bytes = toBytes(data.base64);
-    const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes);
+    const base = (link.match(/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/[^/]+/)||[""])[0].replace(/\/u\/\d+/,"");
+    if(String.fromCharCode(...bytes.subarray(0,4)) === "%PDF") throw new Error("PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text.");
+    const office = /csv|text\/plain/i.test(data.contentType||"") ? null : await officeDoc(bytes, "");
+    if(office){ setAny(office, {link}); afterImport(); toast("File opened."); return; }
+    const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes, "", base);
     const err = importAoa(aoa, {link});
     if(err){ btn.disabled = false; btn.textContent = "Open it"; setStatus("#impStatus", err); return; }
     // A CSV copy of a sheet drops the address behind linked text and file chips. An Excel copy keeps it.
     if(S.sheet.kind==="any" && linksLost(S.sheet.src)){ setStatus("#impStatus","Reading the links inside the sheet.");
-      try{ const x = await api.fn("fetch-sheet",{url:link,format:"xlsx"}), aoa2 = bytesToAoa(toBytes(x.base64), rowKey(S.sheet.src.head)); if(aoa2.length > 1) importAoa(aoa2, {link}); }catch(e){ /* keep the first copy */ } }
+      try{ const x = await api.fn("fetch-sheet",{url:link,format:"xlsx"}), aoa2 = bytesToAoa(toBytes(x.base64), rowKey(S.sheet.src.head), base); if(aoa2.length > 1) importAoa(aoa2, {link}); }catch(e){ /* keep the first copy */ } }
     afterImport(); toast("Sheet opened.");
   }catch(e){ btn.disabled = false; btn.textContent = "Open it"; setStatus("#impStatus", e.message); }
 }
@@ -857,7 +894,8 @@ document.addEventListener("change", ev => { const t = ev.target;
   else if(t.dataset && t.dataset.proc){ const [client,code] = t.dataset.proc.split("|"); S.proc[t.dataset.proc] = t.value; render();
     api.setProc({client_id:S.clientIds[client],check_code:code,status:t.value}).catch(fail); }
   else if(t.id==="impFile" && t.files && t.files[0]){ const f = t.files[0], base = f.name.replace(/\.[^.]+$/,"");
-    if(/\.(docx?|pdf|pptx?)$/i.test(f.name)){ setStatus("#impStatus","Word, PDF and PowerPoint files cannot be read yet. Open the file in Google Docs or Slides and paste that link, or paste its text."); t.value = ""; return; }
+    if(/\.(doc|ppt|pdf)$/i.test(f.name)){ setStatus("#impStatus",/pdf$/i.test(f.name) ? "PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text." : "This is the old Word or PowerPoint format. Save it as .docx or .pptx and upload it again."); t.value = ""; return; }
+    if(/\.(docx|pptx)$/i.test(f.name)){ f.arrayBuffer().then(b => officeDoc(new Uint8Array(b), base)).then(src => { if(!src){ setStatus("#impStatus","No text could be read from that file."); return; } setAny(src); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
     if(/\.(txt|md)$/i.test(f.name)){ f.text().then(txt => { setAny(docSrc(base, txt)); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
     fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = base; afterImport(); } }).catch(e => setStatus("#impStatus",e.message)); }
   else if(t.id==="gscFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = mergeGsc(aoa); if(err) setStatus("#gateStatus",err); else render(); }).catch(e => setStatus("#gateStatus",e.message)); }

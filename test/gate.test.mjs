@@ -166,7 +166,7 @@ for (const askFn of [async () => '[{"id":1,"results":[{"check":"C1","status":"pa
 console.log("Fact check tests passed.");
 
 // --- Universal QC ---
-const { qc, htmlToDoc, csvRows, linkSource, kwList, kwUse, wordLimit, AI_TESTS, RULE_TESTS } = await import("../supabase/functions/_shared/qc.js");
+const { qc, htmlToDoc, docSection, embeddedDoc, csvRows, linkSource, kwList, kwUse, wordLimit, AI_TESTS, RULE_TESTS } = await import("../supabase/functions/_shared/qc.js");
 const DOC = `<html><head><title>Best EV cars</title><style>.c1{color:red}</style></head><body>
 <p class="c3 title" id="h.1"><span>Best Electric Cars in India</span></p>
 <p><span>Meta Title: Best Electric Cars in India</span></p>
@@ -177,7 +177,9 @@ const dd = htmlToDoc(DOC, false);
 assert.deepEqual(dd.headings.map((h) => `${h.level} ${h.text}`), ["1 Best Electric Cars in India", "2 What is an EV?", "2 Charging at home"]);
 assert.ok(dd.text.includes("H2: What is an EV?") && dd.text.includes("- Low running cost") && dd.text.includes("battery & motor") && dd.text.includes("Car | Range"));
 assert.ok(!dd.text.includes("color:red"), "styles are not read as text");
-assert.deepEqual(dd.links, [{ url: "https://brand.test/ev-range", text: "range guide" }]);
+assert.deepEqual(dd.links, [{ url: "https://brand.test/ev-range", text: "range guide", line: 3 }]);
+assert.ok(!dd.text.includes("@@"), "no markers are left in the text");
+assert.deepEqual(dd.headings.map((h) => h.id), ["h.1", "h.2", ""]);
 const web = htmlToDoc(`<body><nav>Menu Home About</nav><article><h1>Post</h1><p>${"word ".repeat(400)}</p></article><footer>Footer links</footer></body>`, true);
 assert.ok(!web.text.includes("Menu") && !web.text.includes("Footer") && web.words > 400);
 assert.deepEqual(csvRows('a,"b, with comma","line\nbreak"\r\n1,2,"say ""hi"""\n'), [["a", "b, with comma", "line\nbreak"], ["1", "2", 'say "hi"']]);
@@ -188,6 +190,26 @@ assert.equal(linkSource(`https://docs.google.com/presentation/d/${DID}/edit`).ki
 assert.equal(linkSource(`https://drive.google.com/file/d/${DID}/view`).kind, "unreadable");
 assert.equal(linkSource("http://169.254.169.254/latest").kind, "unreadable");
 assert.equal(linkSource("https://brand.test/blog/a").kind, "web");
+assert.deepEqual(linkSource(`https://docs.google.com/document/u/0/d/${DID}/edit?tab=t.0#heading=h.x1o909frjfor`), { kind: "gdoc", anchor: "h.x1o909frjfor", url: `https://docs.google.com/document/d/${DID}/export?format=html&tab=t.0` });
+assert.equal(linkSource(`https://www.google.com/url?q=https://docs.google.com/document/d/${DID}/edit&sa=D`).kind, "gdoc");
+assert.equal(linkSource(`https://docs.google.com/spreadsheets/d/${DID}/edit#gid=802398145&range=G5`).url, `https://docs.google.com/spreadsheets/d/${DID}/export?format=csv&gid=802398145`);
+assert.equal(linkSource(`https://docs.google.com/spreadsheets/d/${DID}/edit#sheet=MG%20Motors%20CS%201`).url, `https://docs.google.com/spreadsheets/d/${DID}/gviz/tq?tqx=out:csv&sheet=MG%20Motors%20CS%201`);
+// one long document that holds several blogs
+const para = (w, n) => `<p>${(w + " ").repeat(n)}</p>`;
+const MANY = htmlToDoc(`<body><h1 id="h.aaa">What Is ADAS in Cars?</h1>${para("adas", 150)}<h2 id="h.a2">Levels</h2>${para("level", 100)}<p><a href="https://brand.test/adas">adas page</a></p>
+<h1 id="h.bbb">360-Degree Camera in Cars: How It Works</h1>${para("camera", 200)}<h2>Is it worth it?</h2>${para("worth", 90)}<p><a href="https://brand.test/camera">camera page</a></p><h1 id="h.ccc">Sunroof Types</h1>${para("sunroof", 120)}</body>`, false);
+const byLink = docSection(MANY, "h.bbb", "");
+assert.equal(byLink.section, "360-Degree Camera in Cars: How It Works"); assert.ok(byLink.words > 290 && byLink.words < 320, "only that blog: " + byLink.words);
+assert.ok(byLink.text.startsWith("H1: 360-Degree Camera") && !byLink.text.includes("adas") && !byLink.text.includes("sunroof"));
+assert.deepEqual(byLink.links.map((l) => l.url), ["https://brand.test/camera"]); assert.deepEqual(byLink.headings.map((h) => h.line), [0, 2]);
+assert.equal(docSection(MANY, "", "What Is ADAS in Cars? Features, Level 2 ADAS & Automation Levels Explained").section, undefined, "a loose title match is not enough");
+assert.equal(docSection(MANY, "", "Sunroof types").section, "Sunroof Types");
+assert.equal(docSection(MANY, "h.zzz", "Something else entirely"), MANY, "no match: the whole document");
+assert.equal(docSection(dd, "", "Best Electric Cars in India"), dd, "a document with one piece is read whole");
+// a page that builds itself in the browser
+const article = "Electric cars are quiet and cheap to run in the city. ".repeat(30);
+const SPA = `<html><head><title>EV guide</title><script type="application/ld+json">${JSON.stringify({ "@type": "BlogPosting", articleBody: article })}</script></head><body><div id="root"></div><script>window.x={"a":"${"x9{}[]:;".repeat(80)}"}</script></body></html>`;
+const emb = embeddedDoc(SPA); assert.ok(emb && emb.words > 250 && emb.title === "EV guide"); assert.equal(embeddedDoc("<html><body><div id=root></div><script>var a=1</script></body></html>"), null);
 assert.deepEqual(kwList("best ev cars\nEV range, best ev cars; https://x.test"), ["best ev cars", "EV range"]);
 const tn = "the best electric cars in india have a long range", ws = new Set(tn.split(" "));
 assert.equal(kwUse("Best Electric Cars", tn, ws), "exact"); assert.equal(kwUse("electric car range", tn, new Set([...ws, "car"])), "loose"); assert.equal(kwUse("ev charging", tn, ws), "missing");
@@ -220,6 +242,13 @@ assert.equal(r1.res.R3.s, "fail"); assert.match(r1.res.R3.note, /insert image he
 assert.equal(r1.res.R4.s, "fail"); assert.match(r1.res.R4.note, /1500 to 1800/);
 assert.equal(r1.res.Q5.s, "fail"); assert.equal(r1.res.Q2.s, "skip"); assert.equal(r1.res.Q1.s, "pass"); assert.equal(r1.res.C12.s, "fail");
 assert.ok(r1.remarks.some((r) => r.check === "R2") && r1.remarks.some((r) => r.check === "Q5") && !("measured" in r1));
+// a link that jumps to one heading of a long document: only that blog is checked
+const prevFetch = globalThis.fetch;
+globalThis.fetch = async (url) => String(url).includes("/document/d/3") ? new Response(`<html><body><h1 id="h.aaa">What Is ADAS?</h1><p>${"adas ".repeat(200)}</p><h1 id="h.bbb">360-Degree Camera in Cars</h1><p>${"A 360 degree camera helps with parking. ".repeat(40)}</p></body></html>`, { status: 200, headers: { "content-type": "text/html" } }) : prevFetch(url);
+const sec = await qc({ step: "review", units: [{ id: 1, label: "360-Degree Camera in Cars", cells: [{ h: "Title", v: "360-Degree Camera in Cars", role: "title" }, { h: "Keywords", v: "car 360 degree camera", role: "keyword" }, { h: "Content Link", v: "Link https://docs.google.com/document/d/3AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit?tab=t.0#heading=h.bbb", role: "content_link" }] }] }, async (sy, u) => { asked = u; return '[{"id":1,"results":[],"remarks":[],"summary":"ok"}]'; });
+assert.equal(sec.body.results[0].opened.content.section, "360-Degree Camera in Cars"); assert.ok(asked.includes("helps with parking") && !asked.includes("adas adas"), "the other blog is not sent");
+assert.equal(sec.body.results[0].res.R2.s, "pass", "words of the keyword are all in that section");
+globalThis.fetch = prevFetch;
 // a document that is not shared: nothing is sent to the AI for it
 let called = 0;
 const locked = await qc({ step: "review", units: [{ id: 4, label: "x", cells: [{ h: "Blog", v: "https://docs.google.com/document/d/2AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit", role: "content_link" }] }] }, async () => { called++; return "[]"; });
