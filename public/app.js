@@ -11,9 +11,10 @@ const IC = {
   checks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></svg>',
   history:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>',
   guide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg>',
+  teams:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4L3 11l6 2.5L11.5 20 14 14z"/><path d="M9 13.5L21 4"/></svg>',
   failures:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>'
 };
-const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
+const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["teams","Teams and mail"],["guide","How it works"]];
 const PROCFIX = {
   C1:"Flags are being raised without opening the live page. Make a page screenshot or heading list a required column in the QC template.",
   C2:"Recommendations are written without a traffic check. Add Search Console clicks to the template and require sign-off for any Draft, noindex or delete action.",
@@ -360,6 +361,24 @@ function qcHtml(){ const sh = S.sheet, ap = sh.approvals || {}, done = qcCount()
               return `<label style="flex-direction:row;align-items:flex-start;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="qc-${si+1}-${ii+1}" style="width:auto;margin-top:4px" ${auto==null?`data-qc="${id}"`:"disabled"} ${qcTicked(id)?"checked":""}><span>${esc(t)}${auto==null?"":` <span class="pill ${auto?"good":"crit"}">${auto?"Checked by the gate":"Gate found a problem"}</span>`}</span></label>`; }).join("")}</div></details>`; }).join("")}</div></details></div>`; }
 
 /* ---------- guide ---------- */
+V.teams = () => { const ts = S.teams||[];
+  return `
+  <p class="muted" style="max-width:70ch">Add each team once. After any check, you can post the result in that team's Microsoft Teams channel or open it as an Outlook email, with one click.</p>
+  <div class="card"><h2>Your teams</h2>
+    ${ts.length ? ts.map(t=>`<div class="row"><span><b>${esc(t.name)}</b><br><span class="small muted">${t.email?`Email: ${esc(t.email)}`:"No email"} · ${t.hook?"Teams channel: connected":"Teams channel: not connected"}</span></span>
+      <span class="row">${t.hook?`<button type="button" data-act="teamTest" data-id="${esc(t.id)}">Send a test to Teams</button>`:""}<button type="button" data-act="teamRemove" data-id="${esc(t.id)}">Remove</button></span></div>`).join("") : `<p class="muted">No teams yet. Add the first one below.</p>`}
+    <span class="small muted" id="sendStatus" role="status"></span></div>
+  <form id="teamForm" class="card"><h2>Add a team</h2>
+    <div class="grid g2"><label>Team name<input id="tmName" type="text" placeholder="Content team" maxlength="60" required></label>
+      <label>Email address (for Outlook)<input id="tmEmail" type="text" placeholder="content@yourcompany.com" autocomplete="off"></label></div>
+    <label>Teams channel link (optional)<input id="tmHook" type="password" placeholder="Paste the link from the Workflows app in Teams" autocomplete="off"></label>
+    <div class="row"><span class="small" id="tmStatus" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Add team</button></div></form>
+  <div class="card"><h2>How to get the Teams channel link</h2>
+    <ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px"><li>In Microsoft Teams, open the channel where the team wants the results.</li><li>Click the three dots next to the channel name and choose <b>Workflows</b>.</li><li>Search for <b>webhook</b> and pick the template that posts to a channel when a webhook request is received.</li><li>Follow the steps. At the end, Teams shows a long link. Copy it.</li><li>Paste the link in the box above and press Add team. Then press Send a test to Teams.</li></ol>
+    <p class="small muted">Treat this link like a password: anyone who has it can post in that channel. Paste it only here. If Workflows is not available, ask your IT team to allow it.</p>
+    <p class="small muted">Outlook needs no setup. The Email button opens your own mail app with the message already written, and you press Send.</p></div>`;
+};
+
 V.guide = () => `
   <div class="card"><h2 style="font-size:24px">Before a sheet goes to the client, this tool <span class="hi">checks it the way the client would.</span></h2>
     <p class="muted" style="max-width:70ch">Give it anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report, a QC sheet. You do not have to say what it is or use a template. The tool reads the file in your own layout, works out what it is, opens the documents and pages it links to, and tells you what a strict client would catch.</p></div>
@@ -396,11 +415,12 @@ V.guide = () => `
 const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
 async function loadAll(){ S.error = "";
   try{
-    const [c,k,r,p] = await Promise.all([api.list("clients"),api.list("checks"),api.list("runs"),api.list("process_status")]);
+    let [c,k,r,p] = await Promise.all([api.list("clients"),api.list("checks"),api.list("runs"),api.list("process_status")]);
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
     S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
     for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
+    S.teams = k.filter(x=>x.origin==="Team" && x.active).map(teamOf).sort((a,b)=>a.name.localeCompare(b.name)); k = k.filter(x=>x.origin!=="Team");
     S.checks = k.map(x=>({id:x.code,dbid:x.id,name:x.name,how:x.how,type:x.type,origin:x.origin,on:x.active})).sort((a,b)=>codeNum(a.id)-codeNum(b.id));
     S.notes = r.filter(x=>byId[x.client_id] && x.mode === "feedback").map(x=>({id:x.id,client:byId[x.client_id],text:x.name,type:(x.fails||{}).type||"client",about:(x.fails||{}).about||"",date:String(x.run_date).slice(0,10),by:x.by_name||"",at:String(x.created_at||"")}));
     S.runs = r.filter(x=>byId[x.client_id] && !/^(feedback|removed)/.test(x.mode||"")).map(x=>({id:x.id,client:byId[x.client_id],name:x.name,date:String(x.run_date).slice(0,10),rows:x.row_count,pass:x.pass_count,fails:x.fails||{},cleared:x.cleared,mode:x.mode,by:x.by_name||"",at:String(x.created_at||"")}))
@@ -623,7 +643,7 @@ function bookReportHtml(){ const sh = S.sheet, F = sh.findings, live = F.filter(
       ${rest.map(o=>card(o.f,o.i,++num)).join("") || `<p class="note">Nothing matches this filter.</p>`}</div></details>`:""}
     <details class="group safe"><summary>How this was checked</summary><div class="card" style="margin-top:10px"><p class="small">${plural(sh.tabs.length,"tab","tabs")} read: ${read}. ${sh.mode==="ai"?"Fixed rules ran on every tab, and the AI read every tracker row and every strategy.":"Fixed rules ran on every tab. The AI review did not run."} ${esc(sh.pageNote||"")}</p>
       <p class="small muted">A finding marked “Rule” comes from a fixed check and is the same every time. One marked “AI” is a reviewer's judgement: check it if you disagree. Hover over the mark to see which check it was.</p></div></details>
-    ${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
+    ${sendHtml()}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
 const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, bookOpen() ? "Do not send yet." : "Cleared to send.", ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
@@ -649,6 +669,53 @@ async function saveFeedback(form){ const c = form.dataset.client, text = ($("#fb
     const row = await api.insert("runs",{client_id:cid,name:text.slice(0,1500),run_date:today(),row_count:0,pass_count:0,fails,cleared:true,mode:"feedback",results:{kind:"feedback"},by_name:S.user.name});
     (S.notes = S.notes||[]).push({id:row.id,client:c,text:text.slice(0,1500),type,about:fails.about,date:today(),by:S.user.name,at:new Date().toISOString()}); render(); toast("Saved to this client's history.");
   }catch(e){ setStatus("#fbStatus","Could not save: " + e.message); } }
+
+/* ---------- send the result to a team: Microsoft Teams and Outlook ---------- */
+// Teams are kept in the checks table with origin "Team", so no database change is needed. "how" holds the email and the channel link.
+function teamOf(x){ let o = {}; try{ o = JSON.parse(x.how||"{}") || {}; }catch(e){ o = {}; } return {id:x.id, code:x.code, name:x.name, email:String(o.email||""), hook:String(o.hook||"")}; }
+const SEV_ORDER = {Critical:0, Major:1, Minor:2};
+// What gets sent: the status, the count and the most serious problems of the report on screen.
+function sendMessage(){ const sh = S.sheet; let items = [], ready = false;
+  if(sh.kind==="book"){ items = sh.findings.filter(f=>!f.done).map(f=>({sev:f.sev, where:[f.tab,f.where].filter(Boolean).join(" · "), problem:f.problem, fix:f.fix||""})); ready = !bookOpen(); }
+  else { (sh.results||[]).forEach(x => { if(x.done) return; const row = sh.rows.find(y=>y.id===x.id); if(!row) return;
+      (x.remarks||[]).forEach(m => items.push({sev:m.severity||"Major", where:[row.label,m.where].filter(Boolean).join(" · "), problem:m.problem, fix:m.fix||""})); });
+    ready = !(sh.results||[]).some(x=>verdict(x)!=="pass" && !x.done); }
+  items.sort((a,b)=>(SEV_ORDER[a.sev]??1)-(SEV_ORDER[b.sev]??1));
+  if(items.some(i=>i.sev!=="Minor")) ready = false;
+  const n = items.length, cnt = k => items.filter(i=>i.sev===k).length, top = items.slice(0,10);
+  return {title:`QC result: ${sh.client} · ${sh.name}`, ready, status: ready ? "Ready to send to the client." : "Not ready to send yet.",
+    summary: n ? `${plural(n,"problem","problems")} to fix: ${cnt("Critical")} critical, ${cnt("Major")} major, ${cnt("Minor")} minor.` : "No open problems.",
+    items: top, more: n > top.length ? `And ${n-top.length} more. Open the tool for the full list.` : "", link: /^https:/.test(location.origin) ? location.origin : "", by: S.user.name}; }
+function sendText(m, max){ const L = [m.status, m.summary, ""]; let used = L.join("\n").length, cut = 0;
+  m.items.forEach((it,i) => { const part = `${i+1}. [${it.sev}] ${it.where}\n   ${it.problem}${it.fix?`\n   Do this: ${it.fix}`:""}\n`; if(used + part.length > max){ cut++; return; } L.push(part); used += part.length; });
+  if(cut) L.push(`And ${cut} more in the tool.`); if(m.more) L.push(m.more); if(m.link) L.push("", "Full report: " + m.link); L.push("", "Sent by " + m.by + " from PerformIQ");
+  return L.join("\n"); }
+function sendHtml(){ const sh = S.sheet; if(api.kind==="demo" || !sh || !sh.client || !(sh.kind==="book" || sh.kind==="any")) return "";
+  const ts = S.teams||[];
+  if(!ts.length) return `<div class="card noprint"><div class="row"><span><b>Send this result to a team</b><br><span class="small muted">Post it in a Microsoft Teams channel or open it as an Outlook email. Add your teams once.</span></span><a href="#teams"><button type="button">Add your teams</button></a></div></div>`;
+  return `<div class="card noprint"><div><b>Send this result to a team</b><br><span class="small muted">The team gets the status and the most serious problems. Nothing is sent until you press a button.</span></div>
+    <div class="row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap"><select id="sendTeam" aria-label="Team" style="max-width:260px">${ts.map(t=>`<option value="${esc(t.id)}" ${S.sendTeam===t.id?"selected":""}>${esc(t.name)}</option>`).join("")}</select>
+      <button type="button" class="primary" data-act="teamsSend">Post in Teams</button><button type="button" data-act="mailSend">Email in Outlook</button><button type="button" data-act="mailCopy">Copy the message</button><a href="#teams" class="small">Edit teams</a></div>
+    <span class="small muted" id="sendStatus" role="status"></span></div>`; }
+const pickedTeam = () => { const el = $("#sendTeam"), ts = S.teams||[]; return ts.find(t=>String(t.id)===(el?el.value:"")) || ts[0]; };
+async function teamsSend(btn, team, message){ if(!team) return;
+  if(!team.hook){ setStatus("#sendStatus", `${team.name} has no Teams channel link yet. Add it on the Teams and Outlook page.`); return; }
+  const old = btn.textContent; btn.disabled = true; btn.textContent = "Posting...";
+  try{ await api.fn("qc", {step:"notify", hook:team.hook, message}); setStatus("#sendStatus", `Posted in the ${team.name} channel at ${new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}.`); toast(`Posted in the ${team.name} Teams channel.`); }
+  catch(e){ setStatus("#sendStatus", "Not posted: " + e.message); }
+  btn.disabled = false; btn.textContent = old; }
+function mailSend(team){ if(!team) return;
+  if(!team.email){ setStatus("#sendStatus", `${team.name} has no email address yet. Add it on the Teams and Outlook page.`); return; }
+  const m = sendMessage(); location.href = `mailto:${team.email.split(/[,;\s]+/).filter(Boolean).map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(m.title)}&body=${encodeURIComponent(sendText(m, 1500).replace(/\n/g,"\r\n"))}`;
+  setStatus("#sendStatus", "Your mail app should open with the message ready. If nothing opens, use Copy the message and paste it into Outlook."); }
+async function saveTeam(){ const name = ($("#tmName").value||"").trim().slice(0,60), email = ($("#tmEmail").value||"").trim().slice(0,300), hook = ($("#tmHook").value||"").trim();
+  if(!name){ setStatus("#tmStatus","Give the team a name."); return; }
+  if(!email && !hook){ setStatus("#tmStatus","Add an email address, a Teams channel link, or both."); return; }
+  if(email && !email.split(/[,;\s]+/).filter(Boolean).every(e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))){ setStatus("#tmStatus","That email address does not look right."); return; }
+  if(hook && !/^https:\/\/[^\/]+\.(logic\.azure\.com|api\.powerplatform\.com)(:443)?\//i.test(hook)){ setStatus("#tmStatus","That is not a Teams workflow link. Create it in Teams with the Workflows app, then paste the whole link."); return; }
+  try{ const row = await api.insert("checks",{code:"T"+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name, how:JSON.stringify({email,hook}), type:"rule", origin:"Team", active:true});
+    (S.teams = S.teams||[]).push(teamOf(row)); S.teams.sort((a,b)=>a.name.localeCompare(b.name)); render(); toast(`${name} added.`); }
+  catch(e){ setStatus("#tmStatus","Could not save: " + e.message); } }
 
 /* ---------- the workbook's score, and the reviewer's read ---------- */
 // The rows a finding is about: kept on the finding, or read back from "rows 6, 15 and 3 more".
@@ -914,7 +981,7 @@ function anyReportHtml(){ const sh = S.sheet, res = sh.results, vs = res.map(ver
       <div class="chips noprint" role="group" aria-label="Show">${chips.map(ch=>`<button type="button" class="${flt===ch[0]?"on":""}" data-act="filter" data-id="${ch[0]}" ${ch[2]||ch[0]==="all"?"":"disabled"}>${ch[1]} <span class="num">${ch[2]}</span></button>`).join("")}</div>
       <div class="row noprint"><span class="small muted" id="reportStatus"></span><span class="row">${afterButtons()}<button type="button" data-act="downloadCsv">${api.kind==="demo"?"Copy report as CSV":"Download remarks (CSV)"}</button>${api.kind==="demo"?"":`<button type="button" data-act="printReport">Print or save as PDF</button>`}<button type="button" data-act="copyReport">Copy all remarks</button></span></div>
     </div>${briefHtml()}${questionsHtml()}${groups || `<p class="note">Nothing matches this filter.</p>`}
-    <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
+    <details class="group safe" ${open?"":"open"}><summary>Sign-off and QC checklist. ${open?"Opens when nothing is left to fix":"Ready for sign-off"}</summary><div class="group" style="margin-top:10px">${qcHtml()}</div></details>${sendHtml()}${sh.client?feedbackHtml(sh.client, sh.name):""}`; }
 function remarksText(x, row){ const rem = x.remarks||[], extra = Object.entries(x.res).filter(([id,r])=>r.s!=="pass" && !rem.some(m=>m.check===id) && r.note);
   return [row.label].concat(rem.map((m,i)=>`${i+1}. [${m.severity}] ${m.where?m.where+": ":""}${m.problem}${m.fix?" Do this: "+m.fix:""}`), extra.map(([id,r])=>`- ${r.s==="fail"?"Failed":"Verify"}: ${ckName(id)}. ${r.note}`)).join("\n"); }
 function anySummary(){ const sh = S.sheet, res = sh.results, vs = res.map(verdict), q = qcScore(), open = res.filter((x,i)=>vs[i]!=="pass" && !x.done).length;
@@ -1120,7 +1187,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <div class="proof"><div><b>1</b><span>Paste the link to your sheet</span></div><div><b>2</b><span>Live pages are read, every check runs</span></div><div><b>3</b><span>Send only when the gate clears</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",teams:"Teams and Outlook",guide:"Help"};
 function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
@@ -1211,6 +1278,12 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="filter"){ S.reportFilter = id; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); }
   else if(a==="downloadClean"){ if(api.kind==="demo") copyText(clearedCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} cleared rows`) + ".csv", clearedCsv(), "text/csv;charset=utf-8"); }
   else if(a==="markFixed"){ const x = sh.results.find(y=>String(y.id)===id); if(x) x.done = true; syncRun(); render(); }
+  else if(a==="teamsSend") teamsSend(b, pickedTeam(), sendMessage());
+  else if(a==="mailSend") mailSend(pickedTeam());
+  else if(a==="mailCopy"){ const m = sendMessage(); copyText(m.title + "\n\n" + sendText(m, 6000), b, "Copied"); }
+  else if(a==="teamTest"){ const t = (S.teams||[]).find(x=>String(x.id)===id); teamsSend(b, t, {title:"PerformIQ test message", ready:true, status:"The Teams link works.", summary:`QC results for ${t?t.name:"this team"} will be posted here.`, items:[], by:S.user.name}); }
+  else if(a==="teamRemove"){ if(b.dataset.sure!=="1"){ b.dataset.sure = "1"; b.textContent = "Click again to remove"; return; } b.disabled = true;
+    api.update("checks", id, {active:false}).then(() => { S.teams = (S.teams||[]).filter(t=>String(t.id)!==id); render(); toast("Team removed."); }).catch(e => { b.disabled = false; toast("Could not remove: " + e.message); }); }
   else if(a==="copyReport") copyText(sh.kind==="book" ? bookSummary() : sh.kind==="any" ? anySummary() : summaryText(), b, "Copied");
   else if(a==="downloadCsv"){ const csv = sh.kind==="book" ? bookCsv() : sh.kind==="any" ? anyCsv() : reportCsv(); if(api.kind==="demo") copyText(csv, b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} QC report`) + ".csv", csv, "text/csv;charset=utf-8"); }
   else if(a==="printReport") window.print();
@@ -1223,8 +1296,10 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
   if(id==="fbForm"){ saveFeedback(ev.target); return; }
   if(id==="profileForm"){ const c = S.histClient, text = $("#profileText").value.trim().slice(0,2000);
     api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
+  if(id==="teamForm"){ saveTeam(); return; }
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
+  if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
   if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
   else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }

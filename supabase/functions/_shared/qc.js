@@ -4,6 +4,7 @@
 //   understand  work out what a deliverable is from its own content
 //   review      check each row or part, opening the documents and pages it links to
 // Plain JavaScript shared by the local Node server, the Vercel functions and the Supabase edge functions.
+import { notify } from "./notify.js";
 import { extractPage, resolveUrl } from "./page.js";
 import { fetchRaw, parseJson } from "./gate.js";
 import { googleGet, sheetSource, ID } from "./sheet.js";
@@ -467,6 +468,7 @@ export async function qc(body, ask) {
   if (step === "understand") return understand(body, ask);
   if (step === "review") return review(body, ask);
   if (step === "pages") return pages(body);
+  if (step === "notify") return notify(body);
   if (step === "client" || step === "revise" || step === "rewrite") return after(step, body, ask);
   return { status: 400, body: { error: "Unknown step." } };
 }

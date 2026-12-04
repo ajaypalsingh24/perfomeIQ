@@ -195,3 +195,13 @@ alter table public.clients add column if not exists profile text;
 - A file stored in Drive (not a Google Doc or Sheet) can be loaded as the main sheet, but cannot be opened when a row links to it.
 - Rows are reviewed one batch at a time, so a mismatch between two rows far apart (a total that does not add up across the sheet) can be missed.
 - No password reset screen in the local version.
+
+## Send a result to a team (Microsoft Teams and Outlook)
+
+On the **Teams and Outlook** page, add each team once: a name, an email address, and the link of its Teams channel.
+
+- **Post in Teams** sends the status and the ten most serious problems to the channel. The link comes from the Workflows app in Teams (search for "webhook" in the channel's Workflows). Only Microsoft workflow hosts are accepted. Treat the link like a password.
+- **Email in Outlook** opens your own mail app with the message written. You press Send. No mail service or key is needed.
+- Nothing is sent on its own. A person presses the button each time.
+
+Teams are stored in the `checks` table with origin `Team`, so no database change is needed.

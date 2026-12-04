@@ -285,4 +285,26 @@ assert.equal((await qc({ step: "client", summary: "x" }, async () => { throw new
 // the web app names and grades every test the server can return
 const appJs = (await import("node:fs")).readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 for (const t of AI_TESTS.concat(RULE_TESTS)) assert.ok(appJs.includes(`["${t[0]}","${t[1]}"`), `app.js knows test ${t[0]}`);
+// Teams: only Microsoft workflow hosts are accepted, and the card carries the problems.
+{
+  const { notify, teamsUrl, teamsCard } = await import("../supabase/functions/_shared/notify.js");
+  assert.equal(teamsUrl("https://evil.example.com/hook"), null);
+  assert.equal(teamsUrl("http://prod-1.westus.logic.azure.com/workflows/x"), null);
+  assert.equal(teamsUrl("https://logic.azure.com.evil.io/x"), null);
+  assert.ok(teamsUrl("https://prod-146.westus.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sig=1"));
+  assert.ok(teamsUrl("https://abc.12.environment.api.powerplatform.com/powerautomate/automations/direct/workflows/x"));
+  const card = teamsCard({ title: "QC result: A · B", status: "Not ready", items: Array.from({ length: 14 }, (_, i) => ({ sev: "Major", where: "row " + i, problem: "p", fix: "f" })), link: "https://perfomeiq.vercel.app" });
+  assert.equal(card.type, "message");
+  assert.equal(card.attachments[0].contentType, "application/vnd.microsoft.card.adaptive");
+  assert.equal(card.attachments[0].content.body.filter((b) => /^\d+\. /.test(b.text)).length, 10);
+  assert.equal(card.attachments[0].content.actions[0].url, "https://perfomeiq.vercel.app/");
+  assert.equal((await notify({ hook: "https://example.com/x", message: {} })).status, 400);
+  const realFetch = globalThis.fetch; let sent = null;
+  globalThis.fetch = async (url, o) => { sent = { url, o }; return new Response("", { status: 202 }); };
+  const okOut = await qc({ step: "notify", hook: "https://prod-1.westus.logic.azure.com:443/workflows/abc?sig=1", message: { title: "T", items: [] } });
+  assert.equal(okOut.status, 200); assert.equal(sent.o.method, "POST"); assert.equal(sent.o.redirect, "manual"); assert.equal(JSON.parse(sent.o.body).type, "message");
+  globalThis.fetch = async () => new Response("", { status: 404 });
+  assert.equal((await qc({ step: "notify", hook: "https://prod-1.westus.logic.azure.com/workflows/abc", message: {} })).status, 502);
+  globalThis.fetch = realFetch;
+}
 console.log("Universal QC tests passed.");
