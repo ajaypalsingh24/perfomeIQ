@@ -232,7 +232,9 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
   return `
   <div class="row" style="align-items:flex-end;justify-content:flex-start;gap:14px"><label style="min-width:240px">Client<select id="histClient">${S.clients.map(x=>`<option ${x===c?"selected":""}>${esc(x)}</option>`).join("")}</select></label>
     ${c && S.clients.length > 1 && api.kind!=="demo" ? `<details class="more"><summary>Merge with another client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Use this when one client was typed two ways. Every check and note of <b>${esc(c)}</b> moves to the client you pick, and <b>${esc(c)}</b> comes off the list. This cannot be undone here.</p>
-      <div class="row" style="justify-content:flex-start"><select id="mergeInto" aria-label="Move into" style="max-width:240px">${S.clients.filter(x=>x!==c).map(x=>`<option ${x===nearClient(c)?"selected":""}>${esc(x)}</option>`).join("")}</select><button type="button" data-act="mergeClient">Move everything from ${esc(c)}</button></div><span class="small" id="mergeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
+      <div class="row" style="justify-content:flex-start"><select id="mergeInto" aria-label="Move into" style="max-width:240px">${S.clients.filter(x=>x!==c).map(x=>`<option ${x===nearClient(c)?"selected":""}>${esc(x)}</option>`).join("")}</select><button type="button" data-act="mergeClient">Move everything from ${esc(c)}</button></div><span class="small" id="mergeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}
+    ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
+      <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
   ${c?feedbackHtml(c,""):""}
   ${c?`<form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the tool should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct website, competitors, things this client has objected to before. The AI reads this on every check for this client.</p></div>
     <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
@@ -597,10 +599,11 @@ V.teams = () => { const ts = S.teams||[];
     ${ts.length ? ts.map(t=>`<div class="row"><span><b>${esc(t.name)}</b><br><span class="small muted">${t.email?`Email: ${esc(t.email)}`:"No email"} · ${t.hook?"Teams channel: connected":"Teams channel: not connected"}</span></span>
       <span class="row">${t.hook?`<button type="button" data-act="teamTest" data-id="${esc(t.id)}">Send a test to Teams</button>`:""}<button type="button" data-act="teamRemove" data-id="${esc(t.id)}">Remove</button></span></div>`).join("") : `<p class="muted">No teams yet. Add the first one below.</p>`}
     <span class="small muted" id="sendStatus" role="status"></span></div>
-  <form id="teamForm" class="card"><h2>Add a team</h2>
-    <div class="grid g2"><label>Team name<input id="tmName" type="text" placeholder="Content team" maxlength="60" required></label>
-      <label>Email address (for Outlook)<input id="tmEmail" type="text" placeholder="content@yourcompany.com" autocomplete="off"></label></div>
-    <label>Teams channel link (optional)<input id="tmHook" type="password" placeholder="Paste the link from the Workflows app in Teams" autocomplete="off"></label>
+  <form id="teamForm" class="card" autocomplete="off"><h2>Add a team</h2>
+    <div class="grid g2"><label>Team name<input id="tmName" name="x-team" type="text" placeholder="Content team" maxlength="60" autocomplete="nope" data-lpignore="true" data-1p-ignore required></label>
+      <label>Where to send it (for Outlook)<input id="tmEmail" name="x-to" type="text" placeholder="content@yourcompany.com" autocomplete="nope" data-lpignore="true" data-1p-ignore></label></div>
+    <label>Teams channel link (optional)<input id="tmHook" name="x-hook" type="text" class="mask" placeholder="Paste the link from the Workflows app in Teams" autocomplete="nope" data-lpignore="true" data-1p-ignore></label>
+    <p class="small muted">The link is hidden as you type because anyone who has it can post in that channel.</p>
     <div class="row"><span class="small" id="tmStatus" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Add team</button></div></form>
   <div class="card"><h2>How to get the Teams channel link</h2>
     <ol class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px"><li>In Microsoft Teams, open the channel where the team wants the results.</li><li>Click the three dots next to the channel name and choose <b>Workflows</b>.</li><li>Search for <b>webhook</b> and pick the template that posts to a channel when a webhook request is received.</li><li>Follow the steps. At the end, Teams shows a long link. Copy it.</li><li>Paste the link in the box above and press Add team. Then press Send a test to Teams.</li></ol>
@@ -649,7 +652,7 @@ const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
 async function loadAll(){ S.error = "";
   try{
     let [c,k,r,p] = await Promise.all([api.list("clients"),api.list("checks"),api.list("runs"),api.list("process_status")]);
-    c = c.filter(x => !/^\[merged\] /.test(x.name)); S.rawRuns = r.map(x=>({id:x.id,client_id:x.client_id}));
+    c = c.filter(x => !/^\[(merged|removed)\] /.test(x.name)); S.rawRuns = r.map(x=>({id:x.id,client_id:x.client_id}));
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
     S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
@@ -1571,6 +1574,11 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="useClient"){ S.sheet.client = id; render(); }
+  else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
+    if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
+    api.update("clients", id, {name:`[removed] ${name} ${Date.now().toString(36)}`})
+      .then(async () => { if(S.sheet.client === name) S.sheet.client = ""; if(S.filter === name) S.filter = "all"; S.histClient = ""; await loadAll(); render(); toast(`${name} removed.`); })
+      .catch(e => { b.disabled = false; setStatus("#removeStatus", "Could not remove: " + e.message); }); }
   else if(a==="mergeClient"){ const from = S.histClient, to = ($("#mergeInto")||{}).value, fromId = S.clientIds[from], toId = S.clientIds[to]; if(!fromId || !toId || from === to) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to move it all into ${to}`; return; } b.disabled = true;
     Promise.all((S.rawRuns||[]).filter(x=>x.client_id===fromId).map(x=>api.update("runs", x.id, {client_id:toId})))
