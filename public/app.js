@@ -54,8 +54,8 @@ let S = { user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"al
   sheet:{client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null} };
 
 /* ---------- calculations ---------- */
-const chk = id => S.checks.find(c => c.id === id) || ANYC[id];
-const everyCheck = () => S.checks.concat(Object.values(ANYC));
+const chk = id => S.checks.find(c => c.id === id) || ANYC[id] || PLAYC[id];
+const everyCheck = () => S.checks.concat(Object.values(ANYC), Object.values(PLAYC));
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 const tone = p => p >= 85 ? "good" : p >= 65 ? "warn" : "crit";
 const bar = (p,cls) => `<div class="bar" role="img" aria-label="${p}%"><i class="${cls||tone(p)}" style="width:${p}%"></i></div>`;
@@ -215,6 +215,8 @@ V.checks = () => { const core = S.checks.filter(c=>c.origin==="Core"), own = S.c
     ${table(ANY_CHECKS.map(c=>[c[0],c[1],c[2],c[0][0]==="R"]))}</div>
   <div class="card"><h2>Extra checks on a workbook with many tabs</h2><p class="small muted" style="max-width:75ch">A tracker with its strategy tabs is also checked as a whole: one tab against another, and the sheet against the live pages.</p>
     ${table(Object.keys(BOOK_CHECKS).sort((a,b)=>codeNum(a)-codeNum(b)).map(id=>[id,BOOK_CHECKS[id],SEV[id],true]))}</div>
+  <div class="card"><h2>Extra checks by kind of deliverable</h2><p class="small muted" style="max-width:75ch">The tool works out what a file is and adds that list to the usual checks. You can correct it on the file itself before running, under “What kind of deliverable is this?”.</p>
+    <div class="grid g2">${Object.entries(PLAYBOOKS).map(([k,pb])=>`<details class="group safe"><summary>${esc(pb.label)} <span class="muted num">(${pb.tests.length})</span></summary><div class="scroll" style="margin-top:10px"><table><thead><tr><th>What must be true</th><th>How serious</th></tr></thead><tbody>${pb.tests.map(t=>`<tr><td>${esc(t[1])}<br><span class="small muted">${esc(t[3])}</span></td><td><span class="pill ${SEVP[t[2]]}">${t[2]}</span></td></tr>`).join("")}</tbody></table></div></details>`).join("")}</div></div>
   <div class="card"><h2>Your own checks</h2><p class="small muted" style="max-width:75ch">${own.length?"Added by your team. Switch one off to stop it running.":"None yet. Add the first one below."}</p>
     ${own.length?`<div class="grid g3">${own.map(card).join("")}</div>`:""}</div>
   <form id="checkForm" class="card"><h2>Add your own check</h2><p class="small muted" style="max-width:75ch">Write a rule in your own words, or paste what a client complained about. It joins the checklist and runs on every file from then on. Example: “Every report must name the reporting period on the first page.”</p>
@@ -352,6 +354,116 @@ const sev = id => SEV[id] || "Major";
 const ANY_CHECKS = [["Q1","Brand and client details are right","Critical"],["Q2","Facts, numbers and data are right","Critical"],["Q3","Matches the live page","Critical"],["Q4","SEO work is correct","Major"],["Q5","Follows the brief","Major"],["Q6","Recommendations are safe and specific","Major"],["Q7","Nothing is missing","Major"],["Q8","Language and formatting are clean","Minor"],
   ["R1","Every linked document opens","Major"],["R2","Target keywords are used","Major"],["R3","No placeholder text is left","Major"],["R4","Word count matches the brief","Major"],["R5","Title and description lengths are right","Minor"],["R6","Logo is on the file","Major"],["R7","Fonts are consistent","Minor"]];
 const ANYC = {}; ANY_CHECKS.forEach(c => { ANYC[c[0]] = {id:c[0],name:c[1],how:"",type:c[0][0]==="R"?"rule":"ai",origin:"Core",on:true}; SEV[c[0]] = c[2]; });
+/* ---------- what each kind of deliverable has to get right ----------
+   One playbook per kind of file the team sends a client. Its checks go to the AI on every run,
+   beside the universal ones, and they are named in the report like any other check.
+   tests: [code, name, severity, what the AI has to verify]. The code must not start with Q or R. */
+const PLAYBOOKS = {
+  technical_audit: { label:"Technical SEO suggestions", type:"technical_audit", pick:"A technical audit or suggestions sheet",
+    what:"A technical SEO audit. Each row is one finding on one page: what is there now, what it should be, and a remark.",
+    tests:[
+      ["T1","Every finding names the page it is on","Major","The row says which page or URL the finding is about. A finding with no page named cannot be acted on."],
+      ["T2","What is on the page now is recorded","Major","The row records the current value or state, not only the suggestion, so the developer can see what is changing."],
+      ["T3","Every finding has a fix that can be carried out","Critical","The suggestion is a specific action on a named element. Flag anything that only restates the problem or says to “optimise” or “improve” something."],
+      ["T4","The technical advice is right","Critical","The finding and its fix match how search engines actually work. Flag advice that is wrong, out of date, or would hurt the page if done."],
+      ["T5","Suggested titles, headings and tags obey their own rules","Major","A suggested meta title, description, H1 or canonical obeys length, one H1 per page, and uniqueness. Check the suggestion against the rule the sheet itself is enforcing elsewhere."],
+      ["T6","No two findings contradict each other","Major","Two rows do not ask for opposite things on the same page or the same element."],
+      ["T7","Findings are ordered by what matters","Minor","A priority, severity or order is given, and it matches how much each finding affects search."]] },
+  keyword_research: { label:"Keyword research", type:"keyword_research", pick:"Keyword research or a topic bank",
+    what:"Keyword research. Each row is one keyword with its search volume and, usually, the page or topic it belongs to.",
+    tests:[
+      ["K1","Every keyword carries a search volume","Major","Each row has a volume, and the number is plausible for that term in that market. Flag blanks, zeros and numbers that look copied from another row."],
+      ["K2","The keywords fit this client","Critical","No competitor brand, no model or service the client does not sell, no term for another market. Flag anything off-brand."],
+      ["K3","No duplicates and no two rows chasing one intent","Major","The same keyword is not listed twice, and two rows do not mean the same thing in different words."],
+      ["K4","Every keyword is mapped to a page or a topic","Major","Each row says where the keyword is meant to be used. An unmapped keyword cannot be acted on."],
+      ["K5","The source and the date of the data are stated","Minor","The sheet says which tool the volumes came from and when they were pulled."],
+      ["K6","The list covers the topic","Major","There is no obvious gap: the main ways a buyer would search for this are present."]] },
+  meta_tags: { label:"Meta tags", type:"meta_tags", pick:"Meta titles and descriptions",
+    what:"Meta tags. Each row is one page with the meta title and meta description written for it.",
+    tests:[
+      ["M1","Meta titles fit their length","Major","A meta title runs about 50 to 60 characters. Flag anything over 60, which Google cuts, and anything under 30, which wastes the space. Count the characters yourself."],
+      ["M2","Meta descriptions fit their length","Major","A meta description runs about 140 to 160 characters. Flag anything over 160 and anything under 70. Count the characters yourself."],
+      ["M3","Nothing is cut off mid-word or mid-sentence","Major","A title or description that is too long must still be a whole phrase, not a sentence that stops in the middle."],
+      ["M4","Every row names the page it is for","Major","The row carries the URL or the page name the tag belongs to."],
+      ["M5","The brand name is there and written one way","Major","The brand appears in the title where the format calls for it, spelt the same way in every row."],
+      ["M6","The page's main keyword is in the title","Major","The target keyword for that page appears in the meta title, near the front where it can be read."],
+      ["M7","No two pages share a title or a description","Critical","Duplicate meta tags make pages compete with each other."],
+      ["M8","They read as a sentence, not a list of keywords","Minor","A person should want to click it. Flag keyword stuffing and pipes used as filler."]] },
+  content_strategy: { label:"Content strategy", type:"content_strategy", pick:"A content strategy or writer brief",
+    what:"A content strategy for one blog: the title, keywords, the URL, meta tags, the heading outline, internal links and reference links.",
+    tests:[
+      ["S1","The URL or slug is there and well formed","Major","A slug is present, lower case, hyphenated, with no spaces, no full link pasted inside it and no trailing slash where the client's pages have none."],
+      ["S2","Meta title and description are there and the right length","Major","Both are written, about 50 to 60 and 140 to 160 characters, and they match the blog's own title and angle."],
+      ["S3","The outline runs H1, H2, H3 in order","Major","No level is skipped, no heading repeats another, and every H3 belongs under the H2 above it."],
+      ["S4","The outline answers the title and the primary keyword","Critical","Somebody who searched that keyword gets their answer from these headings. Flag an outline that wanders or misses the main question."],
+      ["S5","Reference links are there and point at something real","Major","The references are present, relevant to the topic, and are not the client's own competitors."],
+      ["S6","The word count or brief is stated","Minor","A word limit or length guide is given, so the writer knows the size."],
+      ["S7","Internal links to the client's own pages are named","Major","The strategy names which of the client's pages the blog should link to."],
+      ["S8","Every block the format asks for is present","Major","Quick answer, key takeaways, FAQs, SEO inputs: whatever this client's own format carries, no block is left out or left blank."]] },
+  content: { label:"Written content", type:"content", pick:"A written blog or page",
+    what:"Written content for a client: the article or page copy, with its meta tags and headings.",
+    tests:[
+      ["D1","Meta title and description are present and the right length","Major","Both are written, about 50 to 60 and 140 to 160 characters."],
+      ["D2","The headings follow the strategy, in order","Major","The headings match the brief, run H1, H2, H3 without skipping, and nothing is renamed beyond recognition."],
+      ["D3","Internal links are there and go to the right pages","Major","The links the brief asked for are in the body, and each points at a page that fits the sentence it sits in."],
+      ["D4","Everything the brief asked for is covered","Critical","Every section, question and instruction in the brief is answered somewhere in the content."],
+      ["D5","Image alt text, FAQs and schema notes are not missing","Minor","Whatever the format carries beside the body is filled in, not left for later."],
+      ["D6","Facts, prices and specifications are right","Critical","Numbers, prices, dates, model names and claims are correct and consistent through the piece."],
+      ["D7","It reads as one piece","Minor","The sections join up. Flag repeated paragraphs, sudden changes of voice and copy pasted in from another page."]] },
+  performance_report: { label:"KPI or performance report", type:"performance_report", pick:"A weekly or monthly KPI report",
+    what:"A performance report for a client: numbers from Search Console, analytics and ranking tools for a period, usually against the period before.",
+    tests:[
+      ["W1","Every number names its period","Major","Each figure says which week or month it is for. A number with no period cannot be checked."],
+      ["W2","Every number names where it came from","Major","The sheet says which tool each figure came from: Search Console, GA4, Ahrefs, the rank tracker."],
+      ["W3","The arithmetic is right","Critical","Totals, shares, averages and change columns add up and agree with the rows above them. Work the sums out yourself and flag any that do not match."],
+      ["W4","The comparison period is the same everywhere","Major","Every change column compares against the same earlier period. Flag a sheet that mixes week-on-week with month-on-month."],
+      ["W5","No reported cell is blank or a placeholder","Major","A metric the report promises is filled in, not left empty, zero or marked TBD."],
+      ["W6","A sharp move has a reason beside it","Major","Where a number has jumped or fallen hard, the sheet says why. An unexplained swing is the first thing the client asks about."],
+      ["W7","The numbers agree with the rest of the file","Critical","The same metric has the same value wherever it appears, and the summary matches the tabs it is drawn from."]] },
+  rca: { label:"Root cause analysis", type:"performance_report", pick:"A root cause analysis",
+    what:"A root cause analysis: something moved, and this document says what happened, why, and what is being done about it.",
+    tests:[
+      ["A1","The problem is stated with its number and period","Major","The document says what changed, by how much, and between which dates."],
+      ["A2","The cause is shown with evidence, not guessed","Critical","Each cause is backed by data in the document. Flag a cause offered with nothing behind it."],
+      ["A3","Each cause has an action, an owner and a date","Major","Every cause leads to a named action, a person and a date. A cause with no action is not an analysis."],
+      ["A4","The data shown supports the conclusion","Critical","Read the tables and charts and check they actually say what the text claims. Flag a conclusion the data does not carry."],
+      ["A5","What stops it happening again is written","Major","The document says what changes in the process, not only what will be fixed this time."]] },
+  competitor: { label:"Competitor analysis", type:"other", pick:"A competitor analysis",
+    what:"A competitor analysis: the client measured against named rivals on authority, keywords, content and share of voice.",
+    tests:[
+      ["V1","The same measure is used for every competitor","Major","Each brand is measured the same way, from the same tool, for the same period. Flag a row filled from a different source."],
+      ["V2","Every number names its tool and date","Major","Authority, traffic and ranking figures say where they came from and when."],
+      ["V3","The competitor set is the right one","Major","The brands compared are the ones this client actually competes with for these searches. Flag a rival that does not belong, or an obvious one left out."],
+      ["V4","The conclusion follows from the table above it","Critical","Read the numbers, then the summary. Flag any claim the table does not support."],
+      ["V5","Each finding ends in something the client can do","Major","An observation about a competitor is followed by what this client should do about it."]] }
+};
+const PLAYC = {}; Object.values(PLAYBOOKS).forEach(p => p.tests.forEach(t => { PLAYC[t[0]] = {id:t[0],name:t[1],how:t[3],type:"ai",origin:"Core",on:true}; SEV[t[0]] = t[2]; }));
+// What kind of deliverable this is, from the file's own words. The most telling words win.
+const PLAY_SIGNS = [
+  ["rca", /root cause|\brca\b|why did .{0,30}(drop|fall)|traffic drop analysis|incident report/i],
+  ["performance_report", /weekly kpi|monthly kpi|week on week|month on month|\bwow\b|\bmom\b|performance summary|kpi tracker/i],
+  ["competitor", /competitor analysis|share of voice|competitor set|domain rating|benchmark against|\bcompetitors?\b.{0,40}\b(analysis|comparison)\b/i],
+  ["technical_audit", /technical (seo )?(suggestion|audit|recommendation|fix)|existing\s*[,|].{0,20}suggested|status code|canonical|hreflang|robots\.txt|crawl (budget|depth|error)|indexab|core web vital|broken link|redirect chain|schema markup|structured data|json.?ld|og:image|open graph|twitter card|alt text/i],
+  ["content_strategy", /content strategy|content outline|writer brief|word limit|seo inputs|key takeaway|quick answer|outline matrix/i],
+  ["meta_tags", /meta title/i],
+  ["keyword_research", /search volume|keyword difficulty|\bkd\b|topic bank|keyword research|seed keyword/i],
+  ["content", /meta description|\bh2\b|word count|internal link/i]
+];
+// One passing mention is not what a file is about: each kind is scored by how often its words
+// turn up, and a word in the file's own name or headings counts for more. A thin winner claims nothing.
+function guessPlay(text){ const t = String(text||"").slice(0, 40000), head = t.slice(0, 1500);
+  if(/meta\s*title/i.test(head) && /meta\s*desc/i.test(head) && /character|length|count/i.test(head) && !/content strategy|outline/i.test(t)) return "meta_tags";
+  const count = (where, re) => (where.match(new RegExp(re.source, "gi")) || []).length;
+  let best = "", top = 0;
+  PLAY_SIGNS.forEach(sign => { const n = Math.min(20, count(t, sign[1])) + 3 * Math.min(3, count(head, sign[1])); if(n > top){ top = n; best = sign[0]; } });
+  return top >= 3 ? best : ""; }
+const playOf = () => PLAYBOOKS[S.sheet.play] || null;
+const playTests = () => { const p = playOf(); return p ? p.tests.slice(0,8).map(t=>({code:t[0],name:t[1],how:t[3]})) : []; };
+// What the tool will tell the AI this file is, offered to the user to correct before the run.
+function playPicker(){ const p = S.sheet.play || "";
+  return `<label class="small" style="max-width:420px">What kind of deliverable is this?
+    <select id="playPick" data-act="playPick">${[["","Let the tool decide"]].concat(Object.entries(PLAYBOOKS).map(([k,v])=>[k,v.pick])).map(o=>`<option value="${o[0]}" ${p===o[0]?"selected":""}>${esc(o[1])}</option>`).join("")}</select>
+    <span class="small muted">${p ? `${plural(PLAYBOOKS[p].tests.length,"extra check runs","extra checks run")} for ${esc(PLAYBOOKS[p].label)}, on top of the usual ones.` : "Nothing extra runs: the tool could not tell what kind of file this is. Pick one and it will check for that too."}</span></label>`; }
 const SEVP = {Critical:"crit",Major:"warn",Minor:"neutral"};
 // Where each built-in check sits in the agency's QC rule list.
 const RULE = {C1:"SE02",C2:"SE20",C3:"SE21",C4:"EV08",C5:"ST14",C6:"SE14",C7:"EV01",C8:"SE23",C9:"ST02",C10:"DT03",C11:"SE19"};
@@ -560,7 +672,7 @@ function runState(){ const sh = S.sheet; return { cleared: decision().cleared, r
 function syncRun(){ saveRun(); }
 async function openRun(id, btn){ if(btn){ btn.disabled = true; btn.textContent = "Opening..."; }
   try{ const run = S.runs.find(r=>r.id===id), full = await api.getRun(id), d = full && full.results;
-    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id,questions:d.questions||[],brief:d.brief||null,pageNote:d.pageNote||"",approvals:d.approvals||{},qc:d.qc||{}}; BOOK = null; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
+    if(run && d && d.kind === "book" && Array.isArray(d.findings)){ S.sheet = {client:run.client,name:run.name,baseUrl:"",link:"",sample:false,kind:"book",tabs:d.tabs||[],findings:d.findings,rows:[],results:null,mode:d.mode||"",aiError:d.aiError||"",runId:id,play:d.play||"",questions:d.questions||[],brief:d.brief||null,pageNote:d.pageNote||"",approvals:d.approvals||{},qc:d.qc||{}}; BOOK = null; S.reportFilter = "all"; S.view = "gate"; location.hash = "gate"; render(); return; }
     if(!run || !d || !Array.isArray(d.rows) || !Array.isArray(d.results)) throw new Error("This run has no saved detail to open. Runs made from now on can be reopened.");
     S.sheet = {client:run.client,name:run.name,baseUrl:d.baseUrl||"",link:"",sample:false,rows:d.rows,results:d.results,qc:d.qc||{},approvals:d.approvals||{},mode:d.mode||run.mode||"",aiError:d.aiError||"",runId:id,kind:d.kind||"",plan:d.plan||null,planState:"",note:"",questions:d.questions||[],brief:d.brief||null};
     S.importNote = ""; S.reportFilter = "all"; if(location.hash === "#gate") render(); else location.hash = "gate";
@@ -623,8 +735,10 @@ function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"}), map 
   wb.SheetNames.forEach(n => { const rg = wb.Sheets[n]["!ref"] ? XLSX.utils.decode_range(wb.Sheets[n]["!ref"]) : {s:{r:0,c:0}}; map[n.trim()] = {sheet:n,r0:rg.s.r,c0:rg.s.c}; }); BOOK = {bytes, map};
   return wb.SheetNames.map(n => { const aoa = wsAoa(wb.Sheets[n], base).map(r=>r.map(c=>String(c==null?"":c))); return {name:n.trim(),aoa,kind:tabKind(aoa),count:0}; }).filter(t=>t.aoa.some(r=>r.some(c=>c.trim()))); }
 function setBook(tabs, extra){ const sh = S.sheet;
-  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null}, extra||{});
-  trackerRows(); S.importNote = ""; }
+  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null,play:""}, extra||{});
+  trackerRows();
+  S.sheet.play = S.sheet.play || guessPlay(`${S.sheet.name||""}\n${tabs.map(t=>t.name).join(" | ")}\n` + tabs.map(t=>(t.aoa||[]).slice(0,4).map(r=>r.join(" | ")).join("\n")).join("\n"));
+  S.importNote = ""; }
 // The rows of each tracker tab, with the columns that say what a blog is.
 function trackerRows(){ const col = (head,re,not) => head.findIndex(h=>re.test(h) && !(not && not.test(h)));
   S.sheet.tabs.forEach(t => { if(t.kind !== "tracker" || !t.aoa){ if(t.kind !== "tracker" && t.aoa) t.count = 1; return; } const hi = Math.max(0, t.aoa.findIndex(r=>/meta\s*title/i.test(r.join("|")))), head = t.aoa[hi].map(c=>c.trim());
@@ -677,10 +791,11 @@ function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k)
   return `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled workbook")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(sh.tabs.length,"tab","tabs")} read</span></div><button class="primary" type="button" data-act="runBook" id="runGate">${sh.findings?"Run the QC again":"Run the QC"}</button></div>
     <div class="todo"><h4>What the tool understood</h4><p><b>${blogBook ? `A blog workbook with ${parts.join(", ")}.` : `A workbook of ${plural(sh.tabs.length,"tab","tabs")}, with no blog tracker in it.`}</b></p>
       <p class="small muted">${blogBook ? "Fixed rules check every tab: lengths, links, URLs, duplicates, spelling, brand name. Each published page is opened and compared with the sheet. Then the AI reads every tracker row and every strategy." : "Fixed rules check every tab: spelling, the brand name, URLs and duplicates. Then the AI reads each tab on its own and checks the numbers, the recommendations and the wording against this client."} A large workbook takes a few minutes.</p></div>
+    ${playPicker()}
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
 const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
-const bookState = () => { const sh = S.sheet; return {kind:"book",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[],brief:sh.brief||null,pageNote:sh.pageNote||"",approvals:sh.approvals||{},qc:sh.qc||{}}; };
+const bookState = () => { const sh = S.sheet; return {kind:"book",play:sh.play||"",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[],brief:sh.brief||null,pageNote:sh.pageNote||"",approvals:sh.approvals||{},qc:sh.qc||{}}; };
 async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ setStatus("#gateStatus","This is a saved report. Load the file again to run a new check."); return; }
   if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first. It is also how the tool knows the brand name."); const c = $("#impClient"); if(c) c.focus(); return; }
   setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
@@ -746,7 +861,8 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
   if(sheets.length){ let next = 0, seen = 0, lost = 0;
     const tbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(),context:"",
       covered:"Spelling of common words, how the brand name is written, and the shape of URLs.",
-      plan:{type:sheetType(sheets),label:"One tab of a client spreadsheet",what:"One item is one tab of the workbook, written out row by row with the columns separated by a vertical bar. The first lines are usually the column headings.",
+      plan:{type:(playOf()||{}).type || sheetType(sheets), label:(playOf()||{}).label || "One tab of a client spreadsheet",
+        what:`${(playOf()||{}).what || ""} Each item here is one tab of the workbook, written out row by row with the columns separated by a vertical bar. The first lines are usually the column headings.`.trim(),
         focus:["Numbers, counts and dates are right and agree with each other and with the headings","Every recommendation is specific, safe to act on, and matches what its own row says","Brand, product, page and client names are correct","No placeholder, note to self or half-finished cell is left in","Column headings say what the column really holds","Nothing the tab is for is missing from it"]}};
     const worker = async () => { while(next < sheets.length){ const b = sheets.slice(next, next += 3); phase = `AI is reading the tabs: ${seen} of ${sheets.length}`; show();
         try{ const d = await api.fn("qc", Object.assign({units:b.map((u,i)=>({id:i+1,label:u.tab,text:u.text}))}, tbase));
@@ -893,7 +1009,7 @@ function formatFindings(){ const sh = S.sheet, f = sh.src && sh.src.format, x = 
   const place = f.kind==="Word" ? "page header" : "slide master or first slide";
   note("R6", !f.images, !f.images ? `This ${f.kind} file has no logo or image anywhere.` : !f.logo ? `No logo was found in the ${place}. The file has ${plural(f.images,"image","images")} elsewhere.` : "", f.images ? `Check the logo is on the first page, and add it to the ${place} if your template has it there.` : "Add your logo, and the client's if your template has it.", f.images ? "Minor" : "Major");
   note("R7", false, f.fonts.length > 3 ? `${f.fonts.length} different fonts are used: ${f.fonts.slice(0,6).join(", ")}.` : "", "Use the template's one or two fonts throughout.", "Minor"); }
-const customChecks = () => S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,12).map(c=>({code:c.id,name:c.name,how:c.how}));
+const customChecks = () => playTests().concat(S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,4).map(c=>({code:c.id,name:c.name,how:c.how})));
 const questionsAoa = () => [["No.","Client question","About","Why they would ask","Answer to have ready","Change in the file"]].concat((S.sheet.questions||[]).map((q,i)=>[i+1,q.question,q.about,q.why,q.answer,q.fix]));
 function sheetOf(aoa, widths){ const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(w=>({wch:w})); return ws; }
 function addSheet(wb, name, ws){ const i = wb.SheetNames.indexOf(name); if(i >= 0){ wb.SheetNames.splice(i,1); delete wb.Sheets[name]; } XLSX.utils.book_append_sheet(wb, ws, name); }
@@ -972,8 +1088,9 @@ function mergePlan(ai, src){ const g = guessPlan(src); if(!ai) return g; if(src.
 const linksLost = src => src && src.type==="table" && src.head.some((h,i) => /link|\burl\b|\bdoc\b|\bcs\b|strategy|brief|reference/i.test(h) && src.body.some(r=>r[i]) && !colHasLink(src,i));
 const docSrc = (title, text) => ({type:"doc",title,text:text.slice(0,120000),headings:text.slice(0,120000).split("\n").filter(l=>/^H[1-6]: /.test(l)).map(l=>l.replace(/^H\d: /,"")),words:text.split(/\s+/).filter(Boolean).length,truncated:text.length>120000});
 function setAny(src, extra){ const sh = S.sheet;
-  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null}, extra||{});
-  S.importNote = ""; buildUnits(); }
+  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null,play:""}, extra||{});
+  S.importNote = ""; buildUnits();
+  S.sheet.play = S.sheet.play || guessPlay(`${S.sheet.name||""}\n` + S.sheet.rows.slice(0,60).map(r=>`${r.label||""} ${r.text||""} ${(r.cells||[]).map(c=>c.h+" "+c.v).join(" ")}`).join("\n")); }
 function afterImport(){ if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.planState!=="working") understand(); else render(); }
 const HEAVY_CAP = 40, LIGHT_CAP = 40, PART_CHARS = 9000, PART_CAP = 14;
 // Cuts a long document into parts at its headings, so each part is small enough to review closely.
@@ -998,7 +1115,9 @@ async function understand(){ const sh = S.sheet, src = sh.src; if(!src) return; 
   try{ const d = await api.fn("qc", Object.assign({step:"understand",client:sh.client,name:sh.name}, src.type==="table" ? {table:{head:src.head,sample:src.body.slice(0,6),rows:src.body.length}} : {doc:{title:src.title,headings:src.headings.slice(0,40),start:src.text.slice(0,1800)}}));
     plan = d && d.plan; }catch(e){ /* fall back to the column names */ }
   if(S.sheet !== sh) return; // something else was loaded meanwhile
-  sh.plan = mergePlan(plan, src); sh.planState = plan ? "ai" : "rules"; buildUnits(); render(); }
+  sh.plan = mergePlan(plan, src); sh.planState = plan ? "ai" : "rules"; buildUnits();
+  if(!sh.play && sh.plan && PLAYBOOKS[sh.plan.type]) sh.play = sh.plan.type;
+  render(); }
 const isParts = sh => Boolean(sh.rows[0] && sh.rows[0].text != null);
 const unitWords = sh => isParts(sh) ? ["part","parts"] : ["row","rows"];
 function anyCard(){ const sh = S.sheet, plan = sh.plan, n = sh.rows.length, uw = unitWords(sh), working = sh.planState==="working";
@@ -1011,6 +1130,7 @@ function anyCard(){ const sh = S.sheet, plan = sh.plan, n = sh.rows.length, uw =
     ${sh.note?`<p class="note">${esc(sh.note)}</p>`:""}
     ${/docs\.google\.com\/spreadsheets\//.test(sh.link||"")?`<p class="small">This is one tab of the sheet. <button type="button" data-act="wholeBook">Check every tab of this sheet</button></p>`:""}
     ${sh.client && !(S.profiles||{})[sh.client] ? `<p class="small muted">Brand checks are sharper when the tool knows the client. Add brand names, products and the correct website under <a href="#history">Clients</a>.</p>`:""}
+    ${working ? "" : playPicker()}
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div>
     ${n?`<details><summary>Show the ${plural(n,uw[0],uw[1])}</summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>#</th><th>${isParts(sh)?"Part":"Row"}</th><th>${isParts(sh)?"Starts with":"What is in it"}</th></tr></thead><tbody>
@@ -1029,7 +1149,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
   const batches = []; for(let i = 0; i < n; i += size) batches.push(sh.rows.slice(i,i+size));
   const plan = sh.plan || {}, got = []; let mode = "ai", aiError = "", done = 0;
   const base = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),plan:{type:plan.type,label:plan.label,what:plan.what,focus:plan.focus},
-    checks:S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,12).map(c=>({code:c.id,name:c.name,how:c.how})), context:isParts(sh) ? sh.rows.map(r=>`${r.id}. ${r.label}`).join("\n").slice(0,3000) : ""};
+    checks:customChecks(), context:isParts(sh) ? sh.rows.map(r=>`${r.id}. ${r.label}`).join("\n").slice(0,3000) : ""};
   const prog = $("#gateProg"), bar = $("#gateBar"); if(prog) prog.hidden = false;
   const show = () => { if(bar) bar.style.width = Math.round(done/n*100) + "%"; setStatus("#gateProgText", done < n ? `${heavy?"Opening documents and checking":"Checking"}: ${done} of ${n} ${uw[1]} done${heavy?". A long document takes up to a minute.":""}` : "Saving the report"); };
   const runBatch = async units => { let last; for(let t = 0; t < 2; t++){ try{ const data = await api.fn("qc", Object.assign({units}, base));
@@ -1487,6 +1607,7 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
+  if(t.id==="playPick"){ S.sheet.play = t.value; render(); return; }
   if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
   else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }

@@ -40,6 +40,14 @@ When a client catches an error the gate missed, you add it as a new check and it
 
 Counts for the Dashboard are stored inside the run's `fails` column under keys that start with `_` (`_f` found, `_c` critical, `_m` major, `_n` minor, `_v` to verify, `_s` sign-offs), so no database change is needed.
 
+## A checklist for each kind of deliverable
+
+Beside the universal checks, the tool carries a playbook per kind of file the team sends: technical SEO suggestions (T1-T7), keyword research (K1-K6), meta tags (M1-M8), content strategy (S1-S8), written content (D1-D7), a KPI or performance report (W1-W7), a root cause analysis (A1-A5) and a competitor analysis (V1-V5). They are listed in full on the Checklist page.
+
+The kind is worked out from the file's own name, its tab names and its first rows, scored so that one passing mention does not decide it (`guessPlay` in `public/app.js`). The AI's own reading of the file can name it too. The user sees the answer on the file's card under "What kind of deliverable is this?" and can change it before running.
+
+The playbook's checks ride to the AI through the same channel as the team's own custom checks (`customChecks()`): the playbook takes up to 8 slots of the server's 12, the team's own take the rest. Codes and names live only in `public/app.js`, so a new playbook needs no server change.
+
 ## A workbook that is not a blog tracker
 
 A technical audit, a keyword sheet, a crawl export: these have no blog tracker and no content strategies. The tool says so ("A workbook of 25 tabs, with no blog tracker in it"), and every tab is sent to the AI whole, one unit per tab, with a brief guessed from the tabs themselves (technical audit, keyword research, performance report, schema, link building or meta tags). A tab that looks like a tracker but holds no blog rows is treated as an ordinary tab. Before this, such a workbook got the fixed rules only — spelling, brand name, URLs and duplicates — and the report said "The AI review did not run".
