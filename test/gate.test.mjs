@@ -308,7 +308,7 @@ const cq = await qc({ step: "client", client: "Brand", name: "Blog tracker", fin
 assert.equal(cq.body.questions.length, 1); assert.deepEqual(cq.body.brief, { state: "", pattern: "", prevent: "" }); assert.ok(asked.includes("1. Index row 6") && asked.includes("99 blogs"));
 const rvz = await qc({ step: "revise", units: [{ id: 6, cells: [{ h: "Meta title", v: "Best Time to Visit Coorg & How to Reach Kasol Easily" }, { h: "URL", v: "x" }], remarks: ["Meta says Kasol; blog is Coorg."] }, { id: 7, cells: [], remarks: [] }] },
   async () => '[{"id":6,"changes":[{"column":"Meta title","value":"Best Time to Visit Coorg & How to Reach Coorg Easily","why":"Wrong place"},{"column":"Made up","value":"x"},{"column":"URL","value":"x"}]},{"id":99,"changes":[]}]');
-assert.deepEqual(rvz.body.rows, [{ id: 6, changes: [{ column: "Meta title", value: "Best Time to Visit Coorg & How to Reach Coorg Easily", why: "Wrong place" }] }]);
+assert.deepEqual(rvz.body.rows, [{ id: 6, changes: [{ column: "Meta title", value: "Best Time to Visit Coorg & How to Reach Coorg Easily", why: "Wrong place", fixes: [] }] }]);
 const long = "H2: Summary\n" + "Organic clicks grew twelve percent. ".repeat(20);
 assert.equal((await qc({ step: "rewrite", text: long, remarks: ["Fix TBD"] }, async () => "short")).body.text, long, "a reply that drops most of the text is not used");
 assert.equal((await qc({ step: "rewrite", text: long, remarks: ["x"] }, async () => long.replace("twelve", "12"))).body.changed, true);

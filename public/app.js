@@ -674,7 +674,7 @@ V.guide = () => `
     </tbody></table></div></div>
   <div class="card"><h2>What you can take away from a report</h2><dl class="kv">
     <dt>PDF report</dt><dd>The decision, the score, every problem with what to do, the client's likely questions and the sign-offs. One click.</dd>
-    <dt>Corrected file</dt><dd>For a workbook, an Excel copy with spelling, brand name and flagged cells corrected, and a tab that lists every change. For a document, a Word copy with the remarks worked in.</dd>
+    <dt>Corrected file</dt><dd>For a workbook, your own Excel file back with the corrected cells written into it. Screenshots, colours, formulas and every other tab stay exactly as they were. Two tabs are added: every change made, and every problem still left for a person. For a document, a Word copy with the remarks worked in.</dd>
     <dt>Excel report</dt><dd>Every problem in rows, to sort, filter or paste into your own QC sheet.</dd>
     <dt>The client's questions</dt><dd>What a sceptical client would ask about this file, with the answer to have ready.</dd>
     </dl></div>
@@ -1035,36 +1035,158 @@ function reportXlsx(){ const sh = S.sheet, wb = XLSX.utils.book_new(), book = sh
   downloadBytes(fileSafe(reportName(sh)) + ".xlsx", XLSX.write(wb,{type:"array",bookType:"xlsx"}), XLSX_TYPE); }
 // A copy of the loaded workbook with the corrections written into its cells, plus a tab that lists every change.
 // Formulas and links are kept. Colours and bold are not: this library cannot write them.
-async function revisedBook(btn){ const sh = S.sheet; if(!BOOK) return; btn.disabled = true; btn.textContent = "Correcting the file...";
-  try{ const wb = XLSX.read(BOOK.bytes,{type:"array",cellStyles:true}), log = [["Tab","Cell","Before","After","Why"]];
-    const put = (tab, a, val, why) => { const ws = wb.Sheets[BOOK.map[tab].sheet], cell = ws[a], old = cell ? String(cell.v == null ? "" : cell.v) : ""; if(old === val) return;
-      ws[a] = Object.assign(cell && cell.l ? {l:cell.l} : {}, cell && cell.s ? {s:cell.s} : {}, {t:"s",v:val}); log.push([tab,a,old.slice(0,400),val.slice(0,400),why]); };
+/* ---------- editing an .xlsx without rebuilding it ----------
+   Writing a workbook back out from its cell values drops everything the reader does not model:
+   screenshots, colours, charts, shapes, notes. So the original file is opened as a zip, only the
+   cells that change are rewritten, the extra tabs are added on, and every other byte is put back
+   exactly as it came. What the team sees is their own file with corrections in it. */
+const CRCT = (() => { const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = CRCT[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const xmlEsc = s => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+// Every entry of a zip, with its bytes left compressed so an untouched one can be copied straight back.
+function zipList(b){ const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), dec = new TextDecoder();
+  let e = b.length - 22; while(e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if(e < 0) throw new Error("This file is not a readable Excel file.");
+  let n = dv.getUint16(e + 10, true), off = dv.getUint32(e + 16, true); const out = [];
+  for(let i = 0; i < n; i++){ if(dv.getUint32(off, true) !== 0x02014b50) throw new Error("This Excel file is laid out in a way the tool cannot edit.");
+    const method = dv.getUint16(off + 10, true), crc = dv.getUint32(off + 16, true), csize = dv.getUint32(off + 20, true), usize = dv.getUint32(off + 24, true),
+      nl = dv.getUint16(off + 28, true), el = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lho = dv.getUint32(off + 42, true),
+      name = dec.decode(b.subarray(off + 46, off + 46 + nl)), lnl = dv.getUint16(lho + 26, true), lel = dv.getUint16(lho + 28, true), start = lho + 30 + lnl + lel;
+    out.push({name, method, crc, usize, raw: b.subarray(start, start + csize)}); off += 46 + nl + el + cl; }
+  return out; }
+const zipText = async e => e.method === 0 ? new TextDecoder().decode(e.raw)
+  : new Response(new Blob([e.raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+// Replace one entry's content. Compressed when the browser can; stored when it cannot, which is still a valid zip.
+async function zipPut(e, text){ const u8 = new TextEncoder().encode(text); let raw = null;
+  if(typeof CompressionStream === "function"){ try{ raw = new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()); }catch(err){ raw = null; } }
+  return {name:e.name, method: raw ? 8 : 0, crc: crc32(u8), usize: u8.length, raw: raw || u8}; }
+function zipPack(entries){ const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  entries.forEach(e => { const nb = enc.encode(e.name), h = new Uint8Array(30 + nb.length), dh = new DataView(h.buffer);
+    dh.setUint32(0, 0x04034b50, true); dh.setUint16(4, 20, true); dh.setUint16(8, e.method, true); dh.setUint16(12, 0x21, true);
+    dh.setUint32(14, e.crc, true); dh.setUint32(18, e.raw.length, true); dh.setUint32(22, e.usize, true); dh.setUint16(26, nb.length, true);
+    h.set(nb, 30); parts.push(h, e.raw);
+    const c = new Uint8Array(46 + nb.length), dc = new DataView(c.buffer);
+    dc.setUint32(0, 0x02014b50, true); dc.setUint16(4, 20, true); dc.setUint16(6, 20, true); dc.setUint16(10, e.method, true); dc.setUint16(14, 0x21, true);
+    dc.setUint32(16, e.crc, true); dc.setUint32(20, e.raw.length, true); dc.setUint32(24, e.usize, true); dc.setUint16(28, nb.length, true); dc.setUint32(42, off, true);
+    c.set(nb, 46); dir.push(c); off += h.length + e.raw.length; });
+  const dirSize = dir.reduce((s,c)=>s+c.length, 0), end = new Uint8Array(22), de = new DataView(end.buffer);
+  de.setUint32(0, 0x06054b50, true); de.setUint16(8, entries.length, true); de.setUint16(10, entries.length, true); de.setUint32(12, dirSize, true); de.setUint32(16, off, true);
+  const all = parts.concat(dir, [end]), out = new Uint8Array(all.reduce((s,p)=>s+p.length, 0)); let at = 0;
+  all.forEach(p => { out.set(p, at); at += p.length; }); return out; }
+// One cell, written as text held in the cell itself, so the shared list of strings is left alone. The cell keeps its own formatting.
+function putCell(xml, ref, value){ const row = Number(ref.replace(/\D/g, "")), col = ref.replace(/\d/g, ""),
+  body = `<is><t xml:space="preserve">${xmlEsc(value)}</t></is>`, re = new RegExp(`<c r="${ref}"([^>]*?)(/>|>[\\s\\S]*?</c>)`);
+  const m = xml.match(re);
+  if(m){ const s = (m[1].match(/\bs="\d+"/) || [""])[0]; return xml.replace(re, `<c r="${ref}"${s ? " " + s : ""} t="inlineStr">${body}</c>`); }
+  const rowRe = new RegExp(`(<row [^>]*\\br="${row}"[^>]*)(/>|>([\\s\\S]*?)</row>)`), rm = xml.match(rowRe);
+  if(!rm) return xml; // no such row: the finding stays for a person
+  const cell = `<c r="${ref}" t="inlineStr">${body}</c>`;
+  if(rm[2] === "/>") return xml.replace(rowRe, `${rm[1].replace(/\s*\/?$/,"")}>${cell}</row>`);
+  const cells = rm[3].match(/<c [\s\S]*?(?:\/>|<\/c>)/g) || [], at = cells.findIndex(c => { const r = (c.match(/r="([A-Z]+)\d+"/) || [])[1] || ""; return r.length > col.length || (r.length === col.length && r > col); });
+  cells.splice(at < 0 ? cells.length : at, 0, cell);
+  return xml.replace(rowRe, rm[1] + ">" + cells.join("") + "</row>"); }
+const attr = s => String(s||"").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+// A tab built from rows of text: inline strings only, a frozen header row, and the widths given.
+function sheetXml(aoa, widths, head, body){ const colOf = i => { let s = "", n = i + 1; while(n > 0){ s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
+  const rows = aoa.map((r, y) => `<row r="${y+1}"${y ? "" : ' ht="18" customHeight="1"'}>` + r.map((v, x) => v === "" || v == null ? "" :
+    `<c r="${colOf(x)}${y+1}" s="${y ? body : head}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`).join("") + "</row>").join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData></worksheet>`; }
+// The whole job: put the corrected cells back, add the extra tabs, leave everything else untouched.
+async function xlsxEdit(bytes, edits, adds){ const zip = zipList(bytes), at = n => zip.findIndex(e => e.name === n);
+  const iWb = at("xl/workbook.xml"), iRel = at("xl/_rels/workbook.xml.rels"), iCt = at("[Content_Types].xml"), iSt = at("xl/styles.xml");
+  if(iWb < 0 || iRel < 0 || iCt < 0) throw new Error("This Excel file is missing the parts the tool needs to edit it.");
+  let wb = await zipText(zip[iWb]), rels = await zipText(zip[iRel]), ct = await zipText(zip[iCt]);
+  const target = {}; (rels.match(/<Relationship\b[^>]*>/g) || []).forEach(m => { const id = (m.match(/Id="([^"]+)"/)||[])[1], t = attr((m.match(/Target="([^"]+)"/)||[])[1]); if(id) target[id] = "xl/" + String(t).replace(/^\/?xl\//,"").replace(/^\.\//,""); });
+  // Which prefix this file uses for relationship ids, and whether it declares it at all.
+  const tags = wb.match(/<sheet\b[^>]*\/?>/g) || [], NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const pre = ((tags.join("").match(/\b([\w.-]+):id="/) || [])[1]) || "r";
+  if(!new RegExp(`xmlns:${pre}\\s*=`).test((wb.match(/<workbook\b[^>]*>/) || [""])[0])) wb = wb.replace(/<workbook\b/, `<workbook xmlns:${pre}="${NS}"`);
+  const part = {}; tags.forEach(m => { const nm = attr((m.match(/name="([^"]*)"/)||[])[1]), id = (m.match(new RegExp(`${pre}:id="([^"]+)"`))||[])[1]; if(id && target[id]) part[String(nm).trim()] = target[id]; });
+  // 1. the corrected cells, one pass per tab
+  const byTab = {}; (edits||[]).forEach(e => { (byTab[e.tab] = byTab[e.tab] || []).push(e); });
+  for(const tab of Object.keys(byTab)){ const i = at(part[tab] || ""); if(i < 0) continue;
+    let xml = await zipText(zip[i]); byTab[tab].forEach(e => { xml = putCell(xml, e.ref, e.value); }); zip[i] = await zipPut(zip[i], xml); }
+  // 2. a bold heading and wrapped text for the tabs being added
+  let head = 0, body = 0;
+  if(iSt >= 0 && (adds||[]).length){ let st = await zipText(zip[iSt]); const num = (re, s) => { const m = s.match(re); return m ? Number(m[1]) : -1; };
+    const fontN = num(/<fonts count="(\d+)"/, st), xfN = num(/<cellXfs count="(\d+)"/, st);
+    if(fontN >= 0 && xfN >= 0){ st = st.replace(/(<fonts count=")\d+(")/, `$1${fontN+1}$2`).replace("</fonts>", '<font><b/><sz val="11"/><color theme="1"/><name val="Calibri"/></font></fonts>')
+        .replace(/(<cellXfs count=")\d+(")/, `$1${xfN+2}$2`)
+        .replace("</cellXfs>", `<xf numFmtId="0" fontId="${fontN}" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>`);
+      head = xfN; body = xfN + 1; zip[iSt] = await zipPut(zip[iSt], st); } }
+  // 3. the new tabs: one worksheet part, one relationship, one content type and one line in the sheet list
+  let rid = Math.max(0, ...(rels.match(/Id="rId(\d+)"/g)||[]).map(x=>Number(x.replace(/\D/g,"")))),
+      sid = Math.max(0, ...(wb.match(/sheetId="(\d+)"/g)||[]).map(x=>Number(x.replace(/\D/g,"")))), file = 0;
+  const taken = new Set(Object.keys(part).map(n=>n.toLowerCase()));
+  for(const a of (adds||[])){ rid++; sid++; while(at(`xl/worksheets/qc${++file}.xml`) >= 0); 
+    const base = a.name.replace(/[\\\/\?\*\[\]:]/g,"-").slice(0,28) || "QC"; let nm = base, k = 1;
+    while(taken.has(nm.toLowerCase())) nm = `${base} ${++k}`; taken.add(nm.toLowerCase());
+    const path = `xl/worksheets/qc${file}.xml`;
+    zip.push(await zipPut({name:path}, sheetXml(a.aoa, a.widths, head, body)));
+    rels = rels.replace("</Relationships>", `<Relationship Id="rId${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/qc${file}.xml"/></Relationships>`);
+    ct = ct.replace("</Types>", `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
+    wb = wb.replace("</sheets>", `<sheet name="${xmlEsc(nm)}" sheetId="${sid}" ${pre}:id="rId${rid}"/></sheets>`); }
+  zip[iWb] = await zipPut(zip[iWb], wb); zip[iRel] = await zipPut(zip[iRel], rels); zip[iCt] = await zipPut(zip[iCt], ct);
+  return zipPack(zip); }
+
+// Text a person wrote and the AI can rewrite: not a link, a filename, a number or a one-word label.
+const proseCell = v => { const t = String(v == null ? "" : v).trim(); return t.length >= 25 && /\s/.test(t) && !/^https?:\/\//i.test(t) && !/^[\w.-]+\.(jpe?g|png|webp|svg|gif|xml|txt|pdf)$/i.test(t) && /[a-z]{3}/i.test(t) ? t : ""; };
+const normTxt = v => String(v == null ? "" : v).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// The cells of one tab the AI should look at: the ones whose words the findings use, longest first.
+// The AI is given their grid references and picks which to correct, because a finding names a place in words, not a cell.
+function tabCells(t, fs, max){ const words = new Set(); fs.forEach(f => String(`${f.where||""} ${f.problem||""} ${f.fix||""}`).toLowerCase().match(/[a-z][a-z.:/-]{4,}/g)?.forEach(w => words.add(w)));
+  const out = [];
+  (t.aoa || []).forEach((row, y) => (row||[]).forEach((cell, x) => { const v = proseCell(cell); if(!v) return;
+    const low = v.toLowerCase(); let hits = 0; words.forEach(w => { if(low.includes(w)) hits++; });
+    out.push({y, x, v, score: hits * 100 + Math.min(40, Math.round(v.length / 25))}); }));
+  return out.sort((a,b)=>b.score-a.score).slice(0, max); }
+async function revisedBook(btn){ const sh = S.sheet; if(!BOOK || !BOOK.bytes) return; btn.disabled = true; btn.textContent = "Correcting the file...";
+  try{ const wb = XLSX.read(BOOK.bytes,{type:"array"}), log = [["Tab","Cell","Before","After","Why"]], edits = [], seen = new Set();
+    const refOf = (tab, y, x) => { const m = BOOK.map[tab]; return m ? XLSX.utils.encode_cell({r:y + m.r0, c:x + m.c0}) : ""; };
+    const put = (tab, ref, old, val, why) => { const k = tab + "|" + ref; if(!ref || !val || old === val || seen.has(k)) return false;
+      seen.add(k); edits.push({tab, ref, value:val}); log.push([tab, ref, String(old).slice(0,400), val.slice(0,400), why]); return true; };
     // 1. Spelling and the brand name, in every tab. Web addresses are left alone.
     const forms = brandForms(), swaps = TYPOS.map(([bad,good])=>[new RegExp("\\b"+bad+"\\b","g"),good,"Spelling"])
       .concat(forms ? forms.slice(1).map(([f])=>[new RegExp("(?<![\\w./@-])"+f.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![\\w/@-]|\\.\\w)","g"),forms[0][0],"Brand name written one way"]) : []);
-    sh.tabs.forEach(t => { const m = BOOK.map[t.name]; if(!m) return; const ws = wb.Sheets[m.sheet]; Object.keys(ws).forEach(a => { const cell = ws[a]; if(a[0]==="!" || !cell || cell.t!=="s" || cell.f || typeof cell.v!=="string" || /^https?:\/\/\S+$/.test(cell.v.trim())) return;
-      let nv = cell.v, why = ""; swaps.forEach(([re,to,w]) => { const x = nv.replace(re,to); if(x !== nv){ nv = x; why = w; } }); if(nv !== cell.v) put(t.name, a, nv, why); }); });
-    // 2. Tracker rows with a finding: the AI writes the corrected cell. Links are never made up, so link findings stay open.
+    sh.tabs.forEach(t => { const aoa = t.aoa || []; if(!BOOK.map[t.name]) return;
+      aoa.forEach((row, y) => (row||[]).forEach((cell, x) => { if(typeof cell !== "string" || /^https?:\/\/\S+$/.test(cell.trim())) return;
+        let nv = cell, why = ""; swaps.forEach(([re,to,w]) => { const z = nv.replace(re,to); if(z !== nv){ nv = z; why = w; } });
+        if(nv !== cell) put(t.name, refOf(t.name, y, x), cell, nv, why); })); });
+    // 2. Every open finding the AI can act on, whatever kind of tab it is on: a tracker row, or the cell the finding quotes.
     const units = [], fixed = new Set();
-    sh.tabs.forEach(t => { if(t.kind!=="tracker" || !t.rows || !BOOK.map[t.name]) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS].filter(i=>i>=0), notes = {};
-      const note = (n,txt) => { (notes[n] = notes[n]||[]).push(txt); };
-      sh.findings.forEach(f => { const m = f.tab===t.name && !f.done && f.src==="ai" && /^row (\d+)\b/.exec(f.where||""); if(m) note(Number(m[1]), `${f.where}: ${f.problem} ${f.fix||""}`); });
-      t.rows.forEach(x => { const mt = (x.r[c.iMT]||"").replace(/\s+/g," ").trim().length, md = (x.r[c.iMD]||"").replace(/\s+/g," ").trim().length;
-        if(c.iMT>=0 && mt > 60) note(x.n, `“${c.head[c.iMT]}” is ${mt} characters. Shorten it to 60 or fewer and keep the keyword.`); if(c.iMD>=0 && md > 160) note(x.n, `“${c.head[c.iMD]}” is ${md} characters. Shorten it to 160 or fewer.`); });
-      t.rows.forEach(x => { if(notes[x.n]) units.push({id:units.length+1,t,x,cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,1200)})).filter(k=>k.v),remarks:notes[x.n]}); }); });
+    sh.tabs.forEach(t => { if(!BOOK.map[t.name]) return; const c = t.c;
+      if(t.kind === "tracker" && t.rows){ const cols = [c.iT,c.iMT,c.iMD,c.iS].filter(i=>i>=0), notes = {}, note = (n,txt) => { (notes[n] = notes[n]||[]).push(txt); };
+        sh.findings.forEach(f => { const m = f.tab===t.name && !f.done && f.src==="ai" && /^row (\d+)\b/.exec(f.where||""); if(m) note(Number(m[1]), `${f.where}: ${f.problem} ${f.fix||""}`); });
+        t.rows.forEach(x => { const mt = (x.r[c.iMT]||"").replace(/\s+/g," ").trim().length, md = (x.r[c.iMD]||"").replace(/\s+/g," ").trim().length;
+          if(c.iMT>=0 && mt > 60) note(x.n, `“${c.head[c.iMT]}” is ${mt} characters. Shorten it to 60 or fewer and keep the keyword.`); if(c.iMD>=0 && md > 160) note(x.n, `“${c.head[c.iMD]}” is ${md} characters. Shorten it to 160 or fewer.`); });
+        t.rows.forEach(x => { if(notes[x.n]) units.push({id:units.length+1,kind:"row",t,x,cols,cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,1200)})).filter(k=>k.v),remarks:notes[x.n]}); });
+        return; }
+      const fs = sh.findings.filter(f => f.tab === t.name && !f.done && f.src === "ai").slice(0, 8); if(!fs.length) return;
+      const cells = tabCells(t, fs, 12); if(!cells.length) return;
+      units.push({id:units.length+1, kind:"cell", tab:t.name, fs, at:{}, cells:cells.map(k => { const ref = refOf(t.name, k.y, k.x); return {h:ref, v:k.v.slice(0,1200), y:k.y, x:k.x}; }).filter(k=>k.h),
+        remarks:fs.map(f => `${f.where||""}: ${f.problem} ${f.fix||""}`.trim())}); });
     let aiNote = "";
-    for(let i = 0; i < units.length; i += 10){ const b = units.slice(i,i+10); btn.textContent = `Correcting rows: ${i} of ${units.length}`;
+    for(let i = 0; i < units.length; i += 8){ const b = units.slice(i,i+8); btn.textContent = `Correcting: ${i} of ${units.length}`;
       try{ const d = await api.fn("qc",{step:"revise",client:sh.client,profile:clientFacts(sh.client),units:b.map(u=>({id:u.id,cells:u.cells,remarks:u.remarks}))});
-        (d.rows||[]).forEach(r => { const u = b.find(k=>k.id===r.id); if(!u) return; const m = BOOK.map[u.t.name]; r.changes.forEach(ch => { const ci = u.t.c.head.indexOf(ch.column); if(ci >= 0){ put(u.t.name, XLSX.utils.encode_cell({r:u.x.n-1+m.r0,c:ci+m.c0}), ch.value, ch.why || "QC remark"); fixed.add(u.t.name+"|"+u.x.n); } }); });
+        (d.rows||[]).forEach(r => { const u = b.find(k=>k.id===r.id); if(!u) return;
+          (r.changes||[]).forEach(ch => { if(u.kind === "cell"){ const k = u.cells.find(c => c.h === ch.column); if(!k) return;
+              if(put(u.tab, k.h, k.v, ch.value, ch.why || "QC remark applied")) (ch.fixes||[]).forEach(n => { const f = u.fs[n-1]; if(f) fixed.add(f.tab+"|"+f.where+"|"+String(f.problem).slice(0,40)); }); return; }
+            const ci = u.t.c.head.indexOf(ch.column); if(ci < 0) return;
+            if(put(u.t.name, refOf(u.t.name, u.x.n - 1, ci), (u.x.r[ci]||""), ch.value, ch.why || "QC remark applied")) fixed.add(u.t.name+"|"+u.x.n); }); });
       }catch(e){ aiNote = e.message; break; } }
     // 3. What changed, what is still open, and the client's questions.
-    if(log.length === 1) log.push(["","","","","Nothing could be corrected automatically. See “Still to fix by hand”."]);
-    addSheet(wb, "QC changes", sheetOf(log, [26,8,60,60,34]));
-    const left = sh.findings.filter(f => !f.done && !/^B[56]$/.test(f.check) && !(f.check==="B1" && !aiNote) && !(f.src==="ai" && fixed.has(f.tab+"|"+((/^row (\d+)/.exec(f.where||"")||[])[1]))));
-    addSheet(wb, "Still to fix by hand", sheetOf([["Severity","Tab","Where","Problem","Do this"]].concat(left.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix])), [10,22,34,70,60]));
-    if(sh.questions && sh.questions.length) addSheet(wb, "Client questions", sheetOf(questionsAoa(), [6,60,24,50,60,50]));
-    downloadBytes(fileSafe(`${sh.client} ${sh.name} corrected`) + ".xlsx", XLSX.write(wb,{type:"array",bookType:"xlsx"}), XLSX_TYPE);
-    toast(`${plural(log.length-1,"cell","cells")} corrected. The tab “QC changes” lists each one.` + (aiNote ? " Some rows were not corrected: " + aiNote : ""));
+    const done = log.length - 1;
+    if(!done) log.push(["","","","","No cell could be corrected on its own. Every problem is on “Still to fix by hand”."]);
+    const left = sh.findings.filter(f => !f.done && !/^B[56]$/.test(f.check) && !(f.check==="B1" && !aiNote)
+      && !fixed.has(f.tab+"|"+f.where+"|"+String(f.problem).slice(0,40)) && !(f.src==="ai" && fixed.has(f.tab+"|"+((/^row (\d+)/.exec(f.where||"")||[])[1]))));
+    const adds = [{name:"QC changes", aoa:log, widths:[26,10,58,58,34]},
+      {name:"Still to fix by hand", aoa:[["Severity","Tab","Where","Problem","Do this"]].concat(left.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix])), widths:[11,22,34,66,58]}];
+    if(sh.questions && sh.questions.length) adds.push({name:"Client questions", aoa:questionsAoa(), widths:[6,56,24,48,56,48]});
+    btn.textContent = "Writing the file...";
+    const out = await xlsxEdit(BOOK.bytes, edits, adds);
+    downloadBytes(fileSafe(`${sh.client} ${sh.name} corrected`) + ".xlsx", out, XLSX_TYPE);
+    toast(`${plural(done,"cell","cells")} corrected, and ${plural(left.length,"problem is","problems are")} left for a person. Pictures, colours and every other tab are untouched.` + (aiNote ? " Some rows were not corrected: " + aiNote : ""));
   }catch(e){ setStatus("#reportStatus","The corrected file could not be built: " + e.message); }
   btn.disabled = false; btn.textContent = "Download corrected Excel"; }
 // A document, part by part: each part with remarks is rewritten by the AI, the rest is kept word for word.

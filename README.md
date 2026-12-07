@@ -61,6 +61,26 @@ that one checklist.
 
 A technical audit, a keyword sheet, a crawl export: these have no blog tracker and no content strategies. The tool says so ("A workbook of 25 tabs, with no blog tracker in it"), and every tab is sent to the AI whole, one unit per tab, with a brief guessed from the tabs themselves (technical audit, keyword research, performance report, schema, link building or meta tags). A tab that looks like a tracker but holds no blog rows is treated as an ordinary tab. Before this, such a workbook got the fixed rules only — spelling, brand name, URLs and duplicates — and the report said "The AI review did not run".
 
+## The corrected file
+
+After a check, **Download corrected Excel** gives back the team's own file, not a rebuilt copy.
+The file is opened as a zip, only the cells that change are rewritten, and every other byte is put
+back as it came — so screenshots, colours, charts, merged cells, formulas and the tabs nobody
+touched all survive. A rebuild through a spreadsheet library drops all of that, which is why the
+tool no longer does one.
+
+What gets corrected:
+
+- spelling and the brand name, written one way, in every tab
+- tracker rows the AI flagged: the meta title, meta description or URL cell is rewritten
+- on any other kind of tab, the AI is shown that tab's own cells with their grid references and the
+  QC remarks, and it says which cell to change and what to change it to
+
+Two tabs are added at the end: **QC changes**, one row per cell with before, after and why, and
+**Still to fix by hand**, every problem the AI could not fix on its own, with the step to take. If
+the client sent questions, those come as a third tab. Nothing is invented: a problem that needs a
+fact, a number or a link the tool does not have is left for a person.
+
 ## Client names
 
 A client typed two ways ("go stop" and "goSTOPS") would split its history. The client field corrects letter case by itself, suggests the existing client when a name is nearly the same, and the Clients page can merge one client into another.
