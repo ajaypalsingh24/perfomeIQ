@@ -42,11 +42,20 @@ Counts for the Dashboard are stored inside the run's `fails` column under keys t
 
 ## A checklist for each kind of deliverable
 
-Beside the universal checks, the tool carries a playbook per kind of file the team sends: technical SEO suggestions (T1-T7), keyword research (K1-K6), meta tags (M1-M8), content strategy (S1-S8), written content (D1-D7), a KPI or performance report (W1-W7), a root cause analysis (A1-A5) and a competitor analysis (V1-V5). They are listed in full on the Checklist page.
+The tool keeps a named checklist for every kind of file the team sends a client, built from the
+agency's own documents: a technical audit, keyword research, meta tags, a content strategy, written
+content, a KPI report, a root cause analysis, a competitor analysis, a weekly or monthly KPI tracker,
+a task or delivery tracker, a content tracker, and an off-page, Reddit or PR sheet. Every checklist
+is on the Checklist page, so anyone can read what the tool is going to look for before they run it.
 
-The kind is worked out from the file's own name, its tab names and its first rows, scored so that one passing mention does not decide it (`guessPlay` in `public/app.js`). The AI's own reading of the file can name it too. The user sees the answer on the file's card under "What kind of deliverable is this?" and can change it before running.
+The tool reads the file and picks the checklist that fits. A workbook is different: a Master SEP
+holds a task tracker, a KPI grid, a content tracker and an off-page sheet in one file, so **each tab
+is matched to its own checklist**, by the tab's name first and its rows second. Tabs that are
+background rather than a deliverable, such as Brand Info or NAP Details, get the usual checks only.
 
-The playbook's checks ride to the AI through the same channel as the team's own custom checks (`customChecks()`): the playbook takes up to 8 slots of the server's 12, the team's own take the rest. Codes and names live only in `public/app.js`, so a new playbook needs no server change.
+The picker above the Run button overrides all of it: pick a kind there and every tab is judged by
+that one checklist.
+
 
 ## A workbook that is not a blog tracker
 

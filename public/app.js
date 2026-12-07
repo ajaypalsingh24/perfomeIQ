@@ -430,6 +430,45 @@ const PLAYBOOKS = {
       ["A3","Each cause has an action, an owner and a date","Major","Every cause leads to a named action, a person and a date. A cause with no action is not an analysis."],
       ["A4","The data shown supports the conclusion","Critical","Read the tables and charts and check they actually say what the text claims. Flag a conclusion the data does not carry."],
       ["A5","What stops it happening again is written","Major","The document says what changes in the process, not only what will be fixed this time."]] },
+  weekly_kpi: { label:"Weekly or monthly KPI tracker", type:"performance_report", pick:"A weekly or monthly KPI tracker tab",
+    what:"The client's KPI grid: one row per metric, one column per week or month. Clicks, impressions, CTR and position, split into overall, branded and non-branded, often by city or page type, plus ranking counts and authority.",
+    tests:[
+      ["P1","Branded and non-branded add up to the overall","Critical","For each period, branded clicks plus non-branded clicks should come close to the overall clicks, and the same for impressions. Add them up yourself. A gap of more than a few per cent means a filter was wrong when the data was pulled."],
+      ["P2","CTR matches its own clicks and impressions","Critical","Work out clicks divided by impressions for every period and compare it with the CTR cell on that row. Flag any that do not match."],
+      ["P3","Ranking counts climb with the bucket, on the same base","Major","Keywords in the top 3 can never be more than the top 5, the top 5 never more than the top 10, and so on. The number after the slash is the keyword base: it should be the same across every period unless the sheet says the base changed. Flag a base that moves from one week to the next."],
+      ["P4","Every column names its period, and the periods run on","Major","Each week or month column carries its date range. The ranges should follow one another with no gap and no overlap, and should not run past today."],
+      ["P5","The month column matches the weeks inside it","Major","Clicks, impressions and traffic for a month should be close to its weeks added together. CTR and average position are averages, not sums: flag a month cell that looks like the weeks were added up instead."],
+      ["P6","The newest period is filled in","Major","The latest column has every metric the earlier columns have. A blank row in the newest week is the thing a client notices first."],
+      ["P7","Average position reads like a position","Minor","Position should be a number of 1 or more. A 0 or an empty cell means the keyword did not rank: say so, and never let it count as the best position."],
+      ["P8","Units and direction stay the same down a row","Minor","A percentage stays a percentage, a count stays a count, and a fall is not written in a way that reads like a rise."]] },
+  task_tracker: { label:"Task or delivery tracker", type:"other", pick:"A task tracker or delivery sheet",
+    what:"The running list of what the agency delivered to the client: a date, the task, the document link, a status on each side and a remark.",
+    tests:[
+      ["G1","Every row has its delivery date","Major","Each task says the day it was delivered. A row with no date cannot be billed or reported."],
+      ["G2","A task that named a document has its link","Critical","Where the task says a sheet, strategy, audit, report or document was shared, the link column has a working link, not an empty cell or the bare word Link."],
+      ["G3","Every row has a status","Major","Both status columns are filled: ours and the client's. A row left blank reads as not done."],
+      ["G4","A pending row says who it waits on and for what","Major","Pending, awaiting or on-hold rows name the side it is pending on and the thing that is awaited, such as content, publishing or approval."],
+      ["G5","The task name says what was delivered","Minor","A row reading only Done, Shared, Update or Call tells the client nothing. The name should say the deliverable and the page or brand it was for."],
+      ["G6","Dates run in order and sit in their month","Minor","Dates go forward down the sheet, and a row filed under a month carries a date in that month."],
+      ["G7","Nothing is listed twice","Minor","The same deliverable on the same date is not entered twice, and a revision is marked as a revision."]] },
+  content_tracker: { label:"Content tracker", type:"other", pick:"A content tracker sheet",
+    what:"The sheet that follows each page or blog from strategy to publishing: the page, its strategy link, who is writing, the content link, and the content and SEO QC columns.",
+    tests:[
+      ["N1","Every row names its page and its strategy","Critical","Each row has the page or blog name and the link to the strategy it was written from. Without the strategy there is nothing to QC the content against."],
+      ["N2","An assigned row has its content link","Major","Where a row says content is assigned, written or delivered, the content document link is there."],
+      ["N3","Both QC columns are filled before a row is called done","Critical","Content QC and SEO QC both have an answer on any row marked done, approved or good to go."],
+      ["N4","A row marked good to go has no open remark","Major","A remark asking for a change sitting on a row already approved means the change was never made. Flag the row."],
+      ["N5","Every row has a shared date in the right month","Minor","The date is filled and falls inside the month the row is listed under."],
+      ["N6","No page appears twice","Minor","The same page or blog is not tracked on two rows unless one is clearly marked a re-optimisation."]] },
+  offpage: { label:"Off-page, Reddit or PR tracker", type:"link_building", pick:"An off-page, Reddit or PR link sheet",
+    what:"The off-page sheet: threads, comments, guest posts or PR placements, with the live link, proof and status for each.",
+    tests:[
+      ["L1","Every live row has its live link","Critical","A row marked live, posted or done carries the actual link to the thread, comment or article. No link means it cannot be counted."],
+      ["L2","Every live row has its proof","Major","The screenshot or proof column is filled on live rows, so a removed comment can still be shown."],
+      ["L3","The count matches the comments written","Major","Where the row says how many comments were planned, that many are actually written out in the sheet."],
+      ["L4","Comments read like a person, not an advert","Major","Each comment answers the thread, mentions the brand the way a user would, and does not repeat the same sentence as another row. A comment that reads as a pitch gets the thread removed."],
+      ["L5","Each row names where it goes and where it stands","Major","The subreddit, site or publication is named, and the status says live, pending or rejected."],
+      ["L6","Nothing is repeated","Minor","The same thread, link or comment text is not used on two rows."]] },
   competitor: { label:"Competitor analysis", type:"other", pick:"A competitor analysis",
     what:"A competitor analysis: the client measured against named rivals on authority, keywords, content and share of voice.",
     tests:[
@@ -442,30 +481,55 @@ const PLAYBOOKS = {
 const PLAYC = {}; Object.values(PLAYBOOKS).forEach(p => p.tests.forEach(t => { PLAYC[t[0]] = {id:t[0],name:t[1],how:t[3],type:"ai",origin:"Core",on:true}; SEV[t[0]] = t[2]; }));
 // What kind of deliverable this is, from the file's own words. The most telling words win.
 const PLAY_SIGNS = [
+  ["weekly_kpi", /non.?branded|avg\.? ?(ctr|position)|average (ctr|position)|referring domains|domain rating|organic traffic|keywords in top|impressions.{0,12}(overall|branded)/i],
+  ["task_tracker", /delivered on|task completion|task tracker|status\s*-\s*\w+|doc link|gostops required|client required/i],
+  ["content_tracker", /content tracker|cs link|content doc link|content qc|seo qc|content assigned|good to go/i],
+  ["offpage", /subreddit|reddit|thread title|ss link|profile links|guest post|editorial link|anchor text|referring page/i],
   ["rca", /root cause|\brca\b|why did .{0,30}(drop|fall)|traffic drop analysis|incident report/i],
   ["performance_report", /weekly kpi|monthly kpi|week on week|month on month|\bwow\b|\bmom\b|performance summary|kpi tracker/i],
   ["competitor", /competitor analysis|share of voice|competitor set|domain rating|benchmark against|\bcompetitors?\b.{0,40}\b(analysis|comparison)\b/i],
   ["technical_audit", /technical (seo )?(suggestion|audit|recommendation|fix)|existing\s*[,|].{0,20}suggested|status code|canonical|hreflang|robots\.txt|crawl (budget|depth|error)|indexab|core web vital|broken link|redirect chain|schema markup|structured data|json.?ld|og:image|open graph|twitter card|alt text/i],
   ["content_strategy", /content strategy|content outline|writer brief|word limit|seo inputs|key takeaway|quick answer|outline matrix/i],
   ["meta_tags", /meta title/i],
-  ["keyword_research", /search volume|keyword difficulty|\bkd\b|topic bank|keyword research|seed keyword/i],
+  ["keyword_research", /search volume|keyword difficulty|\bkd\b|topic bank|keyword research|seed keyword|s\/v\b|keyword planner|sub ?category \(cluster\)/i],
   ["content", /meta description|\bh2\b|word count|internal link/i]
 ];
 // One passing mention is not what a file is about: each kind is scored by how often its words
 // turn up, and a word in the file's own name or headings counts for more. A thin winner claims nothing.
-function guessPlay(text){ const t = String(text||"").slice(0, 40000), head = t.slice(0, 1500);
+// A tab or a file usually says what it is in its own name, and that beats anything counted in the body.
+const PLAY_NAMES = [
+  ["content_tracker", /content tracker/i],
+  ["task_tracker", /task tracker|delivery tracker|deliverables?\b|task list/i],
+  ["weekly_kpi", /\bkpis?\b|week on week|month on month|\bwow\b|weekly report/i],
+  ["offpage", /off\s*-?\s*page|outreach|reddit|backlink|guest post|editorial link|pr link/i],
+  ["competitor", /competitor|share of voice/i],
+  ["keyword_research", /keyword (research|ranking|tracking|analysis)|\bkw\b|search volume/i],
+  ["content_strategy", /content strateg|\bcs sheet\b|outline/i],
+  ["meta_tags", /meta tag/i],
+  ["rca", /\brca\b|root cause/i],
+  ["technical_audit", /technical (seo )?(audit|suggestion|recommendation)|tech audit|site audit/i],
+  ["content", /\bblog qc\b|content qc/i]
+];
+// Tabs that are background, not a deliverable to judge: the usual checks are enough for these.
+const PLAY_NONE = /brand info|brand brief|questionnaire|nap details|^sitemaps?$|plan of action|roadmap|important doc|ppt bank|prompts? to track/i;
+// A name like "Sheet1" says nothing: read the rows instead of trusting it.
+const PLAY_BLAND = /^(sheet|tab|page|copy of sheet)\s*\d*$/i;
+function guessPlay(text, name){ const t = String(text||"").slice(0, 40000), head = t.slice(0, 1500);
+  if(name !== undefined && !PLAY_BLAND.test(String(name||"").trim())){ const nm = String(name||"").trim();
+    if(PLAY_NONE.test(nm)) return "";
+    const hit = PLAY_NAMES.find(p => p[1].test(nm)); if(hit) return hit[0]; }
   if(/meta\s*title/i.test(head) && /meta\s*desc/i.test(head) && /character|length|count/i.test(head) && !/content strategy|outline/i.test(t)) return "meta_tags";
   const count = (where, re) => (where.match(new RegExp(re.source, "gi")) || []).length;
   let best = "", top = 0;
   PLAY_SIGNS.forEach(sign => { const n = Math.min(20, count(t, sign[1])) + 3 * Math.min(3, count(head, sign[1])); if(n > top){ top = n; best = sign[0]; } });
   return top >= 3 ? best : ""; }
 const playOf = () => PLAYBOOKS[S.sheet.play] || null;
-const playTests = () => { const p = playOf(); return p ? p.tests.slice(0,8).map(t=>({code:t[0],name:t[1],how:t[3]})) : []; };
+const playTests = key => { const p = key === undefined ? playOf() : PLAYBOOKS[key]; return p ? p.tests.slice(0,8).map(t=>({code:t[0],name:t[1],how:t[3]})) : []; };
 // What the tool will tell the AI this file is, offered to the user to correct before the run.
-function playPicker(){ const p = S.sheet.play || "";
+function playPicker(){ const p = S.sheet.play || "", book = S.sheet.kind === "book";
   return `<label class="small" style="max-width:420px">What kind of deliverable is this?
     <select id="playPick" data-act="playPick">${[["","Let the tool decide"]].concat(Object.entries(PLAYBOOKS).map(([k,v])=>[k,v.pick])).map(o=>`<option value="${o[0]}" ${p===o[0]?"selected":""}>${esc(o[1])}</option>`).join("")}</select>
-    <span class="small muted">${p ? `${plural(PLAYBOOKS[p].tests.length,"extra check runs","extra checks run")} for ${esc(PLAYBOOKS[p].label)}, on top of the usual ones.` : "Nothing extra runs: the tool could not tell what kind of file this is. Pick one and it will check for that too."}</span></label>`; }
+    <span class="small muted">${p ? `${plural(PLAYBOOKS[p].tests.length,"extra check runs","extra checks run")} for ${esc(PLAYBOOKS[p].label)}${book ? ", on every tab" : ""}, on top of the usual ones.` : book ? "Each tab is judged on its own: a task tracker by the tracker checks, a KPI tab by the KPI checks. Pick one to use the same checklist for every tab." : "The tool reads the file and picks the checklist that fits."}</span></label>`; }
 const SEVP = {Critical:"crit",Major:"warn",Minor:"neutral"};
 // Where each built-in check sits in the agency's QC rule list.
 const RULE = {C1:"SE02",C2:"SE20",C3:"SE21",C4:"EV08",C5:"ST14",C6:"SE14",C7:"EV01",C8:"SE23",C9:"ST02",C10:"DT03",C11:"SE19"};
@@ -738,9 +802,9 @@ function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"}), map 
   wb.SheetNames.forEach(n => { const rg = wb.Sheets[n]["!ref"] ? XLSX.utils.decode_range(wb.Sheets[n]["!ref"]) : {s:{r:0,c:0}}; map[n.trim()] = {sheet:n,r0:rg.s.r,c0:rg.s.c}; }); BOOK = {bytes, map};
   return wb.SheetNames.map(n => { const aoa = wsAoa(wb.Sheets[n], base).map(r=>r.map(c=>String(c==null?"":c))); return {name:n.trim(),aoa,kind:tabKind(aoa),count:0}; }).filter(t=>t.aoa.some(r=>r.some(c=>c.trim()))); }
 function setBook(tabs, extra){ const sh = S.sheet;
-  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null,play:""}, extra||{});
+  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"book",tabs,findings:null,rows:[],results:null,mode:"",runId:null,playSet:false,play:""}, extra||{});
   trackerRows();
-  S.sheet.play = S.sheet.play || guessPlay(`${S.sheet.name||""}\n${tabs.map(t=>t.name).join(" | ")}\n` + tabs.map(t=>(t.aoa||[]).slice(0,4).map(r=>r.join(" | ")).join("\n")).join("\n"));
+  S.sheet.play = ""; S.sheet.playSet = false; // each tab is matched to its own checklist when the QC runs
   S.importNote = ""; }
 // The rows of each tracker tab, with the columns that say what a blog is.
 function trackerRows(){ const col = (head,re,not) => head.findIndex(h=>re.test(h) && !(not && not.test(h)));
@@ -862,13 +926,18 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     await Promise.all([worker(), worker(), worker()]); phase = ""; show();
     if(lost) aiError = (aiError ? aiError + " " : "") + `The AI could not read ${lost} of ${strat.length} strategies.`; }
   if(sheets.length){ let next = 0, seen = 0, lost = 0;
-    const tbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(),context:"",
+    // A workbook holds different kinds of tab: a task tracker, a KPI grid, a content tracker. Unless the
+    // person picked one kind for the whole file, every tab is judged by the checklist that fits that tab.
+    sheets.forEach(u => { u.play = sh.playSet ? sh.play : guessPlay(u.text, u.tab); });
+    const batches = []; Object.values(sheets.reduce((g,u) => { (g[u.play||"-"] = g[u.play||"-"] || []).push(u); return g; }, {}))
+      .forEach(g => { for(let i = 0; i < g.length; i += 3) batches.push(g.slice(i, i + 3)); });
+    const tbaseOf = pb => ({step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(pb && pb.key),context:"",
       covered:"Spelling of common words, how the brand name is written, and the shape of URLs.",
-      plan:{type:(playOf()||{}).type || sheetType(sheets), label:(playOf()||{}).label || "One tab of a client spreadsheet",
-        what:`${(playOf()||{}).what || ""} Each item here is one tab of the workbook, written out row by row with the columns separated by a vertical bar. The first lines are usually the column headings.`.trim(),
-        focus:["Numbers, counts and dates are right and agree with each other and with the headings","Every recommendation is specific, safe to act on, and matches what its own row says","Brand, product, page and client names are correct","No placeholder, note to self or half-finished cell is left in","Column headings say what the column really holds","Nothing the tab is for is missing from it"]}};
-    const worker = async () => { while(next < sheets.length){ const b = sheets.slice(next, next += 3); phase = `AI is reading the tabs: ${seen} of ${sheets.length}`; show();
-        try{ const d = await api.fn("qc", Object.assign({units:b.map((u,i)=>({id:i+1,label:u.tab,text:u.text}))}, tbase));
+      plan:{type:(pb||{}).type || sheetType(sheets), label:(pb||{}).label || "One tab of a client spreadsheet",
+        what:`${(pb||{}).what || ""} Each item here is one tab of the workbook, written out row by row with the columns separated by a vertical bar. The first lines are usually the column headings.`.trim(),
+        focus:["Numbers, counts and dates are right and agree with each other and with the headings","Every recommendation is specific, safe to act on, and matches what its own row says","Brand, product, page and client names are correct","No placeholder, note to self or half-finished cell is left in","Column headings say what the column really holds","Nothing the tab is for is missing from it"]}});
+    const worker = async () => { while(next < batches.length){ const b = batches[next++]; phase = `AI is reading the tabs: ${seen} of ${sheets.length}`; show();
+        try{ const d = await api.fn("qc", Object.assign({units:b.map((u,i)=>({id:i+1,label:u.tab,text:u.text}))}, tbaseOf(PLAYBOOKS[b[0].play] && Object.assign({key:b[0].play}, PLAYBOOKS[b[0].play]))));
           if(d.mode !== "ai"){ lost += b.length; if(d && d.aiError) aiError = d.aiError; }
           else d.results.forEach(o => { const u = b[Number(o.id)-1]; if(u) (o.remarks||[]).slice(0,6).forEach(m => F.push({sev:WEIGHT[m.severity]?m.severity:"Major",tab:u.tab,where:m.where||"",problem:m.problem,fix:m.fix,check:m.check||"Q2",src:/^R/.test(m.check||"")?"rule":"ai",done:false,kind:"other"})); });
         }catch(e){ lost += b.length; aiError = e.message; } seen += b.length; extra += b.length; } };
@@ -1012,7 +1081,7 @@ function formatFindings(){ const sh = S.sheet, f = sh.src && sh.src.format, x = 
   const place = f.kind==="Word" ? "page header" : "slide master or first slide";
   note("R6", !f.images, !f.images ? `This ${f.kind} file has no logo or image anywhere.` : !f.logo ? `No logo was found in the ${place}. The file has ${plural(f.images,"image","images")} elsewhere.` : "", f.images ? `Check the logo is on the first page, and add it to the ${place} if your template has it there.` : "Add your logo, and the client's if your template has it.", f.images ? "Minor" : "Major");
   note("R7", false, f.fonts.length > 3 ? `${f.fonts.length} different fonts are used: ${f.fonts.slice(0,6).join(", ")}.` : "", "Use the template's one or two fonts throughout.", "Minor"); }
-const customChecks = () => playTests().concat(S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,4).map(c=>({code:c.id,name:c.name,how:c.how})));
+const customChecks = key => playTests(key).concat(S.checks.filter(c=>c.on && c.origin!=="Core").slice(0,4).map(c=>({code:c.id,name:c.name,how:c.how})));
 const questionsAoa = () => [["No.","Client question","About","Why they would ask","Answer to have ready","Change in the file"]].concat((S.sheet.questions||[]).map((q,i)=>[i+1,q.question,q.about,q.why,q.answer,q.fix]));
 function sheetOf(aoa, widths){ const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = widths.map(w=>({wch:w})); return ws; }
 function addSheet(wb, name, ws){ const i = wb.SheetNames.indexOf(name); if(i >= 0){ wb.SheetNames.splice(i,1); delete wb.Sheets[name]; } XLSX.utils.book_append_sheet(wb, ws, name); }
@@ -1091,7 +1160,7 @@ function mergePlan(ai, src){ const g = guessPlan(src); if(!ai) return g; if(src.
 const linksLost = src => src && src.type==="table" && src.head.some((h,i) => /link|\burl\b|\bdoc\b|\bcs\b|strategy|brief|reference/i.test(h) && src.body.some(r=>r[i]) && !colHasLink(src,i));
 const docSrc = (title, text) => ({type:"doc",title,text:text.slice(0,120000),headings:text.slice(0,120000).split("\n").filter(l=>/^H[1-6]: /.test(l)).map(l=>l.replace(/^H\d: /,"")),words:text.split(/\s+/).filter(Boolean).length,truncated:text.length>120000});
 function setAny(src, extra){ const sh = S.sheet;
-  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null,play:""}, extra||{});
+  S.sheet = Object.assign({client:sh.client,name:sh.name,baseUrl:"",link:"",sample:false,kind:"any",src,plan:null,planState:"",note:"",rows:[],results:null,mode:"",runId:null,playSet:false,play:""}, extra||{});
   S.importNote = ""; buildUnits();
   S.sheet.play = S.sheet.play || guessPlay(`${S.sheet.name||""}\n` + S.sheet.rows.slice(0,60).map(r=>`${r.label||""} ${r.text||""} ${(r.cells||[]).map(c=>c.h+" "+c.v).join(" ")}`).join("\n")); }
 function afterImport(){ if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.planState!=="working") understand(); else render(); }
@@ -1119,7 +1188,7 @@ async function understand(){ const sh = S.sheet, src = sh.src; if(!src) return; 
     plan = d && d.plan; }catch(e){ /* fall back to the column names */ }
   if(S.sheet !== sh) return; // something else was loaded meanwhile
   sh.plan = mergePlan(plan, src); sh.planState = plan ? "ai" : "rules"; buildUnits();
-  if(!sh.play && sh.plan && PLAYBOOKS[sh.plan.type]) sh.play = sh.plan.type;
+  if(!sh.play && sh.plan && PLAYBOOKS[sh.plan.type]){ sh.play = sh.plan.type; sh.playSet = false; }
   render(); }
 const isParts = sh => Boolean(sh.rows[0] && sh.rows[0].text != null);
 const unitWords = sh => isParts(sh) ? ["part","parts"] : ["row","rows"];
@@ -1615,7 +1684,7 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
-  if(t.id==="playPick"){ S.sheet.play = t.value; render(); return; }
+  if(t.id==="playPick"){ S.sheet.play = t.value; S.sheet.playSet = !!t.value; render(); return; }
   if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
   else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }
