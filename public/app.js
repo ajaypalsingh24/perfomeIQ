@@ -15,6 +15,87 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  // The deliverable checklists: what to change in the way the work is made, not in one file.
+  T1:"Findings are written from a crawl export without the page beside them. Make the URL a required column, filled while the finding is written.",
+  T2:"Issues are copied from the tool's own wording. Add an \u201cEvidence\u201d column: the tag, the line or the number as it is on the page.",
+  T3:"The audit stops at naming the problem. Make \u201cHow to fix\u201d a required column, written by whoever found the issue.",
+  T4:"The fix is written for an SEO, not a developer. Agree a rule: name the file, the template or the tag, and the exact value to put there.",
+  T5:"The sheet is built once and never re-opened. Re-check the live page before delivery and mark anything already fixed.",
+  T6:"Recommendations are written from habit, not from this site. Require a one-line reason tied to the client's own setup for anything structural.",
+  T7:"Everything is filed in crawl order. Add a priority column and sort by it before the file goes out.",
+  K1:"Volumes are pasted from different exports on different days. Agree one tool, one country and one date, and put all three at the top of the sheet.",
+  K2:"The list is pulled and shipped. Add a de-duplication pass before the sheet is shared.",
+  K3:"Keywords are collected without asking what the searcher wants. Add an intent column and fill it while the keyword is added.",
+  K4:"Keywords are listed with no page in mind. Make the target URL a required column, so the writer is not left guessing.",
+  K5:"Research is handed over as a long list. Group into clusters as part of the research, not as an afterthought.",
+  K6:"Keywords are kept because the tool returned them. Add a relevance check: would this client's buyer type it?",
+  M1:"Titles are written in a cell with no counter. Put the character count in a formula column beside every title and description.",
+  M2:"Tags are written from the keyword sheet, not from the page. Open the page while writing the tag.",
+  M3:"The same template is reused across pages. Check for duplicates before sending, with a formula column.",
+  M4:"The keyword is left to the writer's memory. Put the target keyword in the row, next to the tag being written.",
+  M5:"Descriptions are written as summaries. Agree one rule: every description ends in a reason to click.",
+  M6:"Brand placement is decided per title. Agree one house rule for where the brand goes, and write it at the top of the sheet.",
+  M7:"Tags are written for pages nobody confirmed. Paste the live URL and open it before the row is filled.",
+  M8:"Tags are typed straight into the sheet. Paste as plain text, and check for curly quotes and doubled spaces before sending.",
+  S1:"The strategy is written before the live search results are looked at. Make a SERP check the first step, with the queries recorded.",
+  S2:"Outlines are assembled from competitor headings. Require that every H2 maps to a keyword or a question in the sheet.",
+  S3:"The URL is left for the writer or the CMS. Decide it in the strategy and record it.",
+  S4:"Meta tags are treated as a later task. Fill them in the strategy, while the angle is fresh.",
+  S5:"Internal links are added after publishing, if at all. Name the pages to link to and from in the strategy itself.",
+  S6:"References are collected while reading and never cleaned. Check each link opens and is the one meant, before handing over.",
+  S7:"The brief says what to write but not how long or in what shape. Add word count and format to the template.",
+  S8:"Writers are told the topic, not the job. Add a one-line purpose for the page to every strategy.",
+  D1:"Content is written from the topic, not the brief. Put the brief's heading list beside the draft during the SEO QC.",
+  D2:"Keywords are added at the end. Check the first hundred words during the write, not after.",
+  D3:"Headings are styled by eye in the document. Agree that levels are set with real heading styles and checked before QC.",
+  D4:"Links are added as the writer remembers them. Make internal links a line in the brief and tick them off.",
+  D5:"Numbers are carried over from research without a source. Require a source link beside any figure, in a comment or a column.",
+  D6:"Claims about the client are written from memory. Keep a one-page brand fact sheet and check claims against it.",
+  D7:"The draft is delivered without the search result in view. Compare the draft against the top results one last time before sign-off.",
+  W1:"Figures are pasted without their dates. Put the period in the column heading, not in a note.",
+  W2:"Several tools feed one sheet. Name the source in the row or the heading, every time.",
+  W3:"Totals are typed in rather than calculated. Use formulas, so a corrected row corrects the total too.",
+  W4:"Comparison periods drift between sections. Fix the comparison at the top of the sheet and reference it everywhere.",
+  W5:"The report is built before all the data is in. Agree a cut-off and do not send a report with a blank the client will see.",
+  W6:"Numbers are reported without reading them. Require a line of explanation on any movement past an agreed size.",
+  W7:"The summary is written separately from the tabs. Build the summary from the tab cells, not by retyping.",
+  A1:"The analysis starts from a theory. Require the drop to be stated in numbers, with dates, before any cause is written.",
+  A2:"One cause is picked and the rest are skipped. List what was ruled out and how, as part of the document.",
+  A3:"The cause is named but not shown. Attach the evidence beside each cause.",
+  A4:"The document ends with the diagnosis. Add owners and dates to every action before it is sent.",
+  A5:"The same incident can happen again. Add a prevention line: what in the process changes.",
+  V1:"The competitor set is assumed. Agree the set with the client and record why each one is in it.",
+  V2:"Competitors are compared on whatever each tool returns. Fix the metric list and the date, and apply both to every competitor.",
+  V3:"Analysis is left as a table. Require a short written takeaway under each comparison.",
+  V4:"Comparisons are made without checking the two things are alike. Note the size or category difference beside the number.",
+  V5:"The report describes rivals and stops. Every finding ends in something this client should do.",
+  P1:"Branded and non-branded are pulled with different filters. Save the filters and reuse them every week.",
+  P2:"CTR is typed in rather than worked out. Make it a formula on clicks and impressions.",
+  P3:"The keyword base changes without a note. Fix the tracked list, and when it changes, say so in the sheet.",
+  P4:"Columns are added without their dates. Put the date range in the column heading when the column is made.",
+  P5:"Monthly cells are filled by adding the weeks. Pull the month from the source, and average rates instead of adding them.",
+  P6:"The newest column is filled in parts as data arrives. Agree a day when the week is complete and fill it in one go.",
+  P7:"A keyword that does not rank is recorded as a zero. Agree one way to write it, and never let it count as the best position.",
+  P8:"Units are set per cell. Format the whole row once, and keep one direction for a rise and a fall.",
+  G1:"Rows are added when the work is remembered, not when it is delivered. Fill the row the day it goes out.",
+  G2:"The link is meant to be added later. Make the link part of adding the row, not a second pass.",
+  G3:"Status is updated only when someone asks. Review the open rows on a fixed day each week.",
+  G4:"Pending is used as a parking space. Agree that every pending row names a side and a thing awaited.",
+  G5:"Tasks are named for the team, not the client. Write the row the way the client would read it.",
+  G6:"Rows are added at the bottom whenever. Sort by date before the tracker is shared.",
+  G7:"A revision is logged as a new delivery. Mark revisions as revisions, on the original row or clearly labelled.",
+  N1:"Rows are opened before the strategy exists. Do not add a row until the strategy link is there.",
+  N2:"The content link lives in a chat message. Paste it into the tracker when the writer delivers.",
+  N3:"QC columns are filled at the end, in bulk. Fill each one when that check is actually done.",
+  N4:"Approval and remarks live in separate heads. Agree that no row is approved while a remark is open on it.",
+  N5:"Dates are filled from memory at month end. Fill the date on the day.",
+  N6:"The same page is tracked twice by two people. Search the tracker before adding a row.",
+  L1:"The link is captured in a screenshot but not the sheet. Paste the URL at the moment of posting.",
+  L2:"Proof is taken only when something goes wrong. Make the screenshot part of posting, every time.",
+  L3:"The plan says a number and the work drifts. Check the count against the sheet before marking the row live.",
+  L4:"Comments are written in a batch, away from the thread. Write each one with the thread open, and read it back as a user.",
+  L5:"Rows are filled in a hurry at the end of the month. Make the place and the status required before the row is saved.",
+  L6:"Text is reused across threads to save time. Keep a list of what has been used and check against it.",
   C1:"Flags are being raised without opening the live page. Make a page screenshot or heading list a required column in the QC template.",
   C2:"Recommendations are written without a traffic check. Add Search Console clicks to the template and require sign-off for any Draft, noindex or delete action.",
   C3:"Recommendations default to the heaviest fix. Add a severity column and a rule that the smallest fix that solves the issue goes first.",
@@ -843,9 +924,22 @@ function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k)
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
 const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
 const bookState = () => { const sh = S.sheet; return {kind:"book",play:sh.play||"",findings:sh.findings,tabs:sh.tabs.map(t=>({name:t.name,kind:t.kind,count:t.count||0})),mode:sh.mode||"",aiError:sh.aiError||"",questions:sh.questions||[],brief:sh.brief||null,pageNote:sh.pageNote||"",approvals:sh.approvals||{},qc:sh.qc||{}}; };
+// The same wording on many tabs is one problem with a list of tabs, not a card each: without this
+// a single repeated remark fills the whole "Fix these first" list and hides everything else.
+// Every tab a finding was found on: a grouped one carries the list, a plain one just its own.
+const findingTabs = f => (f.tabs && f.tabs.length) ? f.tabs : (f.tab ? [f.tab] : []);
+function sameAcrossTabs(F){ const by = {}, out = [];
+  F.forEach(f => { const k = `${f.sev}|${f.check||""}|${String(f.problem||"").toLowerCase().replace(/\s+/g," ").slice(0,70)}`; (by[k] = by[k] || []).push(f); });
+  Object.values(by).forEach(g => { const tabs = [...new Set(g.map(f=>f.tab).filter(Boolean))];
+    if(g.length < 3 || tabs.length < 3){ out.push(...g); return; }
+    const shown = tabs.slice(0,4).join(", ") + (tabs.length > 4 ? ` and ${tabs.length - 4} more` : "");
+    out.push(Object.assign({}, g[0], {tab:`${tabs.length} tabs`, where:shown, rows:[], tabs,
+      fix:(g[0].fix || "") + (g[0].fix ? " " : "") + `Fix it on all ${tabs.length} tabs.`})); });
+  return out; }
+
 async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ setStatus("#gateStatus","This is a saved report. Load the file again to run a new check."); return; }
   if(!sh.client){ setStatus("#gateStatus","Enter the client name at the top first. It is also how the tool knows the brand name."); const c = $("#impClient"); if(c) c.focus(); return; }
-  setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; const F = bookRules(), units = [];
+  setStatus("#gateStatus",""); btn.disabled = true; btn.textContent = "Running..."; let F = bookRules(), units = [];
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const c = t.c, cols = [c.iT,c.iMT,c.iMD,c.iS,c.iP].filter(i=>i >= 0);
     t.rows.forEach(x => units.push({tab:t.name,id:units.length+1,n:x.n,label:(x.r[c.iT]||"").trim().slice(0,120),cells:cols.map(i=>({h:c.head[i],v:(x.r[i]||"").trim().slice(0,400),role:""})).filter(k=>k.v)})); });
   const n = units.length, batches = []; for(let i = 0; i < n; i += 5) batches.push(units.slice(i,i+5));
@@ -929,10 +1023,10 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const rank = {Critical:0,Major:1,Minor:2}; F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
+  const rank = {Critical:0,Major:1,Minor:2}; F = sameAcrossTabs(F); F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
   sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; sh.approvals = {}; sh.qc = {}; S.reportFilter = "all"; S.allOpen = false;
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
-    const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, bad = new Set(F.map(f=>f.tab+"|"+f.where.split(" · ")[0])).size, cleared = !bookOpen();
+    const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, spots = new Set(); F.forEach(f => findingTabs(f).forEach(t => spots.add(t + "|" + String(f.where||"").split(" · ")[0]))); const bad = spots.size, cleared = !bookOpen();
     const meta = runMeta(F.length), row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails:Object.assign({}, fails, meta),cleared,mode,results:bookState(),by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,meta:metaOf(meta),cleared,mode,by:S.user.name,at:""});
   }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
@@ -976,7 +1070,7 @@ const itemRows = f => (f.rows && f.rows.length) ? f.rows : ((String(f.where||"")
 // Score = the share of items (each blog in a tracker, each other tab) with no open critical or major finding.
 function bookScore(){ const sh = S.sheet, total = sh.tabs.reduce((s,t)=>s+(t.kind==="tracker" ? (t.count||0) : 1),0), bad = new Set();
   sh.findings.forEach(f => { if(f.done || f.sev==="Minor") return; const rows = itemRows(f);
-    if(f.items && f.items.length) f.items.forEach(k=>bad.add(k)); else if(rows.length) rows.forEach(n=>bad.add(f.tab+"#"+n)); else bad.add(f.tab); });
+    if(f.items && f.items.length) f.items.forEach(k=>bad.add(k)); else if(rows.length) rows.forEach(n=>bad.add(f.tab+"#"+n)); else findingTabs(f).forEach(t=>bad.add(t)); });
   const hit = Math.min(bad.size,total);
   return {score: total ? Math.round(100*(1-hit/total)) : null, clean: total-hit, total}; }
 function briefHtml(){ const sh = S.sheet, b = sh.brief;

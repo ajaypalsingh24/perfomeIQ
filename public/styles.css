@@ -393,3 +393,5 @@ button.sevt:disabled{opacity:1;cursor:default} button.sevt:disabled b{color:var(
 
 input[type="radio"]{width:auto;accent-color:var(--accent);margin:0}
 label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
+/* an element the app hides stays hidden, whatever display rule it also carries */
+[hidden]{display:none !important}
