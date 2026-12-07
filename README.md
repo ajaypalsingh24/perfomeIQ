@@ -40,6 +40,10 @@ When a client catches an error the gate missed, you add it as a new check and it
 
 Counts for the Dashboard are stored inside the run's `fails` column under keys that start with `_` (`_f` found, `_c` critical, `_m` major, `_n` minor, `_v` to verify, `_s` sign-offs), so no database change is needed.
 
+## A workbook that is not a blog tracker
+
+A technical audit, a keyword sheet, a crawl export: these have no blog tracker and no content strategies. The tool says so ("A workbook of 25 tabs, with no blog tracker in it"), and every tab is sent to the AI whole, one unit per tab, with a brief guessed from the tabs themselves (technical audit, keyword research, performance report, schema, link building or meta tags). A tab that looks like a tracker but holds no blog rows is treated as an ordinary tab. Before this, such a workbook got the fixed rules only — spelling, brand name, URLs and duplicates — and the report said "The AI review did not run".
+
 ## Client names
 
 A client typed two ways ("go stop" and "goSTOPS") would split its history. The client field corrects letter case by itself, suggests the existing client when a name is nearly the same, and the Clients page can merge one client into another.

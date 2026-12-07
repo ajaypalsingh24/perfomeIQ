@@ -22,7 +22,31 @@ const PROCFIX = {
   C4:"Rows reach review without proof. Block the sheet from review until every row has a readable URL or its own evidence.",
   C5:"Rows are flagged without a next step. Make the recommendation column mandatory.",
   C6:"Overlap is handled without comparing rankings. Add both URLs' positions to the row before recommending which one to keep.",
-  C7:"Sheets include URLs that no longer load. Re-crawl the URL list on the day the sheet is sent, not the day it was started."
+  C7:"Sheets include URLs that no longer load. Re-crawl the URL list on the day the sheet is sent, not the day it was started.",
+  Q1:"Brand and product names are typed from memory. Put the client's official names, the right website and the words they will not accept into the client notes, and copy from there instead of retyping.",
+  Q2:"Numbers reach the file without a source. Make every figure carry the tool and the date it came from, in the file, before it goes to review.",
+  Q3:"The file is written from the plan, not from the page. Open the live page while filling the row in, and re-check any row older than a week before sending.",
+  Q4:"The SEO judgement is left to whoever is writing. Agree the rule once per client, for lengths, heading order and linking, and put it in the QC template.",
+  Q5:"The brief is read at the start and not again. Keep it open beside the file and tick each requirement off as it is met.",
+  Q6:"Advice is written without checking what the change would cost. Require the current traffic and a named next step on every recommendation.",
+  Q7:"Rows are filled in a hurry near the deadline. Make the file fail its own check while a required column is still blank.",
+  Q8:"Nobody reads the file again after writing it. Run a spell check and read it end to end once before review.",
+  R1:"Links are pasted without being opened. Set the sharing on every linked file to anyone with the link, and click each one before sending.",
+  R2:"Keywords are chosen and then never checked against the finished work. Match the keyword list to the content before the file leaves.",
+  R3:"Placeholders survive to delivery. Search the file for TBD, lorem, XX and the template's own wording before review.",
+  R4:"Word count is never measured against the brief. Put the brief's limit and the real count side by side in the file.",
+  R5:"Lengths are eyeballed. Add a character count beside the title and the description, so a long one is visible while it is being written.",
+  R6:"The template is copied without the client's branding. Keep one master template per client with the logo and fonts already in it.",
+  R7:"Text is pasted in from other documents with its own styling. Paste as plain text, then apply the template's styles.",
+  B1:"Lengths are eyeballed. Add a character count column that fills itself, so a long title is visible while it is being written.",
+  B2:"Published links are pasted in bulk at the end of the month. Paste each link the day the blog goes live, and open it once to confirm it is the right post.",
+  B3:"URLs are typed by hand or copied out of a browser bar. Copy the final path from the CMS, and agree one rule for trailing slashes.",
+  B4:"The same topic is added twice because nobody searches the sheet first. Search the tracker for the keyword before adding a row.",
+  B5:"The mistake is in the template the strategies are copied from. Fix the master template, not only the file in hand.",
+  B6:"There is no agreed spelling of the brand. Write it once in the client notes and use that spelling everywhere.",
+  B7:"The sheet is filled when the work is planned, not when it goes live. Re-check the live page after publishing and correct the row.",
+  B8:"The status column is ticked before the work is checked. Only let the status be set after the QC has passed.",
+  B9:"Two people pick topics from the same keyword list. Keep one keyword map per client, and mark a keyword as taken when a blog is assigned."
 };
 let api = null;
 let S = { user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
@@ -225,7 +249,7 @@ V.failures = () => { const pf = processFailures();
   return `
   <p class="muted" style="max-width:70ch">When the same check fails in three or more checks for one client, the cause is the process, not one person's mistake. Each one gets a fix and a status.</p>
   ${pf.length ? `<div class="grid g2">${pf.map(p=>{const st=S.proc[p.key]||"Open";return `<div class="card verdict ${st==="Fixed"?"pass":st==="Fix agreed"?"fix":"false_flag"}"><div class="row" style="align-items:flex-start"><div><h2>${esc(p.check.name)}</h2><span class="small muted"><i class="dot" style="background:${cColor(p.client)}"></i> ${esc(p.client)}</span></div><label style="min-width:130px">Status<select data-proc="${esc(p.key)}" id="pr-${esc(p.check.id)}-${S.clients.indexOf(p.client)}">${["Open","Fix agreed","Fixed"].map(s=>`<option ${s===st?"selected":""}>${s}</option>`).join("")}</select></label></div>
-    <div class="row" style="justify-content:flex-start;gap:22px"><span><b class="num" style="font:700 22px var(--display)">${p.runs} of ${p.of}</b><br><span class="small muted">checks failed</span></span><span><b class="num" style="font:700 22px var(--display)">${p.rows}</b><br><span class="small muted">problems</span></span></div>
+    <div class="row" style="justify-content:flex-start;gap:22px"><span><b class="num" style="font:700 22px var(--display)">${p.runs} of ${p.of}</b><br><span class="small muted">checks it failed in</span></span><span><b class="num" style="font:700 22px var(--display)">${p.rows}</b><br><span class="small muted">problems</span></span></div>
     <p class="small"><b>Likely cause and fix.</b> ${esc(PROCFIX[p.check.id] || "This error keeps coming back after it was first caught. Add the check to the QC template so it is done before the sheet reaches review.")}</p></div>`}).join("")}</div>` : `<div class="card"><p class="muted">No check has failed three times for the same client.</p></div>`}`;
 };
 
@@ -585,6 +609,14 @@ const BOOK_CHECKS = {B8:"Status in the sheet matches the findings",B9:"One keywo
 Object.keys(BOOK_CHECKS).forEach(id => { ANYC[id] = {id,name:BOOK_CHECKS[id],how:"",type:"rule",origin:"Core",on:true}; });
 Object.assign(SEV, {B8:"Major",B9:"Minor",B7:"Major",B1:"Minor",B2:"Critical",B3:"Minor",B4:"Major",B5:"Major",B6:"Major"});
 const KIND_SAY = {tracker:"Tracker",strategy:"Strategies",ideas:"Idea lists",other:"Other tabs"};
+// What a workbook's own tabs are about, so the AI is briefed on the right kind of work.
+const SHEET_TYPE = [[/status code|redirect|canonical|indexab|noindex|robots\.txt|sitemap|crawl|core web|hreflang|broken link|page speed/i,"technical_audit"],
+  [/search volume|keyword difficulty|\bkd\b|seed keyword/i,"keyword_research"],
+  [/impression|\bctr\b|avg\.? ?pos|average position|clicks|sessions|bounce/i,"performance_report"],
+  [/schema|json.?ld|structured data|rich result/i,"schema"],
+  [/backlink|referring domain|anchor text|guest post/i,"link_building"],
+  [/meta title|meta desc/i,"meta_tags"]];
+const sheetType = us => { const h = us.map(u=>u.tab + " " + u.text.slice(0,600)).join(" "); return (SHEET_TYPE.find(x=>x[0].test(h)) || [0,"other"])[1]; };
 function tabKind(aoa){ const h = aoa.slice(0,3).map(r=>r.join(" | ")).join(" | ").toLowerCase();
   return /meta\s*title/.test(h) && /publish|url|slug/.test(h) ? "tracker" : /content outline|word limit|seo inputs/.test(h) ? "strategy" : /keyword/.test(h) && /idea|title|topic|cs link/.test(h) ? "ideas" : "other"; }
 function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"}), map = {};
@@ -597,7 +629,9 @@ function setBook(tabs, extra){ const sh = S.sheet;
 function trackerRows(){ const col = (head,re,not) => head.findIndex(h=>re.test(h) && !(not && not.test(h)));
   S.sheet.tabs.forEach(t => { if(t.kind !== "tracker" || !t.aoa){ if(t.kind !== "tracker" && t.aoa) t.count = 1; return; } const hi = Math.max(0, t.aoa.findIndex(r=>/meta\s*title/i.test(r.join("|")))), head = t.aoa[hi].map(c=>c.trim());
     t.c = {hi, head, iT:col(head,/t+itle|ttile|topic|blog name/i,/meta|check|tag/i), iMT:col(head,/meta\s*title/i,/check/i), iMD:col(head,/meta\s*desc/i,/check/i), iS:col(head,/url structure|slug|permalink/i), iP:col(head,/publish/i,/date/i), iTC:col(head,/title\s*check/i), iMC:col(head,/desc\w*\s*check/i)};
-    t.rows = t.aoa.map((r,i)=>({r,n:i+1})).slice(hi+1).filter(x=>t.c.iT >= 0 && (x.r[t.c.iT]||"").trim()); t.count = t.rows.length; }); }
+    t.rows = t.aoa.map((r,i)=>({r,n:i+1})).slice(hi+1).filter(x=>t.c.iT >= 0 && (x.r[t.c.iT]||"").trim()); t.count = t.rows.length;
+    if(!t.count){ t.kind = "other"; t.rows = null; t.count = 1; } // a tracker with no blogs in it is just another tab
+  }); }
 const rowList = ns => ns.length === 1 ? `row ${ns[0]}` : `rows ${ns.slice(0,8).join(", ")}${ns.length > 8 ? ` and ${ns.length-8} more` : ""}`;
 const tabList = ns => ns.slice(0,2).join(", ") + (ns.length > 2 ? ` and ${ns.length-2} more` : "");
 // The ways the brand name is written in running text, most common first: [[form, {n, tabs}]].
@@ -638,11 +672,11 @@ function bookRules(){ const sh = S.sheet, F = [], add = (check,tab,where,problem
   const forms = brandForms();
   if(forms) forms.slice(1).forEach(([f,o]) => add("B6",plural(o.tabs.size,"tab","tabs"),tabList([...o.tabs]),`The brand is written “${f}” in ${plural(o.n,"place","places")}. Most of the file writes “${forms[0][0]}”.`,`Change it to “${forms[0][0]}”.`,"",[...o.tabs].some(n=>(sh.tabs.find(t=>t.name===n)||{}).kind==="strategy")?"strategy":"tracker",[],[...o.tabs]));
   return F; }
-function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k), tr = by("tracker"), blogs = tr.reduce((s,t)=>s+(t.count||0),0);
+function bookCard(){ const sh = S.sheet, by = k => sh.tabs.filter(t=>t.kind===k), tr = by("tracker"), blogs = tr.reduce((s,t)=>s+(t.count||0),0), blogBook = Boolean(tr.length || by("strategy").length);
   const parts = [tr.length?`${plural(tr.length,"tracker","trackers")} with ${plural(blogs,"blog","blogs")}`:"", by("strategy").length?plural(by("strategy").length,"content strategy","content strategies"):"", by("ideas").length?plural(by("ideas").length,"idea list","idea lists"):"", by("other").length?plural(by("other").length,"other tab","other tabs"):""].filter(Boolean);
   return `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled workbook")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(sh.tabs.length,"tab","tabs")} read</span></div><button class="primary" type="button" data-act="runBook" id="runGate">${sh.findings?"Run the QC again":"Run the QC"}</button></div>
-    <div class="todo"><h4>What the tool understood</h4><p><b>A workbook with ${parts.join(", ")}.</b></p>
-      <p class="small muted">Fixed rules check every tab: lengths, links, URLs, duplicates, spelling, brand name. Each published page is opened and compared with the sheet. Then the AI reads every tracker row and every strategy. A large workbook takes a few minutes.</p></div>
+    <div class="todo"><h4>What the tool understood</h4><p><b>${blogBook ? `A blog workbook with ${parts.join(", ")}.` : `A workbook of ${plural(sh.tabs.length,"tab","tabs")}, with no blog tracker in it.`}</b></p>
+      <p class="small muted">${blogBook ? "Fixed rules check every tab: lengths, links, URLs, duplicates, spelling, brand name. Each published page is opened and compared with the sheet. Then the AI reads every tracker row and every strategy." : "Fixed rules check every tab: spelling, the brand name, URLs and duplicates. Then the AI reads each tab on its own and checks the numbers, the recommendations and the wording against this client."} A large workbook takes a few minutes.</p></div>
     <p class="small" id="gateStatus" role="status" style="color:var(--crit);min-height:0"></p>
     <div id="gateProg" class="stack" style="gap:6px" hidden><div class="bar"><i id="gateBar" class="data" style="width:0%"></i></div><span class="small muted" id="gateProgText" role="status"></span></div></div>`; }
 const bookOpen = () => (S.sheet.findings||[]).filter(f=>!f.done && f.sev !== "Minor").length;
@@ -657,7 +691,14 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     plan:{type:"other",label:"Blog tracker",what:"Each row is one blog: its title, meta title, meta description, planned URL and the link it was published at.",focus:["Title, meta title and meta description name the same place and topic","Place and brand names are spelt right","Nothing is copied from another row by mistake"]}};
   const prog = $("#gateProg"), bar = $("#gateBar"); if(prog && n) prog.hidden = false; let done = 0, mode = n ? "ai" : "rules", aiError = "", missed = 0; const A = [];
   const live = units.map(u => { const t = sh.tabs.find(k=>k.name===u.tab), x = t.rows.find(r=>r.n===u.n), url = ((x.r[t.c.iP]||"").match(/https?:\/\/\S+/)||[""])[0]; return url ? {t,x,url} : null; }).filter(Boolean);
-  const strat = sh.tabs.filter(t=>t.kind==="strategy" && t.aoa), total = live.length + n + strat.length; let extra = 0, phase = "";
+  // Tabs the tracker and strategy passes do not cover: a technical audit, a keyword sheet, a report.
+  // Each one goes to the AI whole, so a workbook that is not a blog tracker still gets a real review.
+  const sheetText = t => { const L = []; let len = 0;
+    (t.aoa||[]).forEach(r => { if(len > 9000) return; const line = r.map(c=>String(c||"").trim()).join(" | ").replace(/(\s*\|)+$/,"").trim(); if(!line.replace(/[|\s]/g,"")) return; L.push(line.slice(0,600)); len += Math.min(line.length,600) + 1; });
+    return L.join("\n"); };
+  const sheets = sh.tabs.filter(t => t.aoa && t.kind !== "strategy" && !(t.kind === "tracker" && t.rows && t.rows.length))
+    .map(t => ({tab:t.name, text:sheetText(t)})).filter(u => u.text.length > 40);
+  const strat = sh.tabs.filter(t=>t.kind==="strategy" && t.aoa), total = live.length + n + strat.length + sheets.length; let extra = 0, phase = "";
   const show = () => { if(prog) prog.hidden = false; if(bar) bar.style.width = Math.round((done+extra)/Math.max(1,total)*100) + "%"; setStatus("#gateProgText", phase || (done < n ? `AI is reading the tracker: ${done} of ${n} blogs done` : "Saving the report")); };
   // 1. The live site: does each published page say what the sheet says it does?
   try{ const same = (a,b) => { const k = v => String(v||"").toLowerCase().replace(/&amp;/g,"&").replace(/[^a-z0-9]+/g,""), x = k(a), y = k(b); return !x || !y || x.includes(y.slice(0,60)) || y.includes(x.slice(0,60)); };
@@ -702,6 +743,20 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
         }catch(e){ lost += b.length; } seen += b.length; extra += b.length; } };
     await Promise.all([worker(), worker(), worker()]); phase = ""; show();
     if(lost) aiError = (aiError ? aiError + " " : "") + `The AI could not read ${lost} of ${strat.length} strategies.`; }
+  if(sheets.length){ let next = 0, seen = 0, lost = 0;
+    const tbase = {step:"review",client:sh.client,name:sh.name,profile:clientFacts(sh.client),checks:customChecks(),context:"",
+      covered:"Spelling of common words, how the brand name is written, and the shape of URLs.",
+      plan:{type:sheetType(sheets),label:"One tab of a client spreadsheet",what:"One item is one tab of the workbook, written out row by row with the columns separated by a vertical bar. The first lines are usually the column headings.",
+        focus:["Numbers, counts and dates are right and agree with each other and with the headings","Every recommendation is specific, safe to act on, and matches what its own row says","Brand, product, page and client names are correct","No placeholder, note to self or half-finished cell is left in","Column headings say what the column really holds","Nothing the tab is for is missing from it"]}};
+    const worker = async () => { while(next < sheets.length){ const b = sheets.slice(next, next += 3); phase = `AI is reading the tabs: ${seen} of ${sheets.length}`; show();
+        try{ const d = await api.fn("qc", Object.assign({units:b.map((u,i)=>({id:i+1,label:u.tab,text:u.text}))}, tbase));
+          if(d.mode !== "ai"){ lost += b.length; if(d && d.aiError) aiError = d.aiError; }
+          else d.results.forEach(o => { const u = b[Number(o.id)-1]; if(u) (o.remarks||[]).slice(0,6).forEach(m => F.push({sev:WEIGHT[m.severity]?m.severity:"Major",tab:u.tab,where:m.where||"",problem:m.problem,fix:m.fix,check:m.check||"Q2",src:/^R/.test(m.check||"")?"rule":"ai",done:false,kind:"other"})); });
+        }catch(e){ lost += b.length; aiError = e.message; } seen += b.length; extra += b.length; } };
+    await Promise.all([worker(), worker(), worker()]); phase = ""; show();
+    if(lost < sheets.length) mode = "ai";
+    if(lost) aiError = (aiError ? aiError + " " : "") + `The AI could not read ${lost} of the ${plural(sheets.length,"tab","tabs")}.`;
+    else if(mode === "ai" && !n && !strat.length) aiError = ""; }
   sh.tabs.forEach(t => { if(t.kind !== "tracker" || !t.rows) return; const iQ = t.c.head.findIndex(h=>/seo qc|qc status|^status$|approval/i.test(h)); if(iQ < 0) return; const bad = new Set();
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
@@ -717,9 +772,10 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
 function bookReportHtml(){ const sh = S.sheet, items = reportItems(), d = decision(), bs = bookScore();
   const parts = ["tracker","strategy","ideas"].filter(k=>items.some(i=>i.part===k)).map(k=>[k,KIND_SAY[k]]);
   const read = ["tracker","strategy","ideas","other"].map(k=>{ const ts = sh.tabs.filter(t=>t.kind===k); return ts.length ? (k==="tracker" ? `${plural(ts.reduce((s,t)=>s+(t.count||0),0),"blog","blogs")} in the tracker` : `${ts.length} ${KIND_SAY[k].toLowerCase()}`) : ""; }).filter(Boolean).join(", ");
-  return reportBody({d, items, parts, clean:[bs.clean, bs.total, "blogs and tabs with no serious problem"], actions:actionsHtml(),
-    line:`A workbook with ${plural(sh.tabs.length,"tab","tabs")}: ${read}.`,
-    how:`${plural(sh.tabs.length,"tab","tabs")} read: ${read}. ${sh.mode==="ai"?"Fixed rules ran on every tab, and the AI read every tracker row and every strategy.":"Fixed rules ran on every tab. The AI review did not run."} ${esc(sh.pageNote||"")}`}); }
+  const blogBook = sh.tabs.some(t=>t.kind==="tracker" || t.kind==="strategy");
+  return reportBody({d, items, parts, clean:[bs.clean, bs.total, blogBook ? "blogs and tabs with no serious problem" : "tabs with no serious problem"], actions:actionsHtml(),
+    line:blogBook ? `A workbook with ${plural(sh.tabs.length,"tab","tabs")}: ${read}.` : `A workbook of ${plural(sh.tabs.length,"tab","tabs")}, with no blog tracker in it. Each tab was read on its own.`,
+    how:`${plural(sh.tabs.length,"tab","tabs")} read${blogBook?`: ${read}`:""}. ${sh.mode!=="ai"?"Fixed rules ran on every tab. The AI review did not run.":blogBook?"Fixed rules ran on every tab, and the AI read every tracker row and every strategy.":"Fixed rules ran on every tab, and the AI read each tab on its own."} ${esc(sh.pageNote||"")}`}); }
 const bookAoa = () => [["Severity","Tab","Where","Problem","Do this","Check","Found by","Resolved"]].concat(S.sheet.findings.map(f=>[f.sev,f.tab,f.where,f.problem,f.fix,ckName(f.check),f.src==="rule"?"Rule":"AI review",f.done?"Yes":""]));
 const bookCsv = () => bookAoa().map(r=>r.map(csvCell).join(",")).join("\r\n");
 const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client} (${fmtD(today())})`, `Decision: ${decision().label}. ${decision().headline}`, ""].concat(sh.findings.filter(f=>!f.done).map((f,i)=>`${i+1}. [${f.sev}] ${f.tab}${f.where?" · "+f.where:""}: ${f.problem}${f.fix?" Do this: "+f.fix:""}`)).join("\n"); };
