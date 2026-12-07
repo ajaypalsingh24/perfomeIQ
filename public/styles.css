@@ -393,5 +393,3 @@ button.sevt:disabled{opacity:1;cursor:default} button.sevt:disabled b{color:var(
 
 input[type="radio"]{width:auto;accent-color:var(--accent);margin:0}
 label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
-/* a secret the person types: hidden on screen, but not a password field, so no password manager joins in */
-input.mask{-webkit-text-security:disc;text-security:disc;font-family:var(--mono);letter-spacing:2px}
