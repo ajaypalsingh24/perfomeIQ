@@ -918,6 +918,11 @@ function qcScore(){ const res = S.sheet.results || []; let lost = 0, possible = 
     Object.entries(x.res).forEach(([id,r]) => { if(r.s !== "skip" && !(ff && id !== "C1")) can += WEIGHT[sev(id)]; });
     rowItems(x).forEach(i => { if(i.done || x.done) return; if(i.sev === "Verify"){ verify++; return; } open[i.sev]++; cost += WEIGHT[i.sev]; });
     possible += can; lost += Math.min(can, cost); });
+  (S.sheet.kwExtra || []).forEach(f => { if(f.done) return;
+    if(f.sev === "Verify"){ verify++; return; }
+    const w = WEIGHT[f.sev]; if(!w) return;
+    if(open[f.sev] != null) open[f.sev]++;
+    possible += w; lost += w; });
   return {score: possible ? Math.round((1 - lost/possible)*100) : null, open, verify}; }
 const QC = [
   ["Brand and client identity",["Correct client and brand name","Client logo is present and correct","Agency logo is present wherever required","Logo quality, size and positioning are correct","Brand colours and guidelines are followed","Correct product and service names are used","No other client's name, logo or data is present","Correct website, domain and target market are mentioned"]],
