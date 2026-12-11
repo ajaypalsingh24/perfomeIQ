@@ -5,7 +5,7 @@
 //   review      check each row or part, opening the documents and pages it links to
 // Plain JavaScript shared by the local Node server, the Vercel functions and the Supabase edge functions.
 import { extractPage, resolveUrl } from "./page.js";
-import { googleStart, googleFinish, googleSites, googleStats } from "./google.js";
+import { googleConfig, googleStart, googleFinish, googleSites, googleStats } from "./google.js";
 import { fetchRaw, parseJson } from "./gate.js";
 import { googleGet, sheetSource, ID } from "./sheet.js";
 
@@ -476,6 +476,7 @@ export async function qc(body, ask) {
     // from a config file, or a slash from the end of an address. None of those belong to the value.
     const clean = (v) => String(v || "").trim().replace(/^["'`]|["'`]$/g, "").replace(/\/+$/, "").trim();
     const cfg = { clientId: clean(env("GOOGLE_CLIENT_ID")), clientSecret: clean(env("GOOGLE_CLIENT_SECRET")) };
+    if (step === "googleConfig") return googleConfig(body, cfg);
     if (step === "googleStart") return googleStart(body, cfg);
     if (step === "googleFinish") return googleFinish(body, cfg);
     if (step === "googleSites") return googleSites(body, cfg);

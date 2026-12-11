@@ -15,6 +15,13 @@ const fail = (m) => ({ status: 400, body: { error: m } });
 export const redirectUri = (origin) => `${String(origin || "").replace(/\/+$/, "")}/api/google-callback`;
 
 // Step one: the address to send the person to. They see Google's own screen and choose their account.
+// What this deployment is actually set up with. Neither value is a secret: both travel in the address
+// bar on every sign-in, and they are the two that Google refuses a connection over. Shown so the
+// person can compare them with Google Cloud instead of guessing.
+export function googleConfig(body, cfg) {
+  return { status: 200, body: { clientId: cfg.clientId || "", hasSecret: Boolean(cfg.clientSecret), redirectUri: redirectUri(body?.origin) } };
+}
+
 export function googleStart(body, cfg) {
   if (!cfg.clientId) return fail("Google is not set up: add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then redeploy.");
   if (!/\.apps\.googleusercontent\.com$/i.test(cfg.clientId) || /[\s=]/.test(cfg.clientId))

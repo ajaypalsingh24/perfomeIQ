@@ -337,7 +337,16 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
       <p class="small muted" style="max-width:74ch">${S.google ? `The tool reads Search Console as <b>${esc(S.google.email||"you")}</b>, and only the properties that account can already open. Your connection is yours alone: nobody else on the team can read it.` : "Search Console will not work until you connect your own Google account. The tool then sees only the properties you can already open, and reads nothing else."}</p></div>
       <div class="row" style="justify-content:flex-start;gap:10px">${S.google
         ? `<button type="button" data-act="googleForget">Disconnect Google</button><button type="button" data-act="googleConnect">Connect a different account</button>`
-        : `<button type="button" class="primary" data-act="googleConnect">Connect Google</button>`}</div></div></div>
+        : `<button type="button" class="primary" data-act="googleConnect">Connect Google</button>`}</div>
+      ${S.google ? "" : `<details class="small" style="margin-top:4px"><summary>Google refuses to connect?</summary>
+        <div class="stack" style="gap:8px;margin-top:10px">
+        <p class="small muted" style="max-width:74ch">These are the two things this site sends to Google. Each one must match Google Cloud letter for letter. Neither is a secret: both travel in the address bar every time anyone signs in.</p>
+        ${S.gcfg ? (S.gcfg.error ? `<p class="small" style="color:var(--bad)">${esc(S.gcfg.error)}</p>` : `<dl class="kv">
+          <dt>Client ID</dt><dd><code style="word-break:break-all">${esc(S.gcfg.clientId || "(not set in Vercel)")}</code><br><span class="small muted">Google Cloud \u2192 APIs &amp; Services \u2192 Credentials \u2192 OAuth 2.0 Client IDs. If no row is listed there, the client was never created.</span></dd>
+          <dt>Redirect URI</dt><dd><code style="word-break:break-all">${esc(S.gcfg.redirectUri || "")}</code><br><span class="small muted">The same line must appear under Authorised redirect URIs on that client.</span></dd>
+          <dt>Client secret</dt><dd>${S.gcfg.hasSecret ? "set" : "<b>not set in Vercel</b>"}<br><span class="small muted">The secret itself is never shown.</span></dd></dl>`)
+        : `<div><button type="button" data-act="googleCheck">Show what this site is set up with</button></div>`}
+        </div></details>`}</div></div>
 
   <form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the tool should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct website, competitors, things this client has objected to before. The AI reads this on every check for this client.</p></div>
     <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
@@ -1174,6 +1183,11 @@ async function googleReturn(q){ history.replaceState(null, "", location.pathname
     await loadGoogle(); toast(d.email ? `Google connected as ${d.email}.` : "Google connected.");
   }catch(e){ S.error = "Google could not be connected: " + e.message; }
   render(); }
+// What this deployment sends to Google. When Google refuses a connection it names neither, so the
+// two values are put in front of the person to compare with Google Cloud.
+async function googleCheck(btn){ if(btn) btn.disabled = true;
+  try{ S.gcfg = await api.fn("qc", {step:"googleConfig", origin:location.origin}); }
+  catch(e){ S.gcfg = {error:e.message}; } render(); }
 async function loadGoogle(){ try{ const rows = await api.list("google_tokens");
     S.google = (rows||[]).find(r => r.user_id === S.user.id) || null; }catch(e){ S.google = null; } }
 async function googleForget(btn){ if(btn) btn.disabled = true;
@@ -2229,6 +2243,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="useClient"){ S.sheet.client = id; render(); }
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
+  else if(a==="googleCheck"){ googleCheck(b); }
   else if(a==="srcToggle"){ setSource(S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
