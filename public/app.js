@@ -324,8 +324,9 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
       <div class="row" style="justify-content:flex-start"><select id="mergeInto" aria-label="Move into" style="max-width:240px">${S.clients.filter(x=>x!==c).map(x=>`<option ${x===nearClient(c)?"selected":""}>${esc(x)}</option>`).join("")}</select><button type="button" data-act="mergeClient">Move everything from ${esc(c)}</button></div><span class="small" id="mergeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}
     ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
       <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
-  ${c ? hubHtml(c) : ""}
-  ${c ? sourcesCard(c, "Everything past the first one costs money per call. Each one is only used when a file actually holds something it can check, and a source that is off is never called for this client. You can change these here or on the Check a file page, just before a run \u2014 it is the same setting.") : ""}
+  ${newProjectHtml()}
+  ${c && !settingUp() ? hubHtml(c) : ""}
+  ${c && !settingUp() ? sourcesCard(c, "Everything past the first one costs money per call. Each one is only used when a file actually holds something it can check, and a source that is off is never called for this client. You can change these here or on the Check a file page, just before a run \u2014 it is the same setting.") : ""}
   ${c ? `<div class="card">
       <div class="stack" style="gap:3px"><h3 style="margin:0">Your Google account</h3>
       <p class="small muted" style="max-width:74ch">${S.google ? `The tool reads Search Console as <b>${esc(S.google.email||"you")}</b>, and only the properties that account can already open. Your connection is yours alone: nobody else on the team can read it.` : "Search Console will not work until you connect your own Google account. The tool then sees only the properties you can already open, and reads nothing else."}</p></div>
@@ -456,6 +457,58 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
   </div>` : ""}
   ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
 };
+
+/* ---------- setting a project up ----------
+   A client used to come into being sideways, the first time somebody typed a name on the Check a file
+   page, with nothing attached to it. The decisions that belong at the start — what the brand is, what
+   the tool may reach for it, whose Google account reads its Search Console — then had to be found on
+   another page later, which mostly meant never. They are asked here, once, at the start. */
+const newDraft = () => (S.draft = S.draft || {name:"", site:"", location:"", terms:""});
+function draftSet(k, v){ const d = newDraft(), was = String(d.name||"").trim().length >= 2;
+  d[k] = v;
+  // Redrawing inside a blur handler pulls the DOM out from under the browser, so it waits a frame.
+  if(k === "name" && (String(v||"").trim().length >= 2) !== was) requestAnimationFrame(render);
+}
+// While a project is being set up, that is the whole page: two sets of switches on one screen, one
+// for the draft and one for the client below it, is a trap.
+const settingUp = () => String((S.draft||{}).name||"").trim().length >= 2;
+async function projectCreate(btn){ const d = newDraft(), name = String(d.name||"").trim();
+  if(name.length < 2) return setStatus("#newStatus", "Give the project a name first.");
+  if(S.clients.some(c => c.toLowerCase() === name.toLowerCase())) return setStatus("#newStatus", `${name} is already set up. Pick it from the list above.`);
+  if(btn) btn.disabled = true; setStatus("#newStatus", "");
+  const brand = {}; ["site","location","terms"].forEach(k => { if(String(d[k]||"").trim()) brand[k] = String(d[k]).trim(); });
+  try{ const row = await api.insert("clients", Object.assign({name},
+      Object.keys(brand).length ? {brand} : {}, (S.sources||{})[name] ? {sources:S.sources[name]} : {}));
+    S.clientIds[name] = row.id; if(!S.clients.includes(name)) S.clients.push(name);
+    S.clients.sort((a,b) => a.localeCompare(b)); S.brands = S.brands || {}; S.brands[name] = brand;
+    S.histClient = name; S.draft = null; toast(`${name} is set up.`); render(); }
+  catch(e){ setStatus("#newStatus", /column|schema|brand|sources/i.test(e.message)
+    ? "This workspace is missing a column. The SQL is under “Set up invoices” on the Invoices page."
+    : "Could not save: " + e.message); }
+  if(btn) btn.disabled = false; }
+const NEW_FIELDS = [
+  {k:"name", label:"Project or client name", ph:"MG Motors", what:"What the team will call it. Use the same name when checking a file for them."},
+  {k:"site", label:"Website", ph:"https://www.mgmotor.co.in", what:"Search Console looks for its property here."},
+  {k:"location", label:"Market", ph:"India", what:""},
+  {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors", what:"Every way people search for this brand, separated by commas. Branded and non-branded figures are checked against Search Console with these."}];
+function newProjectHtml(){ const d = newDraft(), name = String(d.name||"").trim(), ready = name.length >= 2;
+  const body = `<div class="stack" style="gap:4px">
+    <p class="small muted" style="max-width:78ch">Three things are settled once, here, instead of being found on another page later: what the brand is, what the tool may reach for it, and whose Google account reads its Search Console.</p>
+    <div class="grid g2" style="margin-top:10px">${NEW_FIELDS.map(f => `<label>${esc(f.label)}
+      <input type="text" data-act="draftSet" data-id="${f.k}" value="${esc(d[f.k]||"")}" placeholder="${esc(f.ph)}" maxlength="200">
+      ${f.what ? `<span class="small muted">${esc(f.what)}</span>` : ""}</label>`).join("")}</div>
+    ${ready ? sourcesCard(name, "What the tool may reach for this client. Everything past the first one costs money per call, so all of them start off. You can change any of this later on this page or just before a run.")
+      : `<p class="small muted" style="margin-top:12px">Name it, and the data sources and the Google connection appear here to set before the first run.</p>`}
+    ${ready && !S.google ? `<div class="card" style="background:var(--bg);box-shadow:none"><div class="stack" style="gap:6px">
+      <b>Your Google account</b><p class="small muted" style="max-width:70ch">Search Console cannot be switched on until you connect your own Google account. The tool then sees only the properties you can already open, and reads nothing else.</p>
+      <div><button type="button" class="primary" data-act="googleConnect">Connect Google</button></div></div></div>` : ""}
+    <div class="row" style="justify-content:flex-start;gap:10px;margin-top:12px">
+      <button type="button" class="primary" data-act="projectCreate" ${ready ? "" : "disabled"}>Set up ${ready ? esc(name) : "this project"}</button>
+      ${d.name ? `<button type="button" data-act="draftClear">Clear</button>` : ""}</div>
+    <span class="small" id="newStatus" role="status" style="color:var(--crit)"></span></div>`;
+  return S.clients.length
+    ? `<div class="card"><details class="more"${d.name ? " open" : ""}><summary>Set up a new project</summary><div style="margin-top:12px">${body}</div></details></div>`
+    : `<div class="card"><h2>Set up your first project</h2>${body}</div>`; }
 
 /* ---------- the client, in one place ----------
    Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
@@ -2354,6 +2407,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
+  else if(a==="projectCreate"){ projectCreate(b); }
+  else if(a==="draftClear"){ S.draft = null; render(); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
@@ -2388,6 +2443,7 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
     api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
+  if(t.dataset && t.dataset.act === "draftSet"){ draftSet(t.dataset.id, t.value.trim()); return; }
   if(t.dataset && t.dataset.act === "brandSet"){ saveBrand(S.histClient, t.dataset.id, t.value.trim()); return; }
   if(t.dataset && t.dataset.act === "acctSet"){ saveAccount(S.histClient, t.dataset.id, t.value.trim()); return; }
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }

@@ -3,6 +3,18 @@
 PerformIQ checks a deliverable before it reaches the client: it reads the file, runs the checklist
 for whatever kind of file it is, and says what to fix.
 
+## Setting a project up
+
+A client used to come into being sideways, the first time somebody typed a name on the Check a file
+page, with nothing attached to it. The decisions that belong at the start — what the brand is, what
+the tool may reach for it, whose Google account reads its Search Console — then had to be found on
+another page later, which mostly meant never.
+
+"Set up a new project" on the Clients page asks them once: name, website, market, brand terms, then
+the data sources for that client and, if nobody has connected Google yet, the button to do it. While
+a project is being set up that is the whole page, so there is never one set of switches for the draft
+and another for the client below it. The switches made before the project exists are saved with it.
+
 ## The client, in one place
 
 Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
