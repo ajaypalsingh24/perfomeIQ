@@ -40,25 +40,6 @@ When a client catches an error the gate missed, you add it as a new check and it
 
 Counts for the Dashboard are stored inside the run's `fails` column under keys that start with `_` (`_f` found, `_c` critical, `_m` major, `_n` minor, `_v` to verify, `_s` sign-offs), so no database change is needed.
 
-## After delivery
-
-The QC catches a mistake before the client sees it. What happens next is the other half: the work sits
-unpublished for weeks, or it goes live and then quietly changes.
-
-Every check already opens the pages the file names on the client's own site, so those facts are kept per
-client: the address, whether it opened, its title, description, H1 count, canonical, noindex and word
-count, and the day it was first seen. **After delivery** lists them, splits them into what is live and
-what is still waiting, and says how long each has been waiting.
-
-**Open these pages now** fetches them all again and reports only the difference: a page that was live and
-now 404s, noindex that has appeared, a meta title someone rewrote, an H1 that has gone, a canonical
-pointing somewhere new, a page that lost most of its words. A page that has come back is reported too.
-
-No extra work is needed to build the list. Checking a file is what puts its pages on it. A file that
-names its pages as a path rather than a full address still works, as long as the client's own website
-appears somewhere in that client's profile. Where a file shows its links only as the word "Link", the
-addresses can be pasted straight in under "Add pages by hand".
-
 ## Checks that ask whether the work will rank
 
 Beside the checklists, every file is put through five checks that look past whether the sheet is filled in.
