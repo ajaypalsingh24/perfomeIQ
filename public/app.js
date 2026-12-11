@@ -135,7 +135,7 @@ const PROCFIX = {
   B9:"Two people pick topics from the same keyword list. Keep one keyword map per client, and mark a keyword as taken when a blog is assigned."
 };
 let api = null;
-let S = { user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
+let S = { sources:{}, user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
   showPaste:false, recovery:false, profiles:{}, reportFilter:"all",
   sheet:{client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null} };
 
@@ -324,7 +324,15 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
     ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
       <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
   ${c?feedbackHtml(c,""):""}
-  ${c?`<form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the tool should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct website, competitors, things this client has objected to before. The AI reads this on every check for this client.</p></div>
+  ${c?`<div class="card"><div class="stack" style="gap:4px"><h2>Data sources for ${esc(c)}</h2>
+    <p class="small muted" style="max-width:76ch">Everything past the first one costs money per call. All of them are off until you turn them on, and each one is only used when a file actually holds something it can check. Turn a source off and the tool never calls it for this client.</p></div>
+    <div class="stack" style="gap:0">${SOURCES.map(x=>{const on=srcOn(c,x.k);return `<label class="row srcrow" style="justify-content:space-between;gap:16px;align-items:flex-start">
+      <span class="stack" style="gap:2px;flex:1"><span><b>${esc(x.name)}</b> ${x.free?`<span class="pill good">free</span>`:`<span class="pill neutral">paid</span>`}</span>
+      <span class="small muted">${esc(x.what)}${x.env&&!on?` Needs ${esc(x.env)} set in Vercel.`:""}</span></span>
+      <input type="checkbox" ${on?"checked":""} data-act="srcToggle" data-id="${x.k}" aria-label="${esc(x.name)}" style="width:auto;margin-top:3px"></label>`;}).join("")}</div>
+    <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span></div>
+
+  <form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the tool should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct website, competitors, things this client has objected to before. The AI reads this on every check for this client.</p></div>
     <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
     <div class="row"><span class="small muted" id="profileStatus" role="status">Do not paste passwords or anything confidential here.</span><button type="submit">Save</button></div></form>`:""}
   ${rs.length ? `<div class="grid g21">
@@ -789,6 +797,7 @@ V.guide = () => `
     </tbody></table></div></div>
   <div class="card"><h2>What you can take away from a report</h2><dl class="kv">
     <dt>PDF report</dt><dd>The decision, the score, every problem with what to do, the client's likely questions and the sign-offs. One click.</dd>
+    <dt>Data sources</dt><dd>On the Clients page, each client has its own switches for the outside data the tool may spend a call on. Everything paid is off until you turn it on, and a source is used only when the file holds something it can check.</dd>
     <dt>Will it rank?</dt><dd>Beside the checklist, every file is checked for a keyword already given to another page of this client, pages that do not open, pages set to noindex, a canonical pointing elsewhere, and schema that does not parse. Written work also gets AEO checks, and money or health content gets three more.</dd>
     <dt>Corrected file</dt><dd>For a workbook, your own Excel file back with the corrected cells written into it. Screenshots, colours, formulas and every other tab stay exactly as they were. Two tabs are added: every change made, and every problem still left for a person. For a document, a Word copy with the remarks worked in.</dd>
     <dt>Excel report</dt><dd>Every problem in rows, to sort, filter or paste into your own QC sheet.</dd>
@@ -815,7 +824,7 @@ async function loadAll(){ S.error = "";
     c = c.filter(x => !/^\[(merged|removed)\] /.test(x.name)); S.rawRuns = r.map(x=>({id:x.id,client_id:x.client_id}));
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
-    S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
+    S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; S.sources = {}; c.forEach(x => { if(x.sources && typeof x.sources === "object") S.sources[x.name] = Object.assign(srcDefaults(), x.sources); }); c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
     for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
     k = k.filter(x=>x.origin!=="Team"); // rows left behind by the Teams page that used to be here
     S.checks = k.map(x=>({id:x.code,dbid:x.id,name:x.name,how:x.how,type:x.type,origin:x.origin,on:x.active})).sort((a,b)=>codeNum(a.id)-codeNum(b.id));
@@ -1132,6 +1141,29 @@ function schemaProblems(sh){ const blocks = [], F = [], had = new Set();
       if(missing.length) say(b.where, "Major", `The ${type} block is missing ${missing.join(", ")}, which Google asks for on this type.`, `Fill in ${missing.join(", ")}, or use a type that fits what the page actually is.`); }); });
   return F.slice(0, 10); }
 
+/* ---------- outside data sources, one switch per client ----------
+   Every source past the free ones costs money per call, and a call on the wrong client is money gone
+   and nothing learnt. So each client carries its own set of switches, every paid one off until someone
+   turns it on. A source is used only when it is on for that client AND the file holds something it can
+   actually check: a figure, a ranking, a page. Nothing runs by itself. */
+const SOURCES = [
+  {k:"pages", name:"Open the client's live pages", free:true, what:"Fetches the pages a file names, on the client's own site, to compare what the sheet claims with what is live. No account and no cost.", on:true},
+  {k:"dataforseo", name:"DataForSEO", free:false, what:"Checks a ranking or SERP claim against a live search. Paid per call.", env:"DATAFORSEO_LOGIN"},
+  {k:"ahrefs", name:"Ahrefs", free:false, what:"Checks Domain Rating and referring domains against Ahrefs itself. Needs a paid API plan.", env:"AHREFS_API_KEY"},
+  {k:"gsc", name:"Search Console", free:false, what:"Checks clicks, impressions, CTR and position in a report against Search Console. Needs this client's property connected.", env:"GOOGLE_CLIENT_ID"},
+  {k:"ga4", name:"Google Analytics", free:false, what:"Checks traffic numbers in a report against GA4. Needs this client's property connected.", env:"GOOGLE_CLIENT_ID"}];
+const srcDefaults = () => { const o = {}; SOURCES.forEach(x => { o[x.k] = Boolean(x.on); }); return o; };
+// Is this source allowed to spend a call on this client?
+const srcOn = (client, key) => { const o = (S.sources||{})[client]; return o ? Boolean(o[key]) : Boolean((SOURCES.find(x=>x.k===key)||{}).on); };
+async function setSource(client, key, on){ const id = S.clientIds[client]; if(!id) return;
+  const o = Object.assign(srcDefaults(), (S.sources||{})[client] || {}); o[key] = on;
+  S.sources[client] = o; render();
+  try{ await api.update("clients", id, {sources:o}); }
+  catch(e){ S.sources[client] = Object.assign({}, o, {[key]: !on}); render();
+    setStatus("#srcStatus", /column|schema|sources/i.test(e.message)
+      ? "This workspace has not been set up for sources yet. In Supabase, run: alter table public.clients add column if not exists sources jsonb;"
+      : "Could not save: " + e.message); } }
+
 /* ---------- a number that cannot have moved that far ----------
    The tool cannot open Ahrefs or Search Console, so it cannot say whether a figure was pulled right.
    What it can say is that a figure contradicts the one beside it. A KPI sheet carries its own history
@@ -1204,7 +1236,8 @@ function ownUrls(sh){ const all = [];
   all.forEach(u => { if(hostOf(u) !== mine) return; const k = pathOf(u); if(seen.has(k)) return; seen.add(k); out.push(u); });
   return out.slice(0, 24); }
 // What the live site says about those pages.
-async function pageProblems(sh, onPhase){ const urls = ownUrls(sh); if(urls.length < 1) return [];
+async function pageProblems(sh, onPhase){ if(!srcOn(sh.client, "pages")) return [];
+  const urls = ownUrls(sh); if(urls.length < 1) return [];
   const got = []; let i = 0;
   const worker = async () => { while(i < urls.length){ const b = urls.slice(i, i += 8);
       if(onPhase) onPhase(`Opening the pages this file points at: ${got.length} of ${urls.length}`);
@@ -2007,6 +2040,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="useClient"){ S.sheet.client = id; render(); }
+  else if(a==="srcToggle"){ setSource(S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
     api.update("clients", id, {name:`[removed] ${name} ${Date.now().toString(36)}`})

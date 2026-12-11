@@ -12,6 +12,8 @@ create table if not exists public.clients (
 );
 -- For workspaces created before client notes existed:
 alter table public.clients add column if not exists profile text;
+-- Which outside data sources this client is allowed to spend calls on. Null means none are on.
+alter table public.clients add column if not exists sources jsonb;
 
 create table if not exists public.checks (
   id uuid primary key default gen_random_uuid(),

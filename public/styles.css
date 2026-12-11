@@ -395,3 +395,6 @@ input[type="radio"]{width:auto;accent-color:var(--accent);margin:0}
 label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 /* an element the app hides stays hidden, whatever display rule it also carries */
 [hidden]{display:none !important}
+/* one switch a line, so a long explanation never sits under the wrong name */
+.srcrow{padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.srcrow:first-child{border-top:0}

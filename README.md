@@ -102,6 +102,25 @@ Two tabs are added at the end: **QC changes**, one row per cell with before, aft
 the client sent questions, those come as a third tab. Nothing is invented: a problem that needs a
 fact, a number or a link the tool does not have is left for a person.
 
+## Data sources, one switch per client
+
+Everything past opening the client's own live pages costs money per call, and a call on the wrong
+client is money gone and nothing learnt. So each client carries its own set of switches, on the
+Clients page: live pages, DataForSEO, Ahrefs, Search Console, Google Analytics. Every paid one is off
+until someone turns it on.
+
+A source is used only when it is on for that client **and** the file actually holds something it can
+check. Nothing runs by itself, and turning a source off means the tool never calls it for that client.
+
+The switches live in a `sources` column on the clients table. A workspace made before this existed
+needs one line, once, in Supabase:
+
+```sql
+alter table public.clients add column if not exists sources jsonb;
+```
+
+The tool says so itself if the column is missing.
+
 ## Client names
 
 A client typed two ways ("go stop" and "goSTOPS") would split its history. The client field corrects letter case by itself, suggests the existing client when a name is nearly the same, and the Clients page can merge one client into another.
