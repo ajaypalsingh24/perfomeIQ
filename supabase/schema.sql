@@ -96,6 +96,7 @@ end $$;
 -- automatically. Nothing is granted to visitors who are not signed in.
 grant usage on schema public to authenticated;
 grant select, insert, update on public.clients, public.checks, public.runs, public.process_status to authenticated;
+grant select, insert, update, delete on public.google_tokens to authenticated;
 
 -- Core checks.
 insert into public.checks (code, name, how, type, origin) values
