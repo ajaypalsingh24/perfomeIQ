@@ -5,6 +5,20 @@ Two things the agency runs on, behind one login.
 **PerformIQ** checks a deliverable before it reaches the client.
 **Billing** catches the money that never follows the work out of the door.
 
+## The client, in one place
+
+Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
+and none of them knew the client. The Clients page now opens with the brand itself — website,
+market, what they sell, brand terms, competitors — and the account beside it: who manages it, the
+finance contact, the payment terms, the currency. Above both, four numbers that say where this client
+stands today across all three.
+
+Brand terms earn their place twice. The AI reads them on every check for this client, and the Search
+Console check uses them to split branded searches from the rest — the one thing it could not verify
+before, because a split it guessed would have been its own mistake rather than the team's. Write the
+terms down and both halves are checked against Google as well as the whole; leave them blank and the
+tool goes on saying nothing about either.
+
 ## Billing
 
 Three things slip, every month, and none of them is hard to see once it is written beside the client:

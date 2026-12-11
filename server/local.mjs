@@ -108,7 +108,7 @@ function tooMany(ip) {
 
 // --- tables ---
 const TABLES = {
-  clients: ["name", "profile", "sources", "onboarded_on", "finance_told_on", "finance_told_by", "account_manager", "finance_email", "payment_terms", "currency", "seeded"],
+  clients: ["name", "profile", "sources", "onboarded_on", "finance_told_on", "finance_told_by", "account_manager", "finance_email", "payment_terms", "currency", "seeded", "brand"],
   checks: ["code", "name", "how", "type", "origin", "active"],
   runs: ["client_id", "name", "run_date", "row_count", "pass_count", "fails", "cleared", "mode", "results", "by_name"],
   bills: ["client_id", "period", "steps", "note"],

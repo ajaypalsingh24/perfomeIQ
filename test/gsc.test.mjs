@@ -8,9 +8,9 @@ const grab = (a,b)=>{const i=src.indexOf(a); const j=src.indexOf(b,i); if(i<0||j
 const code = grab("const numOf = v =>","// How far each kind of figure")
   + grab("const hostOf = u =>","const pathOf = u =>")
   + grab("/* ---------- the report's own numbers","/* ---------- the pages the file points at");
-const mk = new Function("S","api","clientSite","srcOn", code + `
+const mk = new Function("S","api","clientSite","srcOn","brandTerms", code + `
   return {oneDay, periodOf, gscClaims, gscSite, gscOff, metricOf, scopeOf, periodLabel};`);
-const g = mk({}, {}, ()=> "", ()=>true);
+const g = mk({}, {}, ()=> "", ()=>true, ()=>[]);
 
 // --- single days, the shapes a report writes them in
 assert.deepEqual(g.oneDay("2026-09-30"), {y:2026,m:9,d:30});
@@ -105,7 +105,7 @@ assert.equal(g.gscOff("position", 14.2, 22.0), true);
 console.log("tolerance ok");
 
 
-const build = (S, api, site, on) => new Function("S","api","clientSite","srcOn", code + "return gscProblems;")(S, api, ()=>site, ()=>on);
+const build = (S, api, site, on, terms) => new Function("S","api","clientSite","srcOn","brandTerms", code + "return gscProblems;")(S, api, ()=>site, ()=>on, ()=>terms||[]);
 
 // a day old enough that Search Console has settled it
 const d = n => { const x = new Date(Date.now()-n*864e5); return x.toISOString().slice(0,10); };
@@ -190,4 +190,27 @@ const bad = {kind:"supabase", fn: async (n,b) => { if(b.step==="googleSites") re
 F = await build(S, bad, "mgmotor.co.in", true)(sheet("8,700","1,205,000","0.72%","14.5","6,800","1,900"));
 assert.ok(F.find(f=>/sufficient permission/.test(f.problem)));
 console.log("10 Search Console refuses -> reported");
+// 11. with the brand's own terms written down, the two halves are checked as well as the whole
+const WITH = {overall:{clicks:8650, impressions:1200000, ctr:0.0072, position:14.3},
+  branded:{clicks:6800, impressions:400000, ctr:0.017, position:3.1},
+  nonBranded:{clicks:1850, impressions:800000, ctr:0.0023, position:19.8}};
+const apiB = {kind:"supabase", fn: async (n, b) => { calls.push(b.step + (b.brand && b.brand.length ? ":" + b.brand.join("+") : ""));
+  if(b.step==="googleSites") return {sites:[{url:"sc-domain:mgmotor.co.in"}]};
+  if(b.step==="googleStats") return WITH; throw new Error("x"); }};
+calls.length = 0;
+F = await build(S, apiB, "mgmotor.co.in", true, ["MG","MG Motor"])(sheet("8,700","1,205,000","0.72%","14.5","9,900","1,900"));
+assert.ok(calls.some(c => /^googleStats:MG\+MG Motor$/.test(c)), "the brand terms must reach Search Console: " + calls);
+const br = F.find(f=>/\(branded\)/.test(f.problem));
+assert.ok(br, "a branded figure 3,100 out should be named: " + JSON.stringify(F.map(f=>f.problem)));
+assert.match(br.problem, /9,900/); assert.match(br.problem, /6,800/); assert.match(br.problem, /MG, MG Motor/);
+assert.ok(!F.some(f=>/\(non-branded\)/.test(f.problem)), "1,900 against 1,850 is within a day's lag");
+console.log("11 branded half off ->", br.sev + ":", br.problem.slice(0, 95));
+
+// 12. without brand terms, nothing is said about either half
+calls.length = 0;
+F = await build(S, apiB, "mgmotor.co.in", true, [])(sheet("8,700","1,205,000","0.72%","14.5","9,900","1,900"));
+assert.ok(!F.some(f=>/\((?:non-)?branded\)/.test(f.problem)), "a split the tool guessed would be its own mistake");
+assert.ok(calls.some(c => c === "googleStats"), "and it asks for no split: " + calls);
+console.log("12 no brand terms -> no claim about either half");
+
 console.log("Search Console check tests passed.");

@@ -37,6 +37,7 @@ create policy "own google delete" on public.google_tokens for delete to authenti
 -- The invoice lifecycle. A client runs one or more engagements; an engagement produces deliverables;
 -- a month's approved deliverables become one invoice. An invoice therefore points at many
 -- deliverables, which is why their ids are held on the invoice rather than one id per invoice.
+alter table public.clients add column if not exists brand jsonb;
 alter table public.clients add column if not exists account_manager text;
 alter table public.clients add column if not exists finance_email text;
 alter table public.clients add column if not exists payment_terms int;

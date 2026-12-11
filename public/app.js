@@ -326,6 +326,7 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
       <div class="row" style="justify-content:flex-start"><select id="mergeInto" aria-label="Move into" style="max-width:240px">${S.clients.filter(x=>x!==c).map(x=>`<option ${x===nearClient(c)?"selected":""}>${esc(x)}</option>`).join("")}</select><button type="button" data-act="mergeClient">Move everything from ${esc(c)}</button></div><span class="small" id="mergeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}
     ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
       <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
+  ${c ? hubHtml(c) : ""}
   ${c ? sourcesCard(c, "Everything past the first one costs money per call. Each one is only used when a file actually holds something it can check, and a source that is off is never called for this client. You can change these here or on the Check a file page, just before a run \u2014 it is the same setting.") : ""}
   ${c ? `<div class="card">
       <div class="stack" style="gap:3px"><h3 style="margin:0">Your Google account</h3>
@@ -458,6 +459,70 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
   ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
 };
 
+/* ---------- the client, in one place ----------
+   Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
+   and none of them knew the client. What was missing was not another module but the record they all
+   point at. Brand facts are kept once, and everything that needed them reads them from here: the AI
+   that checks a file, and the Search Console check that could not tell branded from the rest. */
+const BRAND_FIELDS = [
+  {k:"site", label:"Website", ph:"https://www.mgmotor.co.in", what:"The address the work is for. Search Console looks for its property here."},
+  {k:"location", label:"Market", ph:"India", what:"Where the client sells. A ranking means nothing without it."},
+  {k:"sells", label:"What they sell", ph:"Cars and EVs, sold through dealerships", area:true, what:""},
+  {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors, एमजी", what:"Every way people search for this brand, separated by commas. The Search Console check uses these to tell branded from non-branded."},
+  {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:""}];
+const brandOf = client => { const b = (S.brands||{})[client]; return b && typeof b === "object" ? b : {}; };
+const brandTerms = client => String(brandOf(client).terms || "").split(/\s*,\s*/).map(x => x.trim()).filter(x => x.length > 1).slice(0, 6);
+const ACCOUNT_FIELDS = [
+  {k:"account_manager", label:"Account manager", ph:"Ajaypal Singh Rathore"},
+  {k:"finance_email", label:"Finance contact", ph:"accounts@client.com"},
+  {k:"payment_terms", label:"Payment terms, in days", ph:"30", num:true},
+  {k:"currency", label:"Currency", ph:"INR"}];
+async function saveBrand(client, k, v){ const id = S.clientIds[client]; if(!id) return;
+  const b = Object.assign({}, brandOf(client)); b[k] = v;
+  S.brands = S.brands || {}; S.brands[client] = b;
+  try{ await api.update("clients", id, {brand:b}); setStatus("#hubStatus", ""); }
+  catch(e){ setStatus("#hubStatus", /column|schema|brand/i.test(e.message)
+    ? "This workspace has no brand column yet. In Supabase, run: alter table public.clients add column if not exists brand jsonb;"
+    : "Could not save: " + e.message); } }
+async function saveAccount(client, k, v){ const id = S.clientIds[client]; if(!id) return;
+  const val = k === "payment_terms" ? (v === "" ? null : Number(v)) : v;
+  S.clientMeta[client] = Object.assign({}, cMeta(client), {[k]:val});
+  try{ await api.update("clients", id, {[k]:val}); setStatus("#hubStatus", ""); }
+  catch(e){ setStatus("#hubStatus", /column|schema/i.test(e.message)
+    ? "This workspace has not been set up for billing yet. The SQL is under “Set up invoices” on the Invoices page."
+    : "Could not save: " + e.message); } }
+// What this client looks like right now, from the three things that already know something about it.
+function hubGlance(client){ const per = billPeriods()[1] || billPeriods()[0], m = pMonth(today());
+  const thisMonth = S.runs.filter(r => r.client === client && pMonth(r.date) === m);
+  const clean = thisMonth.filter(r => r.cleared).length;
+  const steps = ["delivered","raised","sent"].filter(k => billStep(client, per, k));
+  const cid = S.clientIds[client];
+  const inv = ((S.inv && S.inv.invoices) || []).filter(x => x.client_id === cid);
+  const open = inv.filter(x => x.stage !== "PAID" && x.side !== "WRITTEN_OFF");
+  const cur = (cMeta(client).currency) || "INR";
+  return [
+    {l:"Files checked this month", n:thisMonth.length, s:thisMonth.length ? `${clean} with nothing serious open` : "Nothing yet"},
+    {l:`${pName(per)} billing`, n:`${steps.length} of 3`, s:steps.length === 3 ? "Delivered, raised, sent" : steps.length ? `Done: ${steps.join(", ")}` : "Nothing marked"},
+    {l:"Open invoices", n:open.length, s:open.length ? money(open.reduce((a,x)=>a+(Number(x.amount)||0),0), cur) + " outstanding" : "Nothing outstanding"},
+    {l:"Overdue", n:inv.filter(invOverdue).length, s:inv.filter(invOverdue).length ? "Past the due date" : "Nothing past due"}]; }
+function hubHtml(c){ if(!c) return "";
+  const b = brandOf(c), m = cMeta(c), g = hubGlance(c);
+  const field = (f, val, act) => `<label>${esc(f.label)}
+    ${f.area ? `<textarea rows="2" data-act="${act}" data-id="${f.k}" placeholder="${esc(f.ph)}" maxlength="400">${esc(val)}</textarea>`
+      : `<input type="${f.num ? "number" : "text"}" data-act="${act}" data-id="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph)}" maxlength="200">`}
+    ${f.what ? `<span class="small muted">${esc(f.what)}</span>` : ""}</label>`;
+  return `
+  <div class="grid g4">${g.map(x => `<div class="card tile"><span class="l">${esc(x.l)}</span>
+    <div class="row"><span class="n">${esc(String(x.n))}</span></div><span class="small muted">${esc(x.s)}</span></div>`).join("")}</div>
+
+  <div class="card"><div class="stack" style="gap:4px"><h2>${esc(c)}: the brand</h2>
+    <p class="small muted" style="max-width:78ch">Written once, used everywhere. The AI reads it on every check for this client, and the Search Console check reads the brand terms to tell branded searches from the rest.</p>
+    <div class="grid g2" style="margin-top:10px">${BRAND_FIELDS.map(f => field(f, b[f.k] || "", "brandSet")).join("")}</div>
+    <h3 style="margin:16px 0 0">The account</h3>
+    <div class="grid g2" style="margin-top:6px">${ACCOUNT_FIELDS.map(f => field(f, m[f.k] == null ? "" : m[f.k], "acctSet")).join("")}</div>
+    <span class="small" id="hubStatus" role="status" style="color:var(--crit)"></span>
+    <p class="small muted">Saved as you type, when you click away from a box.</p></div></div>`; }
+
 /* ---------- Ops37 · the invoice lifecycle ----------
    Work goes out and the money does not follow it, because every stage has a different owner and no
    stage shouts when it is skipped. The run is: a delivery is approved, an invoice is owed, raised,
@@ -589,7 +654,8 @@ async function invUnseed(btn){ if(btn) btn.disabled = true;
     await loadAll(); await loadInvoices(); toast("Made-up data removed."); render(); }
   catch(e){ setStatus("#invStatus", invErr(e)); }
   if(btn) btn.disabled = false; }
-const SQL_INVOICES = `alter table public.clients add column if not exists account_manager text;
+const SQL_INVOICES = `alter table public.clients add column if not exists brand jsonb;
+alter table public.clients add column if not exists account_manager text;
 alter table public.clients add column if not exists finance_email text;
 alter table public.clients add column if not exists payment_terms int;
 alter table public.clients add column if not exists currency text;
@@ -1197,7 +1263,10 @@ async function loadAll(){ S.error = "";
     c = c.filter(x => !/^\[(merged|removed)\] /.test(x.name)); S.rawRuns = r.map(x=>({id:x.id,client_id:x.client_id}));
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
-    S.clientMeta = {}; c.forEach(x => { S.clientMeta[x.name] = {onboarded_on:x.onboarded_on||"", finance_told_on:x.finance_told_on||"", finance_told_by:x.finance_told_by||""}; });
+    S.clientMeta = {}; S.brands = {};
+    c.forEach(x => { S.clientMeta[x.name] = {onboarded_on:x.onboarded_on||"", finance_told_on:x.finance_told_on||"", finance_told_by:x.finance_told_by||"",
+      account_manager:x.account_manager||"", finance_email:x.finance_email||"", payment_terms:x.payment_terms==null?"":x.payment_terms, currency:x.currency||""};
+      if(x.brand && typeof x.brand === "object") S.brands[x.name] = x.brand; });
     // Billing has its own table, added later than the rest: a workspace without it still works.
     try{ const bl = await api.list("bills"); const nameOf = {}; c.forEach(x => { nameOf[x.id] = x.name; });
       S.bills = bl.filter(x => nameOf[x.client_id]).map(x => ({id:x.id, client:nameOf[x.client_id], period:x.period, steps:x.steps || {}})); }
@@ -1483,8 +1552,11 @@ const bookSummary = () => { const sh = S.sheet; return [`${sh.name}, ${sh.client
 const FB_SAY = {client:"Client said",team:"Our note"};
 const notesFor = c => (S.notes||[]).filter(n=>n.client===c).sort((a,b)=>(b.at||b.date).localeCompare(a.at||a.date));
 // Everything the tool knows about a client: the notes written for it, plus the feedback log.
+function brandFacts(c){ const b = brandOf(c), out = [];
+  BRAND_FIELDS.forEach(f => { const v = String(b[f.k]||"").trim(); if(v) out.push(`${f.label}: ${v}`); });
+  return out.length ? "What this brand is:\n" + out.join("\n") : ""; }
 function clientFacts(c){ const fb = notesFor(c).slice(0,25).map(n=>`- ${n.date} · ${FB_SAY[n.type]||"Note"}${n.about?` (on ${n.about})`:""}: ${n.text}`);
-  return [String((S.profiles||{})[c]||"").trim(), fb.length ? "Feedback on earlier work for this client. Check new work against it and flag anything that repeats a past complaint:\n" + fb.join("\n") : ""].filter(Boolean).join("\n\n").slice(0,2000); }
+  return [brandFacts(c), String((S.profiles||{})[c]||"").trim(), fb.length ? "Feedback on earlier work for this client. Check new work against it and flag anything that repeats a past complaint:\n" + fb.join("\n") : ""].filter(Boolean).join("\n\n").slice(0,2000); }
 function feedbackHtml(c, about){ const ns = notesFor(c);
   return `<div class="card noprint" id="fbCard"><div class="stack" style="gap:4px"><h2>Feedback log for ${esc(c)}</h2><p class="small muted" style="max-width:75ch">Write down what the client said about a file, and what your own team learnt. It stays in this client's history, and the AI reads it on every later QC so the same complaint is caught before the client sees it again.</p></div>
     <form id="fbForm" class="stack" style="gap:8px" data-client="${esc(c)}" data-about="${esc(about||"")}">
@@ -1754,7 +1826,8 @@ async function gscProblems(sh, onPhase){ if(!srcOn(sh.client, "gsc")) return [];
     const sum = b.value + n.value; if(Math.abs(sum - o.value) <= Math.max(2, o.value * 0.01)) return;
     say("Major", o.row, `${MET_NAME[o.metric]} for ${periodLabel(o)}: branded (${Math.round(b.value).toLocaleString()}) plus non-branded (${Math.round(n.value).toLocaleString()}) comes to ${Math.round(sum).toLocaleString()}, but the sheet's own total says ${Math.round(o.value).toLocaleString()}.`,
       "The two halves of one pull must add up to the whole. One of the three was pulled over different days, with a different filter, or typed wrong. Re-pull all three together."); });
-  const real = claims.filter(c => c.scope === "overall" && c.end <= daysAgo(3) && c.start >= daysAgo(480));
+  const terms = brandTerms(sh.client);
+  const real = claims.filter(c => (c.scope === "overall" || terms.length) && c.end <= daysAgo(3) && c.start >= daysAgo(480));
   if(!real.length) return F;
   if(!S.google || !S.google.refresh_token){
     say("Verify", "Search Console", "This file states clicks, impressions, CTR or position, and Search Console is switched on for this client, but no Google account is connected here.",
@@ -1778,19 +1851,20 @@ async function gscProblems(sh, onPhase){ if(!srcOn(sh.client, "gsc")) return [];
   for(const sp of spans.slice(0, 3)){
     if(onPhase) onPhase(`Search Console: ${sp.start} to ${sp.end}`);
     let got = null;
-    try{ got = await api.fn("qc", {step:"googleStats", refresh_token:S.google.refresh_token, site, start:sp.start, end:sp.end}); }
+    try{ got = await api.fn("qc", {step:"googleStats", refresh_token:S.google.refresh_token, site, start:sp.start, end:sp.end, brand:terms}); }
     catch(e){ say("Verify", "Search Console", `Search Console would not give the figures for ${sp.start} to ${sp.end}: ${e.message}`,
         "Those figures in this file were not checked. If the property is right, try again in a minute."); continue; }
     const o = (got||{}).overall; if(!o) continue;
     const seen = new Set();
     real.filter(c => c.start === sp.start && c.end === sp.end).forEach(c => {
       let v = c.value; if(c.metric === "ctr" && (c.pc || v > 1)) v = v / 100;
-      const r = o[c.metric]; if(r == null || (c.metric === "position" && !r)) return;
+      const half = got[c.scope]; if(!half) return;         // branded and non-branded come back only when terms were sent
+      const r = half[c.metric]; if(r == null || (c.metric === "position" && !r)) return;
       if(!gscOff(c.metric, r, v)) return;
-      const k = c.tab + "|" + c.metric + "|" + c.value; if(seen.has(k)) return; seen.add(k);
+      const k = c.tab + "|" + c.scope + "|" + c.metric + "|" + c.value; if(seen.has(k)) return; seen.add(k);
       const far = c.metric === "position" ? Math.abs(v - r) > 5 : r > 0 && Math.abs(v - r) / r > (c.metric === "ctr" ? 1 : 0.25);
       say(far ? "Major" : "Verify", `${c.tab} · ${c.row}`,
-        `This sheet says ${MET_NAME[c.metric]} was ${gscShow(c.metric, v)} for ${sp.label || sp.start + " to " + sp.end}. Search Console says ${gscShow(c.metric, r)} for the same days on ${site.replace(/^sc-domain:/, "")}.`,
+        `This sheet says ${MET_NAME[c.metric]}${c.scope === "overall" ? "" : c.scope === "branded" ? " (branded)" : " (non-branded)"} was ${gscShow(c.metric, v)} for ${sp.label || sp.start + " to " + sp.end}. Search Console says ${gscShow(c.metric, r)} for the same days on ${site.replace(/^sc-domain:/, "")}${c.scope === "overall" ? "" : `, split on \u201c${terms.join(", ")}\u201d`}.`,
         "Re-pull that row. If the row is a filtered pull the tool cannot see — one country, one folder, branded only — say so in the sheet so the next reader knows.");
     }); }
   return F.slice(0, 16); }
@@ -2685,6 +2759,8 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
     api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
+  if(t.dataset && t.dataset.act === "brandSet"){ saveBrand(S.histClient, t.dataset.id, t.value.trim()); return; }
+  if(t.dataset && t.dataset.act === "acctSet"){ saveAccount(S.histClient, t.dataset.id, t.value.trim()); return; }
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
   if(t.id==="playPick"){ S.sheet.play = t.value; S.sheet.playSet = !!t.value; render(); return; }
   if(t.id==="billPeriod"){ S.period = t.value; render(); }
