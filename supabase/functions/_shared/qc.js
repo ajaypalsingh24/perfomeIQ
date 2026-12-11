@@ -472,7 +472,10 @@ export async function qc(body, ask) {
   if (step === "review") return review(body, ask);
   if (step === "pages") return pages(body);
   if (/^google/.test(step)) {
-    const cfg = { clientId: env("GOOGLE_CLIENT_ID").trim(), clientSecret: env("GOOGLE_CLIENT_SECRET").trim() };
+    // A value pasted into a settings box arrives with what was around it: a space, a newline, the quotes
+    // from a config file, or a slash from the end of an address. None of those belong to the value.
+    const clean = (v) => String(v || "").trim().replace(/^["'`]|["'`]$/g, "").replace(/\/+$/, "").trim();
+    const cfg = { clientId: clean(env("GOOGLE_CLIENT_ID")), clientSecret: clean(env("GOOGLE_CLIENT_SECRET")) };
     if (step === "googleStart") return googleStart(body, cfg);
     if (step === "googleFinish") return googleFinish(body, cfg);
     if (step === "googleSites") return googleSites(body, cfg);
