@@ -472,7 +472,7 @@ export async function qc(body, ask) {
   if (step === "review") return review(body, ask);
   if (step === "pages") return pages(body);
   if (/^google/.test(step)) {
-    const cfg = { clientId: env("GOOGLE_CLIENT_ID"), clientSecret: env("GOOGLE_CLIENT_SECRET") };
+    const cfg = { clientId: env("GOOGLE_CLIENT_ID").trim(), clientSecret: env("GOOGLE_CLIENT_SECRET").trim() };
     if (step === "googleStart") return googleStart(body, cfg);
     if (step === "googleFinish") return googleFinish(body, cfg);
     if (step === "googleSites") return googleSites(body, cfg);
