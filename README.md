@@ -30,7 +30,10 @@ behind is only said once enough of the month has gone.
 missing Quick Answer or FAQ section is a Major problem rather than something a reader has to notice.
 
 **The standard for this client** goes to the AI with every file of theirs, alongside the work, so it
-checks the deliverable against what good looks like here rather than against nothing.
+checks the deliverable against what good looks like here rather than against nothing. It is usually
+already written, as a strategy doc nobody opens while writing, so a Google Doc or Slides link can be
+read straight into the box. The words are copied in, not linked: later edits to the document do not
+follow, which is the point — the standard a file was checked against stays what it was.
 
 Beside them, **words never to use** and **competitors** are found by reading: a banned word is Major,
 a rival named is Verify, and a competitor analysis is left alone because naming them is its job.

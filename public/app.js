@@ -617,6 +617,28 @@ const ACCOUNT_FIELDS = [
   {k:"finance_email", label:"Finance contact", ph:"accounts@client.com"},
   {k:"payment_terms", label:"Payment terms, in days", ph:"30", num:true},
   {k:"currency", label:"Currency", ph:"INR"}];
+// The standard usually already exists, as a strategy doc nobody opens while writing. This pulls its
+// words in rather than asking anyone to retype them, using the same reader the Check a file page uses.
+async function briefLoad(btn){ const client = S.histClient, el = $("#briefLink"), url = el ? el.value.trim() : "";
+  if(!client) return;
+  if(!/^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(url))
+    return setStatus("#hubStatus", "Paste the link to a Google Doc or Slides file. It must be shared as \u201cAnyone with the link can view\u201d.");
+  if(btn){ btn.disabled = true; btn.textContent = "Reading\u2026"; }
+  setStatus("#hubStatus", "Reading the document.");
+  try{ const d = await api.fn("qc", {step:"read", url});
+    const text = String((d && d.text) || "").trim();
+    if(!text) throw new Error("Nothing could be read from that document.");
+    const cut = text.length > 4000;
+    const b = Object.assign({}, brandOf(client), {brief:text.slice(0, 4000), briefLink:url});
+    S.brands = S.brands || {}; S.brands[client] = b;
+    await api.update("clients", S.clientIds[client], {brand:b});
+    setStatus("#hubStatus", "");
+    toast(cut ? "Standard loaded. It was long, so the first 4,000 characters were kept." : "Standard loaded from the document.");
+    renderSoon(); }
+  catch(e){ setStatus("#hubStatus", /not shared|permission|403|404/i.test(e.message)
+    ? "That document could not be opened. It has to be shared as \u201cAnyone with the link can view\u201d."
+    : "Could not read it: " + e.message); }
+  if(btn){ btn.disabled = false; btn.textContent = "Load it"; } }
 async function saveBrand(client, k, v){ const id = S.clientIds[client]; if(!id) return;
   const b = Object.assign({}, brandOf(client)); b[k] = v;
   S.brands = S.brands || {}; S.brands[client] = b; renderSoon();
@@ -652,6 +674,11 @@ function hubHtml(c){ if(!c) return "";
   <div class="card"><div class="stack" style="gap:4px"><h2>${esc(c)}: the brand</h2>
     <p class="small muted" style="max-width:78ch">Written once, used everywhere. The AI reads it on every check for this client, and the Search Console check reads the brand terms to tell branded searches from the rest.</p>
     <div class="grid g2" style="margin-top:10px">${BRAND_FIELDS.map(f => field(f, b[f.k] || "", "brandSet")).join("")}</div>
+    <form id="briefForm" class="linkrow" style="margin-top:4px" onsubmit="return false">
+      <input id="briefLink" type="url" inputmode="url" autocomplete="off" value="${esc(b.briefLink||"")}"
+        placeholder="Or paste the strategy doc's link and read it in" aria-label="Link to the standard">
+      <button type="button" data-act="briefLoad">Load it</button></form>
+    <p class="small muted">The document has to be shared as “Anyone with the link can view”. Its words are copied in here, so later edits to the document do not follow.</p>
     <h3 style="margin:16px 0 0">The account</h3>
     <div class="grid g2" style="margin-top:6px">${ACCOUNT_FIELDS.map(f => field(f, m[f.k] == null ? "" : m[f.k], "acctSet")).join("")}</div>
     <span class="small mono" id="hubStatus" role="status" style="color:var(--crit);white-space:pre-wrap"></span>
@@ -2559,6 +2586,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
+  else if(a==="briefLoad"){ briefLoad(b); }
   else if(a==="projectCreate"){ projectCreate(b); }
   else if(a==="draftClear"){ S.draft = null; render(); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
