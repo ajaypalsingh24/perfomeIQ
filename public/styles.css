@@ -396,5 +396,12 @@ label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 /* an element the app hides stays hidden, whatever display rule it also carries */
 [hidden]{display:none !important}
 /* one switch a line, so a long explanation never sits under the wrong name */
-.srcrow{padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
+.srcrow{display:flex;flex-direction:row;gap:14px;align-items:flex-start;padding:14px 12px;margin:0 -12px;
+  border-top:1px solid var(--line);border-radius:14px;cursor:pointer}
 .srcrow:first-child{border-top:0}
+.srcrow:hover{background:var(--hover)}
+.srcrow:focus-within{outline:2px solid var(--violet);outline-offset:-2px}
+.srcrow .switch{flex:none;margin-top:2px}
+.srcrow.off{cursor:default;opacity:.62} .srcrow.off:hover{background:transparent}
+.srcrow .what{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.srcrow .nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

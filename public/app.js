@@ -324,15 +324,8 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
       <div class="row" style="justify-content:flex-start"><select id="mergeInto" aria-label="Move into" style="max-width:240px">${S.clients.filter(x=>x!==c).map(x=>`<option ${x===nearClient(c)?"selected":""}>${esc(x)}</option>`).join("")}</select><button type="button" data-act="mergeClient">Move everything from ${esc(c)}</button></div><span class="small" id="mergeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}
     ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
       <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
-  ${c?feedbackHtml(c,""):""}
-  ${c?`<div class="card"><div class="stack" style="gap:4px"><h2>Data sources for ${esc(c)}</h2>
-    <p class="small muted" style="max-width:76ch">Everything past the first one costs money per call. All of them are off until you turn them on, and each one is only used when a file actually holds something it can check. Turn a source off and the tool never calls it for this client.</p></div>
-    <div class="stack" style="gap:0">${SOURCES.map(x=>{const on=srcOn(c,x.k);return `<label class="row srcrow" style="justify-content:space-between;gap:16px;align-items:flex-start">
-      <span class="stack" style="gap:2px;flex:1"><span><b>${esc(x.name)}</b> ${x.free?`<span class="pill good">free</span>`:`<span class="pill neutral">paid</span>`}</span>
-      <span class="small muted">${esc(x.what)}${x.google?(S.google?` Connected as ${esc(S.google.email||"your Google account")}.`:" Connect your Google account below first."):""}${x.soon?" Not built yet.":""}${x.env&&!on?` Needs ${esc(x.env)} set in Vercel.`:""}</span></span>
-      <input type="checkbox" ${on?"checked":""} data-act="srcToggle" data-id="${x.k}" aria-label="${esc(x.name)}" style="width:auto;margin-top:3px"></label>`;}).join("")}</div>
-    <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span>
-    <div class="card" style="background:var(--bg);box-shadow:none;margin-top:4px">
+  ${c ? sourcesCard(c, "Everything past the first one costs money per call. Each one is only used when a file actually holds something it can check, and a source that is off is never called for this client. You can change these here or on the Check a file page, just before a run \u2014 it is the same setting.") : ""}
+  ${c ? `<div class="card">
       <div class="stack" style="gap:3px"><h3 style="margin:0">Your Google account</h3>
       <p class="small muted" style="max-width:74ch">${S.google ? `The tool reads Search Console as <b>${esc(S.google.email||"you")}</b>, and only the properties that account can already open. Your connection is yours alone: nobody else on the team can read it.` : "Search Console will not work until you connect your own Google account. The tool then sees only the properties you can already open, and reads nothing else."}</p></div>
       <div class="row" style="justify-content:flex-start;gap:10px">${S.google
@@ -447,6 +440,9 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     <div class="row" style="justify-content:flex-start;gap:16px"><button type="button" class="link" data-act="togglePaste">${S.showPaste?"Hide the paste box":"Paste text or rows instead"}</button><button type="button" class="link" data-act="loadSample">Try a sample</button><a href="#guide" class="small">How it works</a></div>
     ${S.showPaste?`<label>Rows copied from a sheet (with the header row), or the text of any document<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use this</button></div>`:""}
   </div>
+  ${sh.client && api.kind !== "demo" && (sh.kind === "book" || sh.kind === "any" || n)
+    ? sourcesCard(sh.client, "What this run may reach for outside this file. A source that is off is never called. This is the same setting as on the Clients page, so a change here holds for the next run too.")
+    : ""}
   ${sh.kind==="book" ? bookCard() : sh.kind==="any" ? anyCard() : n ? `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled file")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(n,"row","rows")} loaded</span></div><button class="primary" type="button" data-act="runGate" id="runGate">${sh.results?"Run the QC again":"Run the QC"}</button></div>
     ${S.importNote?`<p class="note">${esc(S.importNote)}</p>`:""}
     ${needBase?`<label>These rows have paths, not full URLs. Which website are they on?<input id="impBase" data-sheet="baseUrl" type="url" value="${esc(sh.baseUrl)}" placeholder="https://www.example.com"></label>`:""}
@@ -902,7 +898,9 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
     try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
-  const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
+  const cid = await ensureClient(client);
+  if((S.sources||{})[client]) { try{ await api.update("clients", cid, {sources:S.sources[client]}); }catch(e){} }
+  const st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
   const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails:Object.assign({}, fails, meta),cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
   sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,kw:meta._kw||[],meta:metaOf(meta),cleared:st.cleared,mode,by:S.user.name,at:""});
   S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
@@ -1095,7 +1093,9 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
   const rank = {Critical:0,Major:1,Minor:2}; F = sameAcrossTabs(F); F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
   sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; sh.approvals = {}; sh.qc = {}; S.reportFilter = "all"; S.allOpen = false;
-  try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
+  try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client);
+    if((S.sources||{})[client]) { try{ await api.update("clients", cid, {sources:S.sources[client]}); }catch(e){} }
+    const fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
     const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, spots = new Set(); F.forEach(f => findingTabs(f).forEach(t => spots.add(t + "|" + String(f.where||"").split(" · ")[0]))); const bad = spots.size, cleared = !bookOpen();
     const meta = runMeta(F.length), row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails:Object.assign({}, fails, meta),cleared,mode,results:bookState(),by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,kw:meta._kw||[],meta:metaOf(meta),cleared,mode,by:S.user.name,at:""});
@@ -1208,9 +1208,33 @@ const SOURCES = [
 const srcDefaults = () => { const o = {}; SOURCES.forEach(x => { o[x.k] = Boolean(x.on); }); return o; };
 // Is this source allowed to spend a call on this client?
 const srcOn = (client, key) => { const o = (S.sources||{})[client]; return o ? Boolean(o[key]) : Boolean((SOURCES.find(x=>x.k===key)||{}).on); };
-async function setSource(client, key, on){ const id = S.clientIds[client]; if(!id) return;
+// What a source can do right now, so a row never looks live when it is not and a click never
+// silently fails. The reason stands on the row itself, not in a message after the fact.
+function srcState(x, client){ const on = srcOn(client, x.k);
+  if(x.soon) return {on:false, can:false, pill:"neutral", state:"Not built yet"};
+  if(x.google && !S.google) return {on:false, can:false, pill:"warn", state:"Connect Google first"};
+  if(x.google) return {on, can:true, pill: on ? "good" : "neutral", state: on ? "On" : "Off",
+    note: `Reads as ${S.google.email || "your Google account"}.`};
+  return {on, can:true, pill: on ? "good" : "neutral", state: on ? "On" : "Off",
+    note: x.env && on ? `Needs ${x.env} set in Vercel. Nothing happens until it is.` : ""}; }
+function sourcesCard(client, lead){ if(!client) return "";
+  return `<div class="card"><div class="stack" style="gap:4px"><h2>Data sources for ${esc(client)}</h2>
+    <p class="small muted" style="max-width:76ch">${lead}</p>
+    <div class="stack" style="gap:0;margin-top:6px">${SOURCES.map(x => { const st = srcState(x, client);
+      return `<label class="srcrow${st.can ? "" : " off"}">
+        <input type="checkbox" class="switch" ${st.on ? "checked" : ""} ${st.can ? "" : "disabled"}
+          data-act="srcToggle" data-id="${x.k}" data-client="${esc(client)}" aria-label="${esc(x.name)}">
+        <span class="what"><span class="nm"><b>${esc(x.name)}</b>
+          <span class="pill ${st.pill}">${esc(st.state)}</span>
+          <span class="pill neutral">${x.free ? "free" : "paid"}</span></span>
+        <span class="small muted">${esc(x.what)}</span>
+        ${st.note ? `<span class="small muted">${esc(st.note)}</span>` : ""}</span></label>`; }).join("")}</div>
+    <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span></div></div>`; }
+async function setSource(client, key, on){ if(!client) return;
   const o = Object.assign(srcDefaults(), (S.sources||{})[client] || {}); o[key] = on;
   S.sources[client] = o; render();
+  const id = S.clientIds[client];
+  if(!id) return;                      // a new client: finishRun saves this once the client exists
   try{ await api.update("clients", id, {sources:o}); }
   catch(e){ S.sources[client] = Object.assign({}, o, {[key]: !on}); render();
     setStatus("#srcStatus", /column|schema|sources/i.test(e.message)
@@ -2244,7 +2268,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
-  else if(a==="srcToggle"){ setSource(S.histClient, b.dataset.id, b.checked); }
+  else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
     api.update("clients", id, {name:`[removed] ${name} ${Date.now().toString(36)}`})

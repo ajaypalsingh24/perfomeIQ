@@ -144,6 +144,18 @@ What needs no outside data at all: branded plus non-branded has to add up to the
 it does not, one of the three pulls came from different days or a different filter, and the tool says
 so without spending a call.
 
+## Where the switches live
+
+The same switches appear in two places, and they are one setting, not two: on the Clients page, and
+on the Check a file page just above the run button. The second is where the decision is actually
+made — the person has the file in front of them and knows whether this run needs Ahrefs or Search
+Console at all — so the choice belongs there, not on another page they have to remember to visit.
+
+Each row carries its own state, so a row never looks live when it is not: On, Off, Connect Google
+first, or Not built yet. A source that cannot work yet is shown switched off and cannot be clicked,
+with the reason on the row. A switch set for a client who has no record yet is kept and saved with
+that client when the run finishes.
+
 ## Data sources, one switch per client
 
 Everything past opening the client's own live pages costs money per call, and a call on the wrong
