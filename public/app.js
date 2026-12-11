@@ -15,6 +15,7 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
   X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
   X5:"Schema is written by hand in a cell and never run through a validator. Paste every block into the Rich Results Test before the sheet goes out, and keep a known-good block per type to copy from.",
   X2:"Addresses are copied from an older sheet or typed by hand, and nobody opens them. Paste the address from the live page or the CMS, and open it once before the row is filled.",
@@ -461,6 +462,7 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X7:{id:"X7",name:"The report's figures match Search Console",how:"Every clicks, impressions, CTR and average-position figure in the file is read back from Search Console for the same days, on the client's own property, and compared. Branded plus non-branded must also add up to the stated total.",type:"rule",origin:"Core"},
   X6:{id:"X6",name:"A figure has not moved further than it can",how:"A metric is compared with the periods beside it in the same sheet. Domain Rating, referring domains, average position, CTR and the counts each have a limit on how far they can move in one period.",type:"rule",origin:"Core",on:true},
   X5:{id:"X5",name:"Schema is valid and complete",how:"Every JSON-LD block in the file parses, names its @type and @context, and carries the properties Google asks for on that type.",type:"rule",origin:"Core",on:true},
   X4:{id:"X4",name:"The page's canonical points at itself",how:"A page whose canonical names another page cannot rank on its own, so the work on it is wasted.",type:"rule",origin:"Core",on:true}};
@@ -889,6 +891,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
   if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
+    try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
   const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
   const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails:Object.assign({}, fails, meta),cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
@@ -1079,7 +1082,8 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
   const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
-    try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
+    try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){}
+    try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
   const rank = {Critical:0,Major:1,Minor:2}; F = sameAcrossTabs(F); F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
   sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; sh.approvals = {}; sh.qc = {}; S.reportFilter = "all"; S.allOpen = false;
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client), fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
@@ -1236,6 +1240,149 @@ function jumpProblems(sh){ const F = [], seen = new Set();
   (sh.tabs||[]).forEach(t => look(t.aoa||[], t.name));
   if(sh.src && sh.src.type === "table") look(sh.src.body||[], sh.name || "This file");
   return F.slice(0, 8); }
+
+/* ---------- the report's own numbers, against Search Console ----------
+   A KPI or performance report states what the client earned last period. Nobody re-checks those
+   figures once they are typed, and a wrong date range or a stale pull reads exactly like a good
+   month. The person's own Google account can open the property, so the tool reads the real numbers
+   for the same days and compares them. It runs only when it can read an unmistakable period out of
+   the sheet: a guessed period would be worse than no check at all. */
+const MON = {jan:1,january:1,feb:2,february:2,mar:3,march:3,apr:4,april:4,may:5,jun:6,june:6,jul:7,july:7,
+  aug:8,august:8,sep:9,sept:9,september:9,oct:10,october:10,nov:11,november:11,dec:12,december:12};
+const pad2 = n => String(n).padStart(2,"0");
+const isoD = (y,m,d) => y+"-"+pad2(m)+"-"+pad2(d);
+const monthEnd = (y,m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const yr4 = y => { const n = Number(y); return n < 100 ? 2000 + n : n; };
+const okDate = (y,m,d) => m >= 1 && m <= 12 && d >= 1 && d <= monthEnd(y,m) && y >= 2015 && y <= 2100;
+// One day, in the shapes a report actually writes them. Day first, as the team writes them, unless
+// only the other reading can be a real date.
+function oneDay(t, fy){ const s = String(t == null ? "" : t).trim().replace(/(\d)(st|nd|rd|th)\b/gi, "$1");
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if(m) return okDate(+m[1], +m[2], +m[3]) ? {y:+m[1], m:+m[2], d:+m[3]} : null;
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+  if(m){ const y = yr4(m[3]), a = +m[1], b = +m[2];
+    if(b > 12 && a <= 12) return okDate(y, a, b) ? {y, m:a, d:b} : null;   // only month-first can be real
+    return okDate(y, b, a) ? {y, m:b, d:a} : null; }
+  m = s.match(/^(\d{1,2})\s+([a-z]+),?\s*(\d{2,4})?$/i);
+  if(m && MON[m[2].toLowerCase()]){ const y = m[3] ? yr4(m[3]) : fy, mo = MON[m[2].toLowerCase()];
+    return y && okDate(y, mo, +m[1]) ? {y, m:mo, d:+m[1]} : null; }
+  m = s.match(/^([a-z]+)\s+(\d{1,2}),?\s*(\d{2,4})?$/i);
+  if(m && MON[m[1].toLowerCase()]){ const y = m[3] ? yr4(m[3]) : fy, mo = MON[m[1].toLowerCase()];
+    return y && okDate(y, mo, +m[2]) ? {y, m:mo, d:+m[2]} : null; }
+  return null; }
+// A span of days: a whole named month, or two dates with a separator that cannot be part of a date.
+function periodOf(t){ const s = String(t == null ? "" : t).trim(); if(s.length < 5 || s.length > 60) return null;
+  let m = s.match(/^([a-z]{3,9})[\s\-'’/]+(\d{2,4})$/i);
+  if(m && MON[m[1].toLowerCase()]){ const y = yr4(m[2]), mo = MON[m[1].toLowerCase()];
+    if(okDate(y, mo, 1)) return {start:isoD(y,mo,1), end:isoD(y,mo,monthEnd(y,mo)), label:s}; }
+  const parts = s.split(/\s+(?:to|through|till|until|vs)\s+|\s+[-–—]\s+|\s*[–—]\s*/i);
+  if(parts.length !== 2) return null;
+  const b = oneDay(parts[1]); if(!b) return null;
+  let a = oneDay(parts[0], b.y);
+  if(!a){ const n = parts[0].trim().match(/^(\d{1,2})$/);                  // "1 - 30 Sep 2026"
+    if(n && okDate(b.y, b.m, +n[1])) a = {y:b.y, m:b.m, d:+n[1]}; }
+  if(!a) return null;
+  const A = isoD(a.y,a.m,a.d), B = isoD(b.y,b.m,b.d);
+  return A <= B ? {start:A, end:B, label:s} : null; }
+const METRICS = [[/impression/i,"impressions"], [/\bctr\b|click.?through/i,"ctr"],
+  [/avg\.? ?position|average position|\bposition\b/i,"position"], [/click/i,"clicks"]];
+const metricOf = lab => { const hit = METRICS.find(m => m[0].test(lab)); return hit ? hit[1] : ""; };
+const scopeOf = lab => /non[\s-]?brand/i.test(lab) ? "nonBranded" : /brand/i.test(lab) ? "branded" : "overall";
+const MET_NAME = {clicks:"Clicks", impressions:"Impressions", ctr:"CTR", position:"Average position"};
+// Every figure in the file that Search Console could settle, with the days it claims to cover.
+function gscClaims(sh){ const out = [];
+  const txt = r => (r||[]).map(c => String(c == null ? "" : c).trim());
+  const look = (aoa, tab) => { if(!aoa || !aoa.length) return;
+    let hr = -1, cols = [];
+    for(let y = 0; y < Math.min(12, aoa.length); y++){ const got = [];
+      txt(aoa[y]).forEach((c, i) => { const p = periodOf(c); if(p) got.push({i, p}); });
+      if(got.length >= 2){ hr = y; cols = got; break; } }                   // periods across the columns
+    if(hr >= 0){ aoa.slice(hr + 1, hr + 80).forEach(r => { const cells = txt(r);
+        const lab = cells.find(Boolean) || ""; if(lab.length < 3 || lab.length > 60) return;
+        const met = metricOf(lab); if(!met) return;
+        cols.forEach(c => { const v = numOf(cells[c.i]); if(!v) return;
+          out.push(Object.assign({}, c.p, {metric:met, scope:scopeOf(lab), value:v.n, pc:v.pc, tab, row:lab.slice(0,50)})); }); });
+      return; }
+    let one = null;                                                          // one period for the whole tab
+    for(let y = 0; y < Math.min(20, aoa.length) && !one; y++) txt(aoa[y]).forEach(c => {
+      if(one) return; const p = periodOf(c) || periodOf(String(c).replace(/^[^:]*:\s*/, "")); if(p) one = p; });
+    if(!one) return;
+    aoa.slice(0, 80).forEach(r => { const cells = txt(r), lab = cells.find(Boolean) || "";
+      if(lab.length < 3 || lab.length > 60) return; const met = metricOf(lab); if(!met) return;
+      const v = cells.slice(cells.indexOf(lab) + 1).map(numOf).find(Boolean); if(!v) return;
+      out.push(Object.assign({}, one, {metric:met, scope:scopeOf(lab), value:v.n, pc:v.pc, tab, row:lab.slice(0,50)})); }); };
+  (sh.tabs||[]).forEach(t => look(t.aoa, t.name));
+  if(sh.src && sh.src.type === "table") look([sh.src.head||[]].concat(sh.src.body||[]), sh.name || "This file");
+  return out.slice(0, 400); }
+// Which of the person's properties covers this client's site. sc-domain first: it covers every subdomain.
+function gscSite(sites, host){ const want = String(host||"").replace(/^www\./, ""); if(!want) return "";
+  const score = s => { const u = String(s.url||""); if(u === "sc-domain:" + want) return 5;
+    const h = hostOf(u); if(!h) return 0;
+    return h === want ? 4 : h.endsWith("." + want) ? 2 : want.endsWith("." + h) ? 1 : 0; };
+  const best = (sites||[]).map(s => ({s, n:score(s)})).filter(x => x.n > 0).sort((a,b) => b.n - a.n)[0];
+  return best ? best.s.url : ""; }
+// How far a figure may sit from the real one before it is worth saying. Search Console's own last
+// days still move, and a pull taken a day apart differs a little; past this, something is wrong.
+const gscOff = (met, real, said) => met === "ctr" ? Math.abs(said - real) > 0.003
+  : met === "position" ? Math.abs(said - real) > 1
+  : Math.abs(said - real) > Math.max(met === "impressions" ? 50 : 10, real * 0.05);
+const gscShow = (met, v) => met === "ctr" ? (v * 100).toFixed(2) + "%" : met === "position" ? v.toFixed(1) : Math.round(v).toLocaleString();
+const daysAgo = n => { const d = new Date(Date.now() - n * 864e5);
+  return isoD(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
+// How a period is named in the report: the sheet's own words when it has them.
+const periodLabel = c => c.label && c.label !== c.start ? c.label : c.start + " to " + c.end;
+async function gscProblems(sh, onPhase){ if(!srcOn(sh.client, "gsc")) return [];
+  const F = [], say = (sev, where, problem, fix) => F.push({sev, tab:sh.name || "This file",
+    where:String(where).slice(0,70), problem, fix, check:"X7", src:"rule", done:false, kind:"other", rows:[]});
+  const claims = gscClaims(sh);
+  // The two halves have to add up to the whole. That is their own arithmetic: no outside data needed.
+  const key = c => c.tab + "|" + c.start + "|" + c.end + "|" + c.metric, by = {};
+  claims.forEach(c => { (by[key(c)] = by[key(c)] || {})[c.scope] = c; });
+  Object.values(by).forEach(g => { const o = g.overall, b = g.branded, n = g.nonBranded;
+    if(!o || !b || !n || o.metric === "ctr" || o.metric === "position" || o.value < 100) return;
+    const sum = b.value + n.value; if(Math.abs(sum - o.value) <= Math.max(2, o.value * 0.01)) return;
+    say("Major", o.row, `${MET_NAME[o.metric]} for ${periodLabel(o)}: branded (${Math.round(b.value).toLocaleString()}) plus non-branded (${Math.round(n.value).toLocaleString()}) comes to ${Math.round(sum).toLocaleString()}, but the sheet's own total says ${Math.round(o.value).toLocaleString()}.`,
+      "The two halves of one pull must add up to the whole. One of the three was pulled over different days, with a different filter, or typed wrong. Re-pull all three together."); });
+  const real = claims.filter(c => c.scope === "overall" && c.end <= daysAgo(3) && c.start >= daysAgo(480));
+  if(!real.length) return F;
+  if(!S.google || !S.google.refresh_token){
+    say("Verify", "Search Console", "This file states clicks, impressions, CTR or position, and Search Console is switched on for this client, but no Google account is connected here.",
+      "Connect your Google account on the Clients page and run this again. The tool will then read the real figures for the same days and compare every one of them.");
+    return F; }
+  if(onPhase) onPhase("Reading the real figures from Search Console");
+  let sites = [];
+  try{ const d = await api.fn("qc", {step:"googleSites", refresh_token:S.google.refresh_token}); sites = d.sites || []; }
+  catch(e){ say("Verify", "Search Console", "Search Console could not be read: " + e.message,
+      "The figures in this file were not checked against it. Try again, or reconnect your Google account on the Clients page."); return F; }
+  const host = clientSite(sh), site = gscSite(sites, host);
+  if(!site){ say("Verify", "Search Console", host
+      ? `Your Google account cannot open a Search Console property for ${host}, so the figures in this file were not checked.`
+      : "The tool could not work out which website this file is about, so its figures were not checked against Search Console.",
+      host ? `Ask the client's owner to add you to ${host} in Search Console, or whoever does have access can run this QC instead.`
+           : "Put the client's website in the client profile on the Clients page, then run this again."); return F; }
+  // One call per period, newest first, and only a few: each one costs a call on someone's account.
+  const spans = []; real.forEach(c => { const k = c.start + "|" + c.end;
+    if(!spans.some(s => s.k === k)) spans.push({k, start:c.start, end:c.end, label:c.label}); });
+  spans.sort((a,b) => b.end.localeCompare(a.end));
+  for(const sp of spans.slice(0, 3)){
+    if(onPhase) onPhase(`Search Console: ${sp.start} to ${sp.end}`);
+    let got = null;
+    try{ got = await api.fn("qc", {step:"googleStats", refresh_token:S.google.refresh_token, site, start:sp.start, end:sp.end}); }
+    catch(e){ say("Verify", "Search Console", `Search Console would not give the figures for ${sp.start} to ${sp.end}: ${e.message}`,
+        "Those figures in this file were not checked. If the property is right, try again in a minute."); continue; }
+    const o = (got||{}).overall; if(!o) continue;
+    const seen = new Set();
+    real.filter(c => c.start === sp.start && c.end === sp.end).forEach(c => {
+      let v = c.value; if(c.metric === "ctr" && (c.pc || v > 1)) v = v / 100;
+      const r = o[c.metric]; if(r == null || (c.metric === "position" && !r)) return;
+      if(!gscOff(c.metric, r, v)) return;
+      const k = c.tab + "|" + c.metric + "|" + c.value; if(seen.has(k)) return; seen.add(k);
+      const far = c.metric === "position" ? Math.abs(v - r) > 5 : r > 0 && Math.abs(v - r) / r > (c.metric === "ctr" ? 1 : 0.25);
+      say(far ? "Major" : "Verify", `${c.tab} · ${c.row}`,
+        `This sheet says ${MET_NAME[c.metric]} was ${gscShow(c.metric, v)} for ${sp.label || sp.start + " to " + sp.end}. Search Console says ${gscShow(c.metric, r)} for the same days on ${site.replace(/^sc-domain:/, "")}.`,
+        "Re-pull that row. If the row is a filtered pull the tool cannot see — one country, one folder, branded only — say so in the sheet so the next reader knows.");
+    }); }
+  return F.slice(0, 16); }
 
 /* ---------- the pages the file points at ----------
    A strategy names a target page and the pages to link from. A meta-tag sheet names the page each tag

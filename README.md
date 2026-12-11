@@ -120,6 +120,30 @@ Setting it up needs, once, in Google Cloud: the Search Console API enabled, an O
 
 The table arrives with the schema; a workspace made before it needs `supabase/schema.sql` run again.
 
+## Checking a report's figures against Search Console
+
+A performance or KPI report states what the client earned last period. Nobody re-reads those numbers
+once they are typed, and a wrong date range or a stale pull looks exactly like a good month. With the
+Search Console switch on for a client, the tool reads the real figures for the same days, on that
+client's own property, and compares every clicks, impressions, CTR and average-position figure it
+found. A figure more than a few per cent out is named with both numbers side by side.
+
+It runs only when it can read an unmistakable period out of the sheet: a whole named month
+(`September 2026`, `Sep-26`), or two dates with a separator no date contains (`1 Sep 2026 - 30 Sep
+2026`, `2026-12-01 to 2026-12-07`, `1 - 30 Sep 2026`). A guessed period would be worse than no check
+at all, so anything else is left alone and nothing is said. Periods across the columns and a single
+period for a whole tab both work.
+
+Three limits are deliberate. The last three days are never judged, because Search Console's own
+figures for them still move. Only the overall figure is compared, not branded or non-branded, because
+the tool does not know the team's brand regex and a mismatch there would be the tool's fault. And a
+row that is a filtered pull the tool cannot see — one country, one folder — will read as a mismatch,
+so the fix text says to label such a row in the sheet.
+
+What needs no outside data at all: branded plus non-branded has to add up to the stated total. When
+it does not, one of the three pulls came from different days or a different filter, and the tool says
+so without spending a call.
+
 ## Data sources, one switch per client
 
 Everything past opening the client's own live pages costs money per call, and a call on the wrong
