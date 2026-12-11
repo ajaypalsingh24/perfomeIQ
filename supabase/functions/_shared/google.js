@@ -17,8 +17,8 @@ export const redirectUri = (origin) => `${String(origin || "").replace(/\/+$/, "
 // Step one: the address to send the person to. They see Google's own screen and choose their account.
 export function googleStart(body, cfg) {
   if (!cfg.clientId) return fail("Google is not set up: add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then redeploy.");
-  if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/i.test(cfg.clientId))
-    return fail(`GOOGLE_CLIENT_ID in Vercel does not look like a Google client ID (it ends \u201c${cfg.clientId.slice(-24)}\u201d). It must be the whole line from Google Cloud, ending in .apps.googleusercontent.com, with nothing before or after it. Paste it again and redeploy.`);
+  if (!/\.apps\.googleusercontent\.com$/i.test(cfg.clientId) || /[\s=]/.test(cfg.clientId))
+    return fail(`GOOGLE_CLIENT_ID in Vercel is not a Google client ID. It holds: ${cfg.clientId}. It must be the whole line from Google Cloud and nothing else, ending in .apps.googleusercontent.com. Paste it again and redeploy.`);
   if (!cfg.clientSecret) return fail("Google is half set up: GOOGLE_CLIENT_SECRET is missing in Vercel. Add it and redeploy.");
   const state = str(body?.state, 120);
   if (state.length < 16) return fail("Missing state.");
