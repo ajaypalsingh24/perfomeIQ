@@ -268,6 +268,8 @@ V.overview = () => { const all = fRuns(), rs = latestRuns(all), ms = months(all)
       <span class="small" style="flex:1 1 220px">${r.cleared ? (r.meta && r.meta.s < LEVELS.length ? `Nothing serious is open. ${r.meta.s} of ${LEVELS.length} sign-offs done.` : "Nothing left to fix") : n ? `<b>${plural(n,"problem","problems")} ${r.meta?"open":"found"}.</b>${worst(r)?` Main check failed: ${esc(worst(r))}.`:""}` : "A person has to check this one."}</span>
       <span class="pill ${runPill(r)[0]}">${runPill(r)[1]}</span><button type="button" data-act="openRun" data-id="${r.id}">Open</button><button type="button" data-act="fileRemove" data-id="${r.id}" title="Take this file off the dashboard, for example a test">Remove</button></div>`; };
   return `
+  ${scopeBoardHtml()}
+
   <div class="card ${waiting.length?"attn":""}"><div><h2>${waiting.length?`${plural(waiting.length,"file is","files are")} not ready to send`:"Every file is ready to send"}</h2><span class="small muted">${waiting.length?"These were checked and still have problems. Open one to see what to fix.":rs.length?"Nothing is waiting on you.":"Check your first file to see it here."}</span></div>
     ${waiting.slice(0,6).map(runRow).join("")}${waiting.length>6?`<a href="#history" class="small">And ${waiting.length-6} more in client history</a>`:""}</div>
   <div class="grid g4">
@@ -327,7 +329,7 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
     ${c && api.kind!=="demo" ? `<details class="more"><summary>Remove this client</summary><div class="card" style="margin-top:8px;max-width:560px"><p class="small muted">Takes <b>${esc(c)}</b> off every list, with ${plural(runsFor(c).length,"check","checks")} and ${plural(notesFor(c).length,"note","notes")} saved under it. Use it for a test client or a name typed by mistake. If the same work belongs to another client, merge instead of removing.</p>
       <div class="row" style="justify-content:flex-start"><button type="button" data-act="clientRemove">Remove ${esc(c)}</button></div><span class="small" id="removeStatus" role="status" style="color:var(--crit)"></span></div></details>` : ""}</div>
   ${newProjectHtml()}
-  ${c && !settingUp() ? hubHtml(c) : ""}
+  ${c && !settingUp() ? hubHtml(c) + scopeHtml(c) : ""}
   ${c && !settingUp() ? sourcesCard(c, "Everything past the first one costs money per call. Each one is only used when a file actually holds something it can check, and a source that is off is never called for this client. You can change these here or on the Check a file page, just before a run \u2014 it is the same setting.") : ""}
   ${c ? `<div class="card">
       <div class="stack" style="gap:3px"><h3 style="margin:0">Your Google account</h3>
@@ -471,7 +473,7 @@ const newDraft = () => (S.draft = S.draft || {name:"", site:"", location:"", ter
 function draftSet(k, v){ const d = newDraft(), was = String(d.name||"").trim().length >= 2;
   d[k] = v;
   // Redrawing inside a blur handler pulls the DOM out from under the browser, so it waits a frame.
-  if(k === "name" && (String(v||"").trim().length >= 2) !== was) requestAnimationFrame(render);
+  if(k === "name" && (String(v||"").trim().length >= 2) !== was) renderSoon();
 }
 // While a project is being set up, that is the whole page: two sets of switches on one screen, one
 // for the draft and one for the client below it, is a trap.
@@ -512,6 +514,82 @@ function newProjectHtml(){ const d = newDraft(), name = String(d.name||"").trim(
     ? `<div class="card"><details class="more"${d.name ? " open" : ""}><summary>Set up a new project</summary><div style="margin-top:12px">${body}</div></details></div>`
     : `<div class="card"><h2>Set up your first project</h2>${body}</div>`; }
 
+/* ---------- what each client is owed this month ----------
+   The tool could say a file was bad. It could not say the file never arrived. Four blogs were
+   promised and two were written, and nothing anywhere asks the question. The promise is written on
+   the client once, in the words the team already uses, and counted off as the month goes. */
+const MONTH_NAME = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const perNow = () => String(today()).slice(0, 7);
+const perName = p => { const [y, m] = String(p).split("-").map(Number); return (MONTH_NAME[m-1] || p) + " " + y; };
+const perList = () => { const out = [], d = new Date();
+  for(let i = 0; i < 4; i++){ out.push(d.toISOString().slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } return out; };
+const perEnded = p => p < perNow();
+// Days gone in a month, as a fraction. Used only to decide when being behind is worth saying.
+const perThrough = p => { if(perEnded(p)) return 1; if(p > perNow()) return 0;
+  const [y, m] = p.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Number(String(today()).slice(8, 10)) / last; };
+// "Content strategy 10", "Backlinks - 20", "Guest posts: 5" all mean the same thing.
+const parseScope = t => String(t || "").split(/[\n;]+/).map(l => {
+  const m = String(l).match(/^\s*(.+?)[\s:\u2014\u2013-]*(\d{1,4})\s*$/); if(!m) return null;
+  const name = m[1].trim().replace(/[\s:\u2014\u2013-]+$/, "");
+  return name.length >= 2 && Number(m[2]) > 0 ? {name, target:Number(m[2])} : null; }).filter(Boolean).slice(0, 15);
+const owedOf = client => parseScope(brandOf(client).scope);
+const scopeDone = (client, period) => (brandOf(client).done || {})[period] || {};
+// Where a client stands this month: every promised thing, how much of it is there, what is short.
+function scopeState(client, period){ const items = owedOf(client), done = scopeDone(client, period);
+  const rows = items.map(x => { const n = Number(done[x.name]) || 0;
+    return {name:x.name, target:x.target, done:n, left:Math.max(0, x.target - n)}; });
+  const short = rows.filter(r => r.left > 0);
+  return {rows, short, complete:rows.length - short.length,
+    // Behind only counts once enough of the month has gone that it could have been done.
+    behind: short.filter(r => r.done / r.target < perThrough(period) - 0.15)}; }
+async function setScopeDone(client, period, name, n){ const id = S.clientIds[client]; if(!id) return;
+  const b = Object.assign({}, brandOf(client)), done = Object.assign({}, b.done || {});
+  const m = Object.assign({}, done[period] || {});
+  if(Number(n) > 0) m[name] = Number(n); else delete m[name];
+  done[period] = m; b.done = done; S.brands = S.brands || {}; S.brands[client] = b; renderSoon();
+  try{ await api.update("clients", id, {brand:b}); }
+  catch(e){ setStatus("#hubStatus", /column|schema|brand/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); } }
+function scopeHtml(client){ const items = owedOf(client);
+  const period = S.scopePer && perList().indexOf(S.scopePer) >= 0 ? S.scopePer : perNow();
+  if(!items.length) return `<div class="card"><div class="stack" style="gap:4px"><h2>What ${esc(client)} is owed each month</h2>
+    <p class="small muted" style="max-width:76ch">Nothing is written down yet, so the tool cannot tell you what is missing \u2014 only whether what arrived was any good. Put the month's promise in the box below the brand, one line each: <span class="mono">Content strategy 10</span>, <span class="mono">Backlinks 20</span>, <span class="mono">Guest posts 5</span>.</p></div></div>`;
+  const st = scopeState(client, period), ended = perEnded(period);
+  return `<div class="card"><div class="stack" style="gap:4px">
+    <div class="row"><h2>${esc(perName(period))}</h2>
+      <label class="small" style="min-width:170px">Month<select id="scopePer">${perList().map(p => `<option value="${p}" ${p === period ? "selected" : ""}>${esc(perName(p))}</option>`).join("")}</select></label></div>
+    <p class="small muted">${st.short.length
+      ? ended ? `${esc(perName(period))} is over and ${plural(st.short.length, "thing was", "things were")} short of what was promised.`
+        : `${st.complete} of ${items.length} done. Type the number as the work goes out.`
+      : `Everything promised for ${esc(perName(period))} is there.`}</p>
+    <div class="stack" style="gap:0;margin-top:6px">${st.rows.map(r => { const pc = Math.min(100, Math.round(r.done / r.target * 100));
+      const late = ended ? r.left > 0 : st.behind.some(x => x.name === r.name);
+      return `<div class="srcrow" style="cursor:default;align-items:center">
+        <input type="number" min="0" max="9999" value="${r.done}" data-act="scopeSet" data-id="${esc(r.name)}" aria-label="${esc(r.name)} done" style="width:84px;flex:none">
+        <span class="what"><span class="nm"><b>${esc(r.name)}</b>
+          <span class="pill ${r.left ? (late ? "crit" : "neutral") : "good"}">${r.done} of ${r.target}</span>
+          ${r.left ? `<span class="small muted">${r.left} ${ended ? "never came" : "to go"}</span>` : ""}</span>
+        <span style="height:6px;border-radius:999px;background:var(--line);overflow:hidden;max-width:360px">
+          <span style="display:block;height:6px;width:${pc}%;background:var(--${r.left ? (late ? "crit" : "violet") : "good"})"></span></span></span></div>`; }).join("")}</div>
+    </div></div>`; }
+// The same question across every client, for the dashboard: who is short, and by how much.
+function scopeAll(){ const period = perNow();
+  return (S.clients || []).map(c => ({client:c, period, st:scopeState(c, period)}))
+    .filter(x => x.st.rows.length).sort((a, b) => b.st.behind.length - a.st.behind.length); }
+function scopeBoardHtml(){ const all = scopeAll(); if(!all.length) return "";
+  const behind = all.filter(x => x.st.behind.length);
+  return `<div class="card"${behind.length ? ' style="border-left:4px solid var(--crit)"' : ""}><div class="stack" style="gap:4px">
+    <h2>What clients are owed this month</h2>
+    <p class="small muted">${behind.length ? `${plural(behind.length, "client is", "clients are")} behind on what was promised for ${esc(perName(perNow()))}.`
+      : `Every client is on track for ${esc(perName(perNow()))}.`}</p>
+    <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Client</th><th>Done</th><th>Short of the promise</th></tr></thead><tbody>
+      ${all.map(x => `<tr><td><b>${esc(x.client)}</b></td>
+        <td class="small">${x.st.complete} of ${x.st.rows.length}</td>
+        <td class="small">${x.st.short.length
+          ? x.st.short.map(r => `${esc(r.name)} <b>${r.left} to go</b>`).join(" \u00b7 ")
+          : "<span class=\"muted\">Nothing</span>"}</td></tr>`).join("")}
+    </tbody></table></div></div></div>`; }
+
 /* ---------- the client, in one place ----------
    Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
    and none of them knew the client. What was missing was not another module but the record they all
@@ -523,7 +601,11 @@ const BRAND_FIELDS = [
   {k:"sells", label:"What they sell", ph:"Cars and EVs, sold through dealerships", area:true, what:""},
   {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors, एमजी", what:"Every way people search for this brand, separated by commas. The Search Console check uses these to tell branded from non-branded."},
   {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:"Named in a deliverable, these are flagged \u2014 except in a competitor analysis, where naming them is the job."},
-  {k:"banned", label:"Words never to use", ph:"cheap, guaranteed, best in India, world-class", area:true, what:"Words this client has asked the team not to use. Any of them in a file is a Major problem."}];
+  {k:"banned", label:"Words never to use", ph:"cheap, guaranteed, best in India, world-class", area:true, what:"Words this client has asked the team not to use. Any of them in a file is a Major problem."},
+  {k:"scope", label:"Owed every month", ph:"Content strategy 10\nBacklinks 20\nGuest posts 5\nReddit threads 5\nComments 20", area:true, what:"One line each: what it is, then how many. This is what the month is counted against."}];
+let soonPending = 0;
+const renderSoon = () => { if(soonPending) return;
+  soonPending = setTimeout(() => { soonPending = 0; render(); }, 0); };
 const cMeta = client => (S.clientMeta||{})[client] || {};
 const brandOf = client => { const b = (S.brands||{})[client]; return b && typeof b === "object" ? b : {}; };
 const brandTerms = client => String(brandOf(client).terms || "").split(/\s*,\s*/).map(x => x.trim()).filter(x => x.length > 1).slice(0, 6);
@@ -534,12 +616,12 @@ const ACCOUNT_FIELDS = [
   {k:"currency", label:"Currency", ph:"INR"}];
 async function saveBrand(client, k, v){ const id = S.clientIds[client]; if(!id) return;
   const b = Object.assign({}, brandOf(client)); b[k] = v;
-  S.brands = S.brands || {}; S.brands[client] = b;
+  S.brands = S.brands || {}; S.brands[client] = b; renderSoon();
   try{ await api.update("clients", id, {brand:b}); setStatus("#hubStatus", ""); }
   catch(e){ setStatus("#hubStatus", /column|schema|brand/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); } }
 async function saveAccount(client, k, v){ const id = S.clientIds[client]; if(!id) return;
   const val = k === "payment_terms" ? (v === "" ? null : Number(v)) : v;
-  S.clientMeta[client] = Object.assign({}, cMeta(client), {[k]:val});
+  S.clientMeta[client] = Object.assign({}, cMeta(client), {[k]:val}); renderSoon();
   try{ await api.update("clients", id, {[k]:val}); setStatus("#hubStatus", ""); }
   catch(e){ setStatus("#hubStatus", /column|schema/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); } }
 // What this client looks like right now, from the files the tool has actually seen.
@@ -2483,6 +2565,8 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
     api.update("clients", S.clientIds[c], {profile:text}).then(() => { S.profiles[c] = text; setStatus("#profileStatus","Saved. The next run for this client will use it."); }).catch(e => setStatus("#profileStatus", /profile/i.test(e.message) ? "The database needs one small update before this can be saved. See \"Client notes\" in the README." : e.message)); return; }
   if(id==="checkForm") addCheck(); else if(id==="authForm") submitAuth(); else if(id==="linkForm") importLink(); else if(id==="newPassForm") submitNewPassword(); });
 document.addEventListener("change", ev => { const t = ev.target;
+  if(t.id==="scopePer"){ S.scopePer = t.value; renderSoon(); return; }
+  if(t.dataset && t.dataset.act === "scopeSet"){ setScopeDone(S.histClient, S.scopePer || perNow(), t.dataset.id, t.value); return; }
   if(t.dataset && t.dataset.act === "draftSet"){ draftSet(t.dataset.id, t.value.trim()); return; }
   if(t.dataset && t.dataset.act === "brandSet"){ saveBrand(S.histClient, t.dataset.id, t.value.trim()); return; }
   if(t.dataset && t.dataset.act === "acctSet"){ saveAccount(S.histClient, t.dataset.id, t.value.trim()); return; }
