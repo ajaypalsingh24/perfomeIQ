@@ -15,6 +15,19 @@ the data sources for that client and, if nobody has connected Google yet, the bu
 a project is being set up that is the whole page, so there is never one set of switches for the draft
 and another for the client below it. The switches made before the project exists are saved with it.
 
+## Handing it to the next person
+
+Three sign-offs were already there — the person who made the file, a second person who checks the
+SEO work and the data, and the owner who approves it for the client — and a file is not ready to
+send until all three have signed. What was missing was the handover between them: somebody finished
+their part and then told the next person on Teams, or forgot to.
+
+The next two people are now named on the client, and once a sign-off is done the mail that moves the
+file along is written for the one who follows: which file, for whom, the score, and what is still
+open. It opens in the sender's own mail client rather than being sent by the tool, so it comes from a
+colleague, lands in the thread the team already uses, and takes a line of context before it goes. The
+button appears only when it is actually somebody's turn, and says plainly when nobody is named yet.
+
 ## The standard, not only the format
 
 Until now the tool checked the shape of a deliverable: fields present, pages reachable, figures

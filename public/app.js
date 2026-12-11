@@ -605,6 +605,8 @@ const BRAND_FIELDS = [
   {k:"banned", label:"Words never to use", ph:"cheap, guaranteed, best in India, world-class", area:true, what:"Words this client has asked the team not to use. Any of them in a file is a Major problem."},
   {rows:5, max:800, k:"scope", label:"Owed every month", ph:"Content strategy 10\nBacklinks 20\nGuest posts 5\nReddit threads 5\nComments 20", area:true, what:"One line each: what it is, then how many. This is what the month is counted against."},
   {rows:5, max:800, k:"must", label:"Every deliverable must contain", ph:"Quick Answer\nKey Takeaways\nFAQs\nInternal linking URIs", area:true, what:"One per line, in the words they appear in. Each is looked for literally in every file, so keep them to things that belong in all of this client's work."},
+  {k:"qc2", label:"Who does the second QC", ph:"Priya Nair <priya@opositive.io>", what:"Name and email. Once the first sign-off is done, the handover mail to them writes itself."},
+  {k:"qc3", label:"Who approves it for the client", ph:"Sahil Talreja <sahil@opositive.io>", what:"The last sign-off. Theirs is the name the client's work goes out under."},
   {rows:8, max:4000, wide:true, k:"brief", label:"The standard for this client", ph:"What good looks like here: the angle, the depth, what the client has rejected before, what a strategy must argue for. Paste the strategy doc's own words if you have them.", area:true, what:"Read by the AI on every check for this client, alongside the file. This is what turns a format check into a check against what was promised."}];
 let soonPending = 0;
 const renderSoon = () => { if(soonPending) return;
@@ -938,6 +940,45 @@ function qcAuto(id){ const code = QC_AUTO[id], res = S.sheet.results; if(!code |
 function qcTicked(id){ const a = qcAuto(id); return a == null ? Boolean((S.sheet.qc||{})[id]) : a; }
 function qcCount(){ let n = 0; QC.forEach((q,si)=>q[1].forEach((_,ii)=>{ if(qcTicked(`${si+1}.${ii+1}`)) n++; })); return n; }
 const SIGN_SAY = {L1:"The person who made the file", L2:"A second person checks the SEO work and the data", L3:"The project owner approves it for the client"};
+/* ---------- handing the file to the next person ----------
+   The three sign-offs were already there and the handover between them was not: somebody finished
+   their part and then told the next person on Teams, or forgot to. The next person is now named on
+   the client, and the mail that moves it along is written for them. It opens in the person's own
+   mail client rather than being sent by the tool, so it comes from a colleague, lands in the thread
+   the team already uses, and can have a line added to it before it goes. */
+const SIGN_NEXT = {L1:"qc2", L2:"qc3"};
+const whoNext = (client, level) => String(brandOf(client)[SIGN_NEXT[level]] || "").trim();
+const mailOf = t => (String(t).match(/[^\s<>,;]+@[^\s<>,;]+\.[^\s<>,;]+/) || [])[0] || "";
+const nameOf = t => String(t).replace(/<[^>]*>/g, "").replace(/[^\s<>,;]+@[^\s<>,;]+/g, "").replace(/[,;]/g, "").trim();
+// What the next person needs to know before opening anything: which file, for whom, and what is left.
+function handoverMail(level){ const sh = S.sheet, to = whoNext(sh.client, level), addr = mailOf(to);
+  const next = LEVELS[LEVELS.findIndex(l => l[0] === level) + 1];
+  const d = decision(), items = reportItems().filter(i => !i.done);
+  const open = {Critical:0, Major:0, Verify:0, Minor:0};
+  items.forEach(i => { if(open[i.sev] != null) open[i.sev]++; });
+  const left = Object.entries(open).filter(([, n]) => n).map(([k, n]) => `${n} ${k.toLowerCase()}`).join(", ");
+  const subject = `${sh.client}: ${sh.name || "a file"} is ready for ${next ? next[1].toLowerCase() : "the next check"}`;
+  const body = [
+    `${nameOf(to) ? "Hi " + nameOf(to) + "," : "Hi,"}`, "",
+    `${sh.name || "This file"} for ${sh.client} has passed ${LEVELS.find(l => l[0] === level)[1]} and is with you for ${next ? next[1] : "the next step"}.`,
+    "",
+    `Score: ${d.score == null ? "—" : d.score + " out of 100"}.`,
+    left ? `Still open: ${left}. None of them is critical or major, or it would not have reached you.` : "Nothing is left open.",
+    "",
+    `It is in Ops37 under Clients → ${sh.client}. Open it there to see every finding and to sign off.`,
+    "", `— ${S.user ? S.user.name : ""}`].join("\n");
+  return {addr, to, subject, body,
+    href:`mailto:${encodeURIComponent(addr)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}; }
+function handoverHtml(level){ const sh = S.sheet; if(!sh || !sh.client || !SIGN_NEXT[level]) return "";
+  const ap = sh.approvals || {}; if(!ap[level]) return "";          // nothing to hand over until it is signed
+  const nextLevel = LEVELS[LEVELS.findIndex(l => l[0] === level) + 1];
+  if(nextLevel && ap[nextLevel[0]]) return "";                       // they have already taken it
+  const to = whoNext(sh.client, level);
+  if(!to) return `<span class="small muted">Nobody is named for ${esc(nextLevel ? nextLevel[1].toLowerCase() : "the next step")} on this client. Add them on the Clients page and the handover mail writes itself.</span>`;
+  const m = handoverMail(level);
+  if(!m.addr) return `<span class="small muted">${esc(nameOf(to) || to)} is named for this, but without an email address. Add one on the Clients page.</span>`;
+  return `<a class="btn small" href="${esc(m.href)}">Hand it to ${esc(nameOf(to) || m.addr)}</a>`; }
+
 function signBlock(level){ const ap = S.sheet.approvals || {}, i = LEVELS.findIndex(l=>l[0]===level);
   if(!decision().cleared) return "Opens when no critical or major problem is left.";
   if(i > 0 && !ap[LEVELS[i-1][0]]) return `${LEVELS[i-1][1]} has to sign first.`;
@@ -948,7 +989,7 @@ function signHtml(){ const sh = S.sheet, ap = sh.approvals || {}, d = decision()
   return `<div class="card" id="signoff"><div class="row" style="align-items:flex-start"><div class="stack" style="gap:4px"><h2>Sign-off</h2><p class="small muted">Three people approve a file before it goes to the client. Each name and date stays with the report.${d.cleared?"":" <b>It opens when no critical or major problem is left.</b>"}</p></div>${d.state==="approved"?`<span class="decide good">Approved for the client</span>`:`<span class="small muted num">${d.signed} of ${LEVELS.length} signed</span>`}</div>
       <div class="signrow">${LEVELS.map((l,i)=>{ const a = ap[l[0]], why = a ? "" : signBlock(l[0]);
         return `<div class="sign ${a?"done":why?"wait":"next"}"><span class="signn">${a?"&#10003;":i+1}</span><div class="stack" style="gap:3px;flex:1;min-width:0"><b>${l[1]}</b><span class="small muted">${SIGN_SAY[l[0]]}</span>
-          ${a ? `<span class="small">Signed by <b>${esc(a.by)}</b> on ${esc(fmtD(a.at))}</span>` : why ? (d.cleared ? `<span class="small muted">${esc(why)}</span>` : "") : `<div class="noprint"><button type="button" class="primary" data-act="approve" data-id="${l[0]}">Sign as ${esc(S.user.name)}</button></div>`}</div></div>`; }).join("")}</div>
+          ${a ? `<span class="small">Signed by <b>${esc(a.by)}</b> on ${esc(fmtD(a.at))}</span>${handoverHtml(l[0])?`<div style="margin-top:7px">${handoverHtml(l[0])}</div>`:""}` : why ? (d.cleared ? `<span class="small muted">${esc(why)}</span>` : "") : `<div class="noprint"><button type="button" class="primary" data-act="approve" data-id="${l[0]}">Sign as ${esc(S.user.name)}</button></div>`}</div></div>`; }).join("")}</div>
       <details ${done&&d.state!=="approved"?"open":""}><summary>Manual QC checklist: ${done} of ${QC_TOTAL} ticked</summary>
         <div class="stack" style="margin-top:10px"><div class="bar" role="img" aria-label="${p}%"><i class="good" style="width:${p}%"></i></div>
         <p class="small muted">The tool ticks what it can verify by itself. A person ticks the rest. Skip what does not apply to this kind of file.</p>
