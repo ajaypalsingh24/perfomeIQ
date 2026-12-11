@@ -482,6 +482,12 @@ export async function qc(body, ask) {
     if (step === "googleSites") return googleSites(body, cfg);
     if (step === "googleStats") return googleStats(body, cfg);
   }
+  // Which keys this deployment holds. Names only, never a value: the tool should say a source cannot
+  // work because a key is missing, and never say so about a key that is in fact there.
+  if (step === "keys") {
+    const names = ["DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD", "AHREFS_API_KEY", "SCRAPECREATORS_API_KEY"];
+    return { status: 200, body: { set: names.filter((k) => env(k).trim()) } };
+  }
   if (step === "client" || step === "revise" || step === "rewrite") return after(step, body, ask);
   return { status: 400, body: { error: "Unknown step." } };
 }

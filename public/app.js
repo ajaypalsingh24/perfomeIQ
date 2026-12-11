@@ -1188,6 +1188,9 @@ async function googleReturn(q){ history.replaceState(null, "", location.pathname
 async function googleCheck(btn){ if(btn) btn.disabled = true;
   try{ S.gcfg = await api.fn("qc", {step:"googleConfig", origin:location.origin}); }
   catch(e){ S.gcfg = {error:e.message}; } render(); }
+// Which paid keys this deployment holds. Names only: a source must not claim a key is missing when
+// it is there, nor offer itself when it cannot work.
+async function loadKeys(){ try{ const d = await api.fn("qc", {step:"keys"}); S.keys = d.set || []; }catch(e){ S.keys = null; } }
 async function loadGoogle(){ try{ const rows = await api.list("google_tokens");
     S.google = (rows||[]).find(r => r.user_id === S.user.id) || null; }catch(e){ S.google = null; } }
 async function googleForget(btn){ if(btn) btn.disabled = true;
@@ -1201,8 +1204,8 @@ async function googleForget(btn){ if(btn) btn.disabled = true;
    actually check: a figure, a ranking, a page. Nothing runs by itself. */
 const SOURCES = [
   {k:"pages", name:"Open the client's live pages", free:true, what:"Fetches the pages a file names, on the client's own site, to compare what the sheet claims with what is live. No account and no cost.", on:true},
-  {k:"dataforseo", name:"DataForSEO", free:false, what:"Checks a ranking or SERP claim against a live search. Paid per call.", env:"DATAFORSEO_LOGIN"},
-  {k:"ahrefs", name:"Ahrefs", free:false, what:"Checks Domain Rating and referring domains against Ahrefs itself. Needs a paid API plan.", env:"AHREFS_API_KEY"},
+  {k:"dataforseo", name:"DataForSEO", free:false, what:"Checks a ranking or SERP claim against a live search. Paid per call.", env:["DATAFORSEO_LOGIN","DATAFORSEO_PASSWORD"]},
+  {k:"ahrefs", name:"Ahrefs", free:false, what:"Checks Domain Rating and referring domains against Ahrefs itself. Needs a paid API plan.", env:["AHREFS_API_KEY"]},
   {k:"gsc", name:"Search Console", free:false, what:"Checks the clicks, impressions, CTR and position in a report against Search Console itself.", google:true},
   {k:"ga4", name:"Google Analytics", free:false, what:"Checks the traffic numbers in a report against GA4 itself.", google:true, soon:true}];
 const srcDefaults = () => { const o = {}; SOURCES.forEach(x => { o[x.k] = Boolean(x.on); }); return o; };
@@ -1215,8 +1218,11 @@ function srcState(x, client){ const on = srcOn(client, x.k);
   if(x.google && !S.google) return {on:false, can:false, pill:"warn", state:"Connect Google first"};
   if(x.google) return {on, can:true, pill: on ? "good" : "neutral", state: on ? "On" : "Off",
     note: `Reads as ${S.google.email || "your Google account"}.`};
+  const want = x.env || [], miss = S.keys ? want.filter(k => S.keys.indexOf(k) < 0) : [];
+  if(miss.length) return {on:false, can:false, pill:"warn", state: miss.length > 1 ? "Keys missing" : "Key missing",
+    note: `${miss.join(" and ")} must be set in Vercel, then redeploy.`};
   return {on, can:true, pill: on ? "good" : "neutral", state: on ? "On" : "Off",
-    note: x.env && on ? `Needs ${x.env} set in Vercel. Nothing happens until it is.` : ""}; }
+    note: want.length && S.keys ? `Key is set.` : ""}; }
 function sourcesCard(client, lead){ if(!client) return "";
   return `<div class="card"><div class="stack" style="gap:4px"><h2>Data sources for ${esc(client)}</h2>
     <p class="small muted" style="max-width:76ch">${lead}</p>
@@ -2198,7 +2204,7 @@ function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
 googleHash();
 function setStatus(id, text){ const el = $(id); if(!el) return; el.textContent = text; if(id==="#impStatus") el.classList.toggle("err", Boolean(text) && !/^(Opening|Reading)/.test(text)); }
 window.addEventListener("hashchange", () => { if(googleHash()) return; render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); await loadGoogle(); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
+async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); await loadGoogle(); if(api.kind !== "demo") loadKeys().then(render); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
   if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.src) understand(); else render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";
