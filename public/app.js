@@ -15,6 +15,8 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X8:"A banned word keeps reaching the client because the ban lives in somebody's memory or an old email. Put the list on the client's own page in the tool, so every file is read against it and nobody has to remember.",
+  X9:"A rival's name travels in from a competitor sheet, a template or a reference and nobody rereads the finished file. Keep the competitor list on the client, and read the flagged line before sending rather than after.",
   X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
   X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
   X5:"Schema is written by hand in a cell and never run through a validator. Paste every block into the Rich Results Test before the sheet goes out, and keep a known-good block per type to copy from.",
@@ -520,7 +522,8 @@ const BRAND_FIELDS = [
   {k:"location", label:"Market", ph:"India", what:"Where the client sells. A ranking means nothing without it."},
   {k:"sells", label:"What they sell", ph:"Cars and EVs, sold through dealerships", area:true, what:""},
   {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors, एमजी", what:"Every way people search for this brand, separated by commas. The Search Console check uses these to tell branded from non-branded."},
-  {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:""}];
+  {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:"Named in a deliverable, these are flagged \u2014 except in a competitor analysis, where naming them is the job."},
+  {k:"banned", label:"Words never to use", ph:"cheap, guaranteed, best in India, world-class", area:true, what:"Words this client has asked the team not to use. Any of them in a file is a Major problem."}];
 const cMeta = client => (S.clientMeta||{})[client] || {};
 const brandOf = client => { const b = (S.brands||{})[client]; return b && typeof b === "object" ? b : {}; };
 const brandTerms = client => String(brandOf(client).terms || "").split(/\s*,\s*/).map(x => x.trim()).filter(x => x.length > 1).slice(0, 6);
@@ -580,6 +583,8 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X8:{id:"X8",name:"No word the client has banned is used",how:"None of the words on this client's words-never-to-use list appears anywhere in the file.",type:"rule",origin:"Core",on:true},
+  X9:{id:"X9",name:"No competitor is named by accident",how:"No company listed as a competitor of this client is named in the file, except in a competitor analysis, where naming them is the point.",type:"rule",origin:"Core",on:true},
   X7:{id:"X7",name:"The report's figures match Search Console",how:"Every clicks, impressions, CTR and average-position figure in the file is read back from Search Console for the same days, on the client's own property, and compared. Branded plus non-branded must also add up to the stated total.",type:"rule",origin:"Core"},
   X6:{id:"X6",name:"A figure has not moved further than it can",how:"A metric is compared with the periods beside it in the same sheet. Domain Rating, referring domains, average position, CTR and the counts each have a limit on how far they can move in one period.",type:"rule",origin:"Core",on:true},
   X5:{id:"X5",name:"Schema is valid and complete",how:"Every JSON-LD block in the file parses, names its @type and @context, and carries the properties Google asks for on that type.",type:"rule",origin:"Core",on:true},
@@ -1011,7 +1016,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
-  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh)); }
+  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
     try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
@@ -1204,7 +1209,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh));
+  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), wordProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
     try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){}
     try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
@@ -1368,6 +1373,45 @@ async function setSource(client, key, on){ if(!client) return;
     setStatus("#srcStatus", /column|schema|sources/i.test(e.message)
       ? "This workspace has not been set up for sources yet. In Supabase, run: alter table public.clients add column if not exists sources jsonb;"
       : "Could not save: " + e.message); } }
+
+/* ---------- words this client does not use ----------
+   Two of the things clients actually complain about are a word they have banned turning up in their
+   own deliverable, and a rival named inside it. Both are written down once on the client and found
+   by reading, so no AI judgement and no outside call is involved. A competitor analysis names rivals
+   on purpose, so that deliverable is left alone. */
+const wordList = t => String(t || "").split(/[,\n;]+/).map(x => x.trim()).filter(x => x.length >= 3).slice(0, 40);
+const RIVAL_OK = /competitor|competition|rival|benchmark|share of voice|sov\b/i;
+// A whole word, not a fragment: "Tata" must not fire on "Tatacliq", and the match keeps its own case
+// out of it. Anything the person wrote that regex would choke on is escaped.
+const wordRe = w => new RegExp("(^|[^\\p{L}\\p{N}])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+") + "($|[^\\p{L}\\p{N}])", "iu");
+function wordProblems(sh){ const b = brandOf(sh.client), banned = wordList(b.banned), rivals = wordList(b.rivals);
+  if(!banned.length && !rivals.length) return [];
+  const F = [], seen = new Set();
+  const look = (rows, where, allowRivals) => { const list = banned.map(w => ({w, kind:"banned"}))
+      .concat(allowRivals ? [] : rivals.map(w => ({w, kind:"rival"})));
+    if(!list.length) return;
+    rows.slice(0, 400).forEach(r => (r || []).forEach(cell => {
+      const text = String(cell == null ? "" : cell).trim();
+      if(text.length < 3 || text.length > 1200) return;
+      list.forEach(({w, kind}) => { if(F.length >= 24) return;
+        if(!wordRe(w).test(text)) return;
+        const k = kind + "|" + w.toLowerCase() + "|" + where; if(seen.has(k)) return; seen.add(k);
+        const quote = text.length > 140 ? text.slice(0, 140) + "…" : text;
+        F.push(kind === "banned"
+          ? {sev:"Major", tab:where, where:`“${w}”`, check:"X8", src:"rule", done:false, kind:"other", rows:[],
+             problem:`This client has asked that “${w}” is never used, and it is in this file: “${quote}”`,
+             fix:`Take the word out and say the same thing another way. If the client has lifted the ban, take it off the words-never-to-use list on their page so nobody keeps catching it.`}
+          : {sev:"Verify", tab:where, where:`“${w}”`, check:"X9", src:"rule", done:false, kind:"other", rows:[],
+             problem:`${w} is listed as a competitor of this client, and is named in this file: “${quote}”`,
+             fix:`Check this is deliberate. Naming a rival is right in a competitor analysis and usually wrong in anything the client publishes. If it belongs, say so in the file so the next reader does not stop on it.`});
+      }); })); };
+  (sh.tabs || []).forEach(t => { if(!t.aoa) return;
+    look(t.aoa, t.name, RIVAL_OK.test(String(t.name || "") + " " + String(sh.name || ""))); });
+  if(sh.src && sh.src.type === "table")
+    look([sh.src.head || []].concat(sh.src.body || []), sh.name || "This file", RIVAL_OK.test(String(sh.name || "")));
+  else if(sh.src && sh.src.body && !sh.tabs)
+    look([[String(sh.src.body)]], sh.name || "This file", RIVAL_OK.test(String(sh.name || "")));
+  return F; }
 
 /* ---------- a number that cannot have moved that far ----------
    The tool cannot open Ahrefs or Search Console, so it cannot say whether a figure was pulled right.
@@ -1977,7 +2021,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
-    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh));
+    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh));
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });
