@@ -33,6 +33,8 @@
       list: (t) => call("GET", "/db/" + t),
       insert: (t, o) => call("POST", "/db/" + t, o),
       update: (t, id, o) => call("PATCH", "/db/" + t + "/" + id, o),
+      upsert: (t, o) => call("PUT", "/db/" + t, o),
+      remove: (t, where) => call("POST", "/db/" + t + "/remove", where),
       setProc: (o) => call("PUT", "/db/process_status", o),
       fn: (n, b) => call("POST", "/fn/" + n, b),
     };
@@ -60,6 +62,8 @@
       async list(t) { return ok(await sb.from(t).select(t === "runs" ? "id,client_id,name,run_date,row_count,pass_count,fails,cleared,mode,by_name,created_at" : "*")); },
       async insert(t, o) { return ok(await sb.from(t).insert(o).select().single()); },
       async update(t, id, o) { return ok(await sb.from(t).update(o).eq("id", id)); },
+      async upsert(t, o) { return ok(await sb.from(t).upsert(o).select().single()); },
+      async remove(t, where) { return ok(await sb.from(t).delete().match(where)); },
       async setProc(o) { return ok(await sb.from("process_status").upsert(o)); },
       async fn(n, b) {
         if (cfg.FUNCTIONS === "api") { // functions hosted next to the web app (Vercel)
@@ -171,6 +175,9 @@
       async getRun(id) { const r = db.runs.find((x) => x.id === id); return r ? Object.assign({}, r, { results: details.get(id) || null }) : null; },
       async insert(t, o) { if (t === "clients") { const ex = db.clients.find((c) => c.name === o.name); if (ex) return ex; } const row = Object.assign({ id: uid(), created_at: now() }, o); if (t === "runs") { details.set(row.id, o.results || null); delete row.results; } db[t].push(row); save(); return row; },
       async update(t, id, o) { const r = db[t].find((x) => x.id === id); if (r) { const c = Object.assign({}, o); if (t === "runs" && c.results) details.set(id, c.results); delete c.results; Object.assign(r, c); save(); } return r; },
+      async upsert(t, o) { db[t] = db[t] || []; const k = o.user_id ? "user_id" : "id";
+        let r = db[t].find((x) => x[k] === o[k]); if (!r) db[t].push(r = Object.assign({}, o)); else Object.assign(r, o); save(); return r; },
+      async remove(t, where) { db[t] = (db[t] || []).filter((x) => !Object.keys(where).every((k) => x[k] === where[k])); save(); return true; },
       async setProc(o) { let r = db.process_status.find((p) => p.client_id === o.client_id && p.check_code === o.check_code); if (!r) db.process_status.push(r = { client_id: o.client_id, check_code: o.check_code }); r.status = o.status; save(); return r; },
       async fn(n, b) {
         if (n === "run-gate") return runGate(b);

@@ -15,6 +15,25 @@ alter table public.clients add column if not exists profile text;
 -- Which outside data sources this client is allowed to spend calls on. Null means none are on.
 alter table public.clients add column if not exists sources jsonb;
 
+-- A person's own Google connection, for reading their Search Console and Analytics.
+-- Unlike every other table here, this one is private to the person it belongs to: a refresh token
+-- opens their Google account, so a teammate must not be able to read it.
+create table if not exists public.google_tokens (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  refresh_token text not null,
+  email text,
+  updated_at timestamptz not null default now()
+);
+alter table public.google_tokens enable row level security;
+drop policy if exists "own google read" on public.google_tokens;
+drop policy if exists "own google write" on public.google_tokens;
+drop policy if exists "own google update" on public.google_tokens;
+drop policy if exists "own google delete" on public.google_tokens;
+create policy "own google read" on public.google_tokens for select to authenticated using (user_id = auth.uid());
+create policy "own google write" on public.google_tokens for insert to authenticated with check (user_id = auth.uid());
+create policy "own google update" on public.google_tokens for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "own google delete" on public.google_tokens for delete to authenticated using (user_id = auth.uid());
+
 create table if not exists public.checks (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,                 -- C1, C2 ...

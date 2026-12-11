@@ -135,7 +135,7 @@ const PROCFIX = {
   B9:"Two people pick topics from the same keyword list. Keep one keyword map per client, and mark a keyword as taken when a blog is assigned."
 };
 let api = null;
-let S = { sources:{}, user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
+let S = { sources:{}, google:null, user:null, booted:false, error:"", aiOn:null, authTab:"in", filter:"all", clients:[], clientIds:{}, histClient:"", proc:{}, importNote:"", checks:[], runs:[],
   showPaste:false, recovery:false, profiles:{}, reportFilter:"all",
   sheet:{client:"",name:"",baseUrl:"",link:"",sample:false,rows:[],results:null,mode:"",runId:null} };
 
@@ -328,9 +328,15 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
     <p class="small muted" style="max-width:76ch">Everything past the first one costs money per call. All of them are off until you turn them on, and each one is only used when a file actually holds something it can check. Turn a source off and the tool never calls it for this client.</p></div>
     <div class="stack" style="gap:0">${SOURCES.map(x=>{const on=srcOn(c,x.k);return `<label class="row srcrow" style="justify-content:space-between;gap:16px;align-items:flex-start">
       <span class="stack" style="gap:2px;flex:1"><span><b>${esc(x.name)}</b> ${x.free?`<span class="pill good">free</span>`:`<span class="pill neutral">paid</span>`}</span>
-      <span class="small muted">${esc(x.what)}${x.env&&!on?` Needs ${esc(x.env)} set in Vercel.`:""}</span></span>
+      <span class="small muted">${esc(x.what)}${x.google?(S.google?` Connected as ${esc(S.google.email||"your Google account")}.`:" Connect your Google account below first."):""}${x.soon?" Not built yet.":""}${x.env&&!on?` Needs ${esc(x.env)} set in Vercel.`:""}</span></span>
       <input type="checkbox" ${on?"checked":""} data-act="srcToggle" data-id="${x.k}" aria-label="${esc(x.name)}" style="width:auto;margin-top:3px"></label>`;}).join("")}</div>
-    <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span></div>
+    <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span>
+    <div class="card" style="background:var(--bg);box-shadow:none;margin-top:4px">
+      <div class="stack" style="gap:3px"><h3 style="margin:0">Your Google account</h3>
+      <p class="small muted" style="max-width:74ch">${S.google ? `The tool reads Search Console as <b>${esc(S.google.email||"you")}</b>, and only the properties that account can already open. Your connection is yours alone: nobody else on the team can read it.` : "Search Console will not work until you connect your own Google account. The tool then sees only the properties you can already open, and reads nothing else."}</p></div>
+      <div class="row" style="justify-content:flex-start;gap:10px">${S.google
+        ? `<button type="button" data-act="googleForget">Disconnect Google</button><button type="button" data-act="googleConnect">Connect a different account</button>`
+        : `<button type="button" class="primary" data-act="googleConnect">Connect Google</button>`}</div></div></div>
 
   <form id="profileForm" class="card"><div class="stack" style="gap:4px"><h2>What the tool should know about ${esc(c)}</h2><p class="small muted">Official brand and product names, the correct website, competitors, things this client has objected to before. The AI reads this on every check for this client.</p></div>
     <textarea id="profileText" maxlength="2000" placeholder="Example: Two separate sites. Product names are always written in capitals. Never recommend deleting model pages. The client checks every title change against the brand sheet.">${esc((S.profiles||{})[c]||"")}</textarea>
@@ -1141,6 +1147,35 @@ function schemaProblems(sh){ const blocks = [], F = [], had = new Set();
       if(missing.length) say(b.where, "Major", `The ${type} block is missing ${missing.join(", ")}, which Google asks for on this type.`, `Fill in ${missing.join(", ")}, or use a type that fits what the page actually is.`); }); });
   return F.slice(0, 10); }
 
+/* ---------- the person's own Google connection ----------
+   The team does not own most of the client properties they work on, so a service account would reach
+   almost none of them. What reaches them is the person's own Google account. Each person connects once,
+   their token is theirs alone, and the tool only ever sees the properties they can already open. */
+const GSTATE = "performiq.google.state";
+async function googleConnect(btn){ if(btn) btn.disabled = true;
+  try{ const state = [...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");
+    sessionStorage.setItem(GSTATE, state);
+    const d = await api.fn("qc", {step:"googleStart", state, origin:location.origin});
+    location.href = d.url;
+  }catch(e){ if(btn) btn.disabled = false; setStatus("#srcStatus", e.message); } }
+// Google sends the person back to #google?code=... The code is one use and short lived; the exchange
+// happens on the server, which is the only place the client secret exists.
+async function googleReturn(q){ history.replaceState(null, "", location.pathname + "#history");
+  const code = q.get("code"), state = q.get("state"), err = q.get("error");
+  if(err){ S.error = err === "access_denied" ? "Google was not connected: the request was declined." : "Google said: " + err; render(); return; }
+  const want = sessionStorage.getItem(GSTATE); sessionStorage.removeItem(GSTATE);
+  if(!code || !state || state !== want){ S.error = "That Google reply did not match this browser. Try connecting again."; render(); return; }
+  try{ const d = await api.fn("qc", {step:"googleFinish", code, origin:location.origin});
+    await api.upsert("google_tokens", {user_id:S.user.id, refresh_token:d.refresh_token, email:d.email || ""});
+    await loadGoogle(); toast(d.email ? `Google connected as ${d.email}.` : "Google connected.");
+  }catch(e){ S.error = "Google could not be connected: " + e.message; }
+  render(); }
+async function loadGoogle(){ try{ const rows = await api.list("google_tokens");
+    S.google = (rows||[]).find(r => r.user_id === S.user.id) || null; }catch(e){ S.google = null; } }
+async function googleForget(btn){ if(btn) btn.disabled = true;
+  try{ await api.remove("google_tokens", {user_id:S.user.id}); S.google = null; toast("Google disconnected."); }
+  catch(e){ setStatus("#srcStatus", e.message); } if(btn) btn.disabled = false; render(); }
+
 /* ---------- outside data sources, one switch per client ----------
    Every source past the free ones costs money per call, and a call on the wrong client is money gone
    and nothing learnt. So each client carries its own set of switches, every paid one off until someone
@@ -1150,8 +1185,8 @@ const SOURCES = [
   {k:"pages", name:"Open the client's live pages", free:true, what:"Fetches the pages a file names, on the client's own site, to compare what the sheet claims with what is live. No account and no cost.", on:true},
   {k:"dataforseo", name:"DataForSEO", free:false, what:"Checks a ranking or SERP claim against a live search. Paid per call.", env:"DATAFORSEO_LOGIN"},
   {k:"ahrefs", name:"Ahrefs", free:false, what:"Checks Domain Rating and referring domains against Ahrefs itself. Needs a paid API plan.", env:"AHREFS_API_KEY"},
-  {k:"gsc", name:"Search Console", free:false, what:"Checks clicks, impressions, CTR and position in a report against Search Console. Needs this client's property connected.", env:"GOOGLE_CLIENT_ID"},
-  {k:"ga4", name:"Google Analytics", free:false, what:"Checks traffic numbers in a report against GA4. Needs this client's property connected.", env:"GOOGLE_CLIENT_ID"}];
+  {k:"gsc", name:"Search Console", free:false, what:"Checks the clicks, impressions, CTR and position in a report against Search Console itself.", google:true},
+  {k:"ga4", name:"Google Analytics", free:false, what:"Checks the traffic numbers in a report against GA4 itself.", google:true, soon:true}];
 const srcDefaults = () => { const o = {}; SOURCES.forEach(x => { o[x.k] = Boolean(x.on); }); return o; };
 // Is this source allowed to spend a call on this client?
 const srcOn = (client, key) => { const o = (S.sources||{})[client]; return o ? Boolean(o[key]) : Boolean((SOURCES.find(x=>x.k===key)||{}).on); };
@@ -1970,10 +2005,15 @@ function render(){
         ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been checked yet.</span></h2><p class="muted">Add anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format, checks it and keeps the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first file</button></a></div></div>`:V[r]()}</div></main></div></div>`;
   saveDraft();
 }
-function route(){ const h = location.hash.replace("#",""); return V[h] ? h : "gate"; }
+function route(){ const h = location.hash.replace("#","").split("?")[0]; return V[h] ? h : "gate"; }
+// Google sends the person back with the code in the address; take it, then clean the address.
+function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
+  const q = new URLSearchParams(location.hash.slice(8));
+  const run = () => S.user ? googleReturn(q) : setTimeout(run, 300); setTimeout(run, 300); return true; }
+googleHash();
 function setStatus(id, text){ const el = $(id); if(!el) return; el.textContent = text; if(id==="#impStatus") el.classList.toggle("err", Boolean(text) && !/^(Opening|Reading)/.test(text)); }
-window.addEventListener("hashchange", () => { render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
+window.addEventListener("hashchange", () => { if(googleHash()) return; render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
+async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); await loadGoogle(); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
   if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.src) understand(); else render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";
@@ -2040,6 +2080,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="useClient"){ S.sheet.client = id; render(); }
+  else if(a==="googleConnect"){ googleConnect(b); }
+  else if(a==="googleForget"){ googleForget(b); }
   else if(a==="srcToggle"){ setSource(S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;

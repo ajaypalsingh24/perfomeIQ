@@ -5,6 +5,7 @@
 //   review      check each row or part, opening the documents and pages it links to
 // Plain JavaScript shared by the local Node server, the Vercel functions and the Supabase edge functions.
 import { extractPage, resolveUrl } from "./page.js";
+import { googleStart, googleFinish, googleSites, googleStats } from "./google.js";
 import { fetchRaw, parseJson } from "./gate.js";
 import { googleGet, sheetSource, ID } from "./sheet.js";
 
@@ -462,12 +463,21 @@ async function pages(body) {
 
 // body: { step: "read" | "understand" | "review" | "pages" | "client" | "revise" | "rewrite", ... }.  ask(system, user, maxTokens) -> text.
 // Returns { status, body } ready to send as JSON.
+const env = (k) => (typeof process !== "undefined" && process.env ? process.env[k] : (typeof Deno !== "undefined" ? Deno.env.get(k) : "")) || "";
+
 export async function qc(body, ask) {
   const step = String(body?.step ?? "");
   if (step === "read") return read(body);
   if (step === "understand") return understand(body, ask);
   if (step === "review") return review(body, ask);
   if (step === "pages") return pages(body);
+  if (/^google/.test(step)) {
+    const cfg = { clientId: env("GOOGLE_CLIENT_ID"), clientSecret: env("GOOGLE_CLIENT_SECRET") };
+    if (step === "googleStart") return googleStart(body, cfg);
+    if (step === "googleFinish") return googleFinish(body, cfg);
+    if (step === "googleSites") return googleSites(body, cfg);
+    if (step === "googleStats") return googleStats(body, cfg);
+  }
   if (step === "client" || step === "revise" || step === "rewrite") return after(step, body, ask);
   return { status: 400, body: { error: "Unknown step." } };
 }

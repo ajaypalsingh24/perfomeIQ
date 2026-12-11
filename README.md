@@ -102,6 +102,24 @@ Two tabs are added at the end: **QC changes**, one row per cell with before, aft
 the client sent questions, those come as a third tab. Nothing is invented: a problem that needs a
 fact, a number or a link the tool does not have is left for a person.
 
+## Search Console, read as the person
+
+The team does not own most of the client properties they work on; an owner granted them access. Only
+an owner can add a service account to a property, so a service account would reach almost none of
+them. What does reach them is the person's own Google account.
+
+So each person connects once, on the Clients page, and the tool reads Search Console as them: only
+the properties that account can already open, and nothing else. A refresh token opens someone's Google
+account, so unlike every other table here `google_tokens` is private to its owner — a teammate cannot
+read it. Disconnecting removes it.
+
+Setting it up needs, once, in Google Cloud: the Search Console API enabled, an OAuth consent screen
+(Internal, for a Workspace organization), and a Web application client whose redirect URI is
+`https://<your deployment>/api/google-callback`. Its client ID and secret go in the Vercel project as
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Nothing works until they are set, and the tool says so.
+
+The table arrives with the schema; a workspace made before it needs `supabase/schema.sql` run again.
+
 ## Data sources, one switch per client
 
 Everything past opening the client's own live pages costs money per call, and a call on the wrong

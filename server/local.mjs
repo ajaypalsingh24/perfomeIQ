@@ -163,6 +163,16 @@ async function api(req, res, url) {
   }
 
   const user = userFrom(req);
+  // Google's reply carries no sign-in, so this one route is open. It reads and writes nothing:
+  // it hands the one-time code to the app page, which is signed in and finishes the exchange.
+  if (parts[0] === "api" && parts[1] === "google-callback") {
+    const q = new URL(req.url, "http://x").searchParams;
+    const out = q.get("error") ? new URLSearchParams({ error: q.get("error") })
+      : new URLSearchParams({ code: q.get("code") || "", state: q.get("state") || "" });
+    res.writeHead(302, { Location: `/#google?${out}`, "Cache-Control": "no-store" });
+    return res.end();
+  }
+
   if (!user) return send(res, 401, { error: "Sign in first." });
 
   if (parts[1] === "fn" && req.method === "POST") {
@@ -183,6 +193,21 @@ async function api(req, res, url) {
         row.status = b.status; row.updated_at = now(); save();
         return send(res, 200, row);
       }
+      return send(res, 405, { error: "Method not allowed" });
+    }
+    if (table === "google_tokens") {
+      db.google_tokens = db.google_tokens || [];
+      const mine = () => db.google_tokens.filter((r) => r.user_id === user.id);
+      if (req.method === "GET") return send(res, 200, mine());
+      if (req.method === "PUT") { const b = await readBody(req);
+        if (!b.refresh_token) return send(res, 400, { error: "No token" });
+        let row = db.google_tokens.find((r) => r.user_id === user.id);
+        if (!row) db.google_tokens.push(row = { user_id: user.id });
+        row.refresh_token = String(b.refresh_token); row.email = String(b.email || ""); row.updated_at = now(); save();
+        return send(res, 200, row); }
+      if (req.method === "POST" && parts[3] === "remove") {
+        db.google_tokens = db.google_tokens.filter((r) => r.user_id !== user.id); save();
+        return send(res, 200, { ok: true }); }
       return send(res, 405, { error: "Method not allowed" });
     }
     if (!TABLES[table]) return send(res, 404, { error: "Unknown table" });

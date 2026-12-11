@@ -1,0 +1,101 @@
+// Reading a person's own Search Console, with their permission.
+//
+// The team does not own most of the client properties they work on; an owner granted them access.
+// Only an owner can add a service account to a property, so a service account would reach almost
+// none of them. What does reach them is the person's own Google account, so the tool asks each
+// person once and then reads as them. Nobody's token is ever shown to anyone else.
+const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const TOKEN = "https://oauth2.googleapis.com/token";
+const SCOPES = "https://www.googleapis.com/auth/webmasters.readonly openid email";
+
+const str = (v, n) => String(v == null ? "" : v).slice(0, n);
+const fail = (m) => ({ status: 400, body: { error: m } });
+
+// Where Google sends the person back. Taken from the request, so the same code works on any deployment.
+export const redirectUri = (origin) => `${String(origin || "").replace(/\/+$/, "")}/api/google-callback`;
+
+// Step one: the address to send the person to. They see Google's own screen and choose their account.
+export function googleStart(body, cfg) {
+  if (!cfg.clientId) return fail("Google is not set up: add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then redeploy.");
+  const state = str(body?.state, 120);
+  if (state.length < 16) return fail("Missing state.");
+  const q = new URLSearchParams({
+    client_id: cfg.clientId, redirect_uri: redirectUri(body?.origin), response_type: "code", scope: SCOPES,
+    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+  });
+  return { status: 200, body: { url: `${AUTH}?${q}` } };
+}
+
+async function exchange(form, cfg) {
+  const r = await fetch(TOKEN, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(Object.assign({ client_id: cfg.clientId, client_secret: cfg.clientSecret }, form)) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error_description || d.error || `Google refused the request (${r.status}).`);
+  return d;
+}
+
+// The email on the account, read out of the id token Google returns. Only to show who is connected.
+function emailOf(idToken) {
+  try { const p = String(idToken).split(".")[1]; if (!p) return "";
+    const j = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
+    return str(j.email, 120); } catch { return ""; }
+}
+
+// Step two: turn the one-time code into a refresh token the tool can keep using.
+export async function googleFinish(body, cfg) {
+  if (!cfg.clientId || !cfg.clientSecret) return fail("Google is not set up in this deployment.");
+  const code = str(body?.code, 2000);
+  if (!code) return fail("Missing code.");
+  try {
+    const d = await exchange({ code, grant_type: "authorization_code", redirect_uri: redirectUri(body?.origin) }, cfg);
+    if (!d.refresh_token) return fail("Google did not send a lasting permission. Disconnect the app at myaccount.google.com/permissions and connect again.");
+    return { status: 200, body: { refresh_token: d.refresh_token, email: emailOf(d.id_token) } };
+  } catch (e) { return fail(e.message); }
+}
+
+const access = (refresh, cfg) => exchange({ refresh_token: refresh, grant_type: "refresh_token" }, cfg).then((d) => d.access_token);
+
+// Every property this person can open, so the tool only offers what they really have.
+export async function googleSites(body, cfg) {
+  const refresh = str(body?.refresh_token, 4000);
+  if (!refresh) return fail("Not connected to Google.");
+  try {
+    const token = await access(refresh, cfg);
+    const r = await fetch("https://www.googleapis.com/webmasters/v3/sites", { headers: { Authorization: `Bearer ${token}` } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return fail(d.error?.message || `Search Console refused the request (${r.status}).`);
+    return { status: 200, body: { sites: (d.siteEntry || []).map((x) => ({ url: str(x.siteUrl, 200), level: str(x.permissionLevel, 40) })).slice(0, 200) } };
+  } catch (e) { return fail(e.message); }
+}
+
+// The figures themselves, for one site and one span of days. Totals only: the tool is checking a
+// report's numbers, not building one.
+export async function googleStats(body, cfg) {
+  const refresh = str(body?.refresh_token, 4000), site = str(body?.site, 300);
+  const start = str(body?.start, 10), end = str(body?.end, 10);
+  if (!refresh) return fail("Not connected to Google.");
+  if (!site || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return fail("Give a site and two dates as YYYY-MM-DD.");
+  const brand = Array.isArray(body?.brand) ? body.brand.map((w) => str(w, 60)).filter(Boolean).slice(0, 6) : [];
+  const ask = async (token, filters) => {
+    const r = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
+      { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ startDate: start, endDate: end, type: "web", dataState: "final" }, filters)) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error?.message || `Search Console refused the request (${r.status}).`);
+    const row = (d.rows || [])[0] || {};
+    return { clicks: Number(row.clicks) || 0, impressions: Number(row.impressions) || 0,
+      ctr: row.ctr == null ? null : Number(row.ctr), position: row.position == null ? null : Number(row.position) };
+  };
+  try {
+    const token = await access(refresh, cfg);
+    const out = { site, start, end, overall: await ask(token, {}) };
+    // Branded and non-branded, the way the team splits them, so the two halves can be checked against the whole.
+    if (brand.length) {
+      const g = (op) => ({ dimensionFilterGroups: [{ groupType: op === "includingRegex" ? "or" : "and",
+        filters: brand.map((w) => ({ dimension: "query", operator: op, expression: w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") })) }] });
+      out.branded = await ask(token, g("includingRegex"));
+      out.nonBranded = await ask(token, g("excludingRegex"));
+    }
+    return { status: 200, body: out };
+  } catch (e) { return fail(e.message); }
+}
