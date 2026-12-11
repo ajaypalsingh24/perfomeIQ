@@ -108,10 +108,15 @@ function tooMany(ip) {
 
 // --- tables ---
 const TABLES = {
-  clients: ["name", "profile", "sources", "onboarded_on", "finance_told_on", "finance_told_by"],
+  clients: ["name", "profile", "sources", "onboarded_on", "finance_told_on", "finance_told_by", "account_manager", "finance_email", "payment_terms", "currency", "seeded"],
   checks: ["code", "name", "how", "type", "origin", "active"],
   runs: ["client_id", "name", "run_date", "row_count", "pass_count", "fails", "cleared", "mode", "results", "by_name"],
   bills: ["client_id", "period", "steps", "note"],
+  engagements: ["client_id", "name", "service_type", "billing_cycle", "active", "seeded"],
+  deliverables: ["engagement_id", "description", "completed_on", "approval_status", "approved_by", "approved_on", "seeded"],
+  invoices: ["client_id", "engagement_id", "deliverable_ids", "number", "amount", "currency", "issue_date", "due_date",
+             "stage", "side", "current_owner", "last_action_at", "followups_sent", "note", "seeded"],
+  activity: ["invoice_id", "actor", "action", "note", "at", "seeded"],
 };
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
@@ -212,6 +217,7 @@ async function api(req, res, url) {
       return send(res, 405, { error: "Method not allowed" });
     }
     if (!TABLES[table]) return send(res, 404, { error: "Unknown table" });
+    if (!Array.isArray(db[table])) db[table] = [];
     if (req.method === "GET" && table === "runs" && parts[3]) {
       const row = db.runs.find((r) => r.id === parts[3]);
       return row ? send(res, 200, row) : send(res, 404, { error: "Not found" });
@@ -228,6 +234,13 @@ async function api(req, res, url) {
       const row = { id: uid(), ...b, created_by: user.id, created_at: now() };
       db[table].push(row); save();
       return send(res, 200, row);
+    }
+    if (req.method === "POST" && parts[3] === "remove") {
+      const where = await readBody(req), keys = Object.keys(where || {});
+      if (!keys.length) return send(res, 400, { error: "Say which rows to remove." });
+      const before = db[table].length;
+      db[table] = db[table].filter((r) => !keys.every((k) => String(r[k]) === String(where[k]))); save();
+      return send(res, 200, { removed: before - db[table].length });
     }
     if (req.method === "PATCH" && parts[3]) {
       const row = db[table].find((r) => r.id === parts[3]);

@@ -34,6 +34,72 @@ create policy "own google write" on public.google_tokens for insert to authentic
 create policy "own google update" on public.google_tokens for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own google delete" on public.google_tokens for delete to authenticated using (user_id = auth.uid());
 
+-- The invoice lifecycle. A client runs one or more engagements; an engagement produces deliverables;
+-- a month's approved deliverables become one invoice. An invoice therefore points at many
+-- deliverables, which is why their ids are held on the invoice rather than one id per invoice.
+alter table public.clients add column if not exists account_manager text;
+alter table public.clients add column if not exists finance_email text;
+alter table public.clients add column if not exists payment_terms int;
+alter table public.clients add column if not exists currency text;
+alter table public.clients add column if not exists seeded boolean default false;
+
+create table if not exists public.engagements (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  name text not null,
+  service_type text,
+  billing_cycle text not null default 'retainer',   -- one_time | retainer | milestone
+  active boolean not null default true,
+  seeded boolean default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.deliverables (
+  id uuid primary key default gen_random_uuid(),
+  engagement_id uuid not null references public.engagements(id) on delete cascade,
+  description text not null,
+  completed_on date,
+  approval_status text not null default 'pending',  -- pending | approved | rejected
+  approved_by text,
+  approved_on date,
+  seeded boolean default false,
+  created_at timestamptz not null default now()
+);
+
+-- stage holds where the invoice is in the run; side holds a decision someone made about it
+-- (disputed, on hold, written off). Overdue is not stored: it is the due date against today, and a
+-- stored copy of that would go stale the moment the date passes.
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  engagement_id uuid references public.engagements(id) on delete set null,
+  deliverable_ids jsonb not null default '[]'::jsonb,
+  number text,
+  amount numeric,
+  currency text,
+  issue_date date,
+  due_date date,
+  stage text not null default 'DELIVERY_APPROVED',
+  side text,
+  current_owner text,
+  last_action_at timestamptz not null default now(),
+  followups_sent int not null default 0,
+  note text,
+  seeded boolean default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.activity (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  actor text not null,
+  action text not null,
+  note text,
+  at timestamptz not null default now(),
+  seeded boolean default false
+);
+create index if not exists activity_invoice on public.activity (invoice_id, at);
+
 -- Billing. One row per client per month, holding the steps that get skipped: the month's work
 -- delivered, the invoice raised, the invoice sent. Whether finance was ever told about the client
 -- is not a monthly fact, so it sits on the client.
@@ -108,6 +174,20 @@ begin
 end $$;
 -- No delete policies: history cannot be deleted from the app.
 
+-- The whole team shares these, the same way it shares clients and runs.
+do $$ declare t text; begin
+  foreach t in array array['engagements','deliverables','invoices','activity'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "team reads %s" on public.%I', t, t);
+    execute format('drop policy if exists "team writes %s" on public.%I', t, t);
+    execute format('drop policy if exists "team updates %s" on public.%I', t, t);
+    execute format('drop policy if exists "team deletes %s" on public.%I', t, t);
+    execute format('create policy "team reads %s" on public.%I for select to authenticated using (true)', t, t);
+    execute format('create policy "team writes %s" on public.%I for insert to authenticated with check (true)', t, t);
+    execute format('create policy "team updates %s" on public.%I for update to authenticated using (true) with check (true)', t, t);
+    execute format('create policy "team deletes %s" on public.%I for delete to authenticated using (true)', t, t);
+  end loop; end $$;
+
 alter table public.bills enable row level security;
 drop policy if exists "team reads bills" on public.bills;
 drop policy if exists "team writes bills" on public.bills;
@@ -123,6 +203,7 @@ grant usage on schema public to authenticated;
 grant select, insert, update on public.clients, public.checks, public.runs, public.process_status to authenticated;
 grant select, insert, update, delete on public.google_tokens to authenticated;
 grant select, insert, update on public.bills to authenticated;
+grant select, insert, update, delete on public.engagements, public.deliverables, public.invoices, public.activity to authenticated;
 
 -- Core checks.
 insert into public.checks (code, name, how, type, origin) values

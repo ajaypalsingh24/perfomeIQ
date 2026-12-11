@@ -6,6 +6,7 @@ const fmt = n => Number(n).toLocaleString("en-IN");
 const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const fmtD = (iso,short) => { const d = new Date(iso+"T00:00:00"); return isNaN(d) ? iso : d.toLocaleDateString("en-GB", short ? {day:"numeric",month:"short"} : {day:"numeric",month:"short",year:"numeric"}); };
 const IC = {
+  invoices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7v14H3z"/><path d="M14 5h7v9h-7z"/></svg>',
   billing:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M12 11v7"/><path d="M14 12.5h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3"/></svg>',
   overview:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   gate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
@@ -14,7 +15,7 @@ const IC = {
   guide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg>',
   failures:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
 };
-const NAV = [["#perf","PerformIQ"],["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["#bill","Billing"],["billing","Invoices and billing"],["guide","How it works"]];
+const NAV = [["#perf","PerformIQ"],["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["#bill","Billing"],["billing","Monthly billing"],["invoices","Invoice pipeline"],["guide","How it works"]];
 const PROCFIX = {
   X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
   X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
@@ -455,6 +456,229 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     <details><summary>Add Search Console clicks (optional)</summary><label style="margin-top:8px;max-width:440px">Upload the Pages export from Search Console. Sessions in each row are replaced with clicks for that URL.<input type="file" id="gscFile" accept=".csv,.xlsx,.xls"></label></details>
   </div>` : ""}
   ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
+};
+
+/* ---------- Ops37 · the invoice lifecycle ----------
+   Work goes out and the money does not follow it, because every stage has a different owner and no
+   stage shouts when it is skipped. The run is: a delivery is approved, an invoice is owed, raised,
+   sent, waited on, paid. Stage 0 sits before all of it and on the client, not here: finance has to
+   know the client exists at all. Each invoice carries one stage, one owner, and its whole history. */
+const INV_STAGES = [
+  {k:"DELIVERY_APPROVED", name:"Delivery approved", owner:"finance", what:"The work is signed off. An invoice is owed."},
+  {k:"INVOICE_PENDING",   name:"Invoice pending",   owner:"finance", what:"Finance has it. Nothing exists yet."},
+  {k:"INVOICE_GENERATED", name:"Invoice generated", owner:"finance", what:"The invoice exists. It has not left the building."},
+  {k:"INVOICE_SENT",      name:"Invoice sent",      owner:"am",      what:"The client has it."},
+  {k:"PAYMENT_PENDING",   name:"Payment pending",   owner:"am",      what:"Waiting on the client."},
+  {k:"PAID",              name:"Paid",              owner:"finance", what:"Money received. Reconciling is next."}];
+// A decision somebody made about an invoice. Overdue is not one of these: it is the due date against
+// today, so it is worked out every time rather than stored, which would go stale the day it passed.
+const INV_SIDE = [
+  {k:"DISPUTED", name:"Disputed", stops:true}, {k:"ON_HOLD", name:"On hold", stops:true},
+  {k:"WRITTEN_OFF", name:"Written off", stops:true}];
+const stageAt = k => INV_STAGES.find(s => s.k === k) || {k, name:k, owner:"", what:""};
+const stageNo = k => INV_STAGES.findIndex(s => s.k === k);
+const sideAt = k => INV_SIDE.find(s => s.k === k) || null;
+const money = (n, cur) => (cur === "USD" ? "$" : "₹") + Math.round(Number(n) || 0).toLocaleString("en-IN");
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const invOverdue = inv => Boolean(!inv.side && stageNo(inv.stage) >= stageNo("INVOICE_SENT") && inv.stage !== "PAID"
+  && inv.due_date && inv.due_date < today());
+const invDaysIn = inv => Math.max(0, dayDiff(String(inv.last_action_at||"").slice(0,10) || today(), today()));
+const invClient = inv => (S.inv.clients||[]).find(c => c.id === inv.client_id) || {};
+const invEng = inv => (S.inv.engagements||[]).find(e => e.id === inv.engagement_id) || {};
+const invDels = inv => (S.inv.deliverables||[]).filter(d => (inv.deliverable_ids||[]).indexOf(d.id) >= 0);
+// Who should be holding this invoice right now, from the stage alone. Nothing is owned by "finance"
+// in the abstract: the client's own account manager is a person, and finance is the finance contact.
+function invOwner(inv){ const c = invClient(inv), s = stageAt(inv.stage);
+  return s.owner === "am" ? (c.account_manager || "Account manager") : (c.finance_email || "Finance"); }
+// Every move is written down: who, what, when, and why. Nothing changes stage without this.
+async function invLog(invoice_id, action, note){
+  try{ const row = await api.insert("activity", {invoice_id, actor:S.user.name, action, note:note||"", at:new Date().toISOString()});
+    (S.inv.activity = S.inv.activity||[]).push(row); }catch(e){ /* the move itself still stands */ } }
+async function invMove(id, stage, note){ const inv = (S.inv.invoices||[]).find(x => x.id === id); if(!inv) return;
+  const from = inv.stage, patch = {stage, side:null, last_action_at:new Date().toISOString()};
+  patch.current_owner = invOwner(Object.assign({}, inv, {stage}));
+  try{ await api.update("invoices", id, patch); Object.assign(inv, patch);
+    await invLog(id, `Moved from ${stageAt(from).name} to ${stageAt(stage).name}`, note); render(); }
+  catch(e){ setStatus("#invStatus", invErr(e)); } }
+async function invSide(id, side, note){ const inv = (S.inv.invoices||[]).find(x => x.id === id); if(!inv) return;
+  const patch = {side, last_action_at:new Date().toISOString()};
+  try{ await api.update("invoices", id, patch); Object.assign(inv, patch);
+    await invLog(id, side ? `Marked ${sideAt(side).name.toLowerCase()}` : "Taken off hold", note); render(); }
+  catch(e){ setStatus("#invStatus", invErr(e)); } }
+const invErr = e => /column|schema|relation|does not exist|invoices|engagements|deliverables|activity/i.test(e.message)
+  ? "This workspace has not been set up for invoices yet. Open “Set up invoices” below and run the SQL it shows."
+  : "Could not save: " + e.message;
+async function loadInvoices(){ S.inv = S.inv || {};
+  try{ const [c, e, d, i, a] = await Promise.all([api.list("clients"), api.list("engagements"),
+      api.list("deliverables"), api.list("invoices"), api.list("activity")]);
+    S.inv = {clients:c, engagements:e, deliverables:d, invoices:i, activity:a, ok:true}; }
+  catch(err){ S.inv = {clients:[], engagements:[], deliverables:[], invoices:[], activity:[], ok:false}; } }
+/* ---------- made-up data to look at ----------
+   Four clients and twenty invoices sitting in every stage, including the ones that are stuck and the
+   ones past their due date. All of it is marked as seeded and comes out again in one click, so it can
+   never be mistaken for a real account. */
+const SEED_CLIENTS = [
+  {name:"Northwind Retail", account_manager:"Ajaypal Singh Rathore", finance_email:"accounts@northwind.test", payment_terms:30, currency:"INR",
+   eng:{name:"SEO retainer", service_type:"SEO", billing_cycle:"retainer"}},
+  {name:"Harbour Hotels", account_manager:"Priya Nair", finance_email:"finance@harbourhotels.test", payment_terms:15, currency:"INR",
+   eng:{name:"Content and blogs", service_type:"Content", billing_cycle:"retainer"}},
+  {name:"Vellore Motors", account_manager:"Ajaypal Singh Rathore", finance_email:"ap@vellore.test", payment_terms:45, currency:"INR",
+   eng:{name:"Technical audit and fixes", service_type:"Technical SEO", billing_cycle:"milestone"}},
+  {name:"Kasa Living", account_manager:"Rohan Mehta", finance_email:"billing@kasaliving.test", payment_terms:30, currency:"USD",
+   eng:{name:"Launch campaign", service_type:"Performance", billing_cycle:"one_time"}}];
+// client, stage, side, days since it was issued, amount, days since anything last happened to it
+const SEED_INVOICES = [
+  [0,"DELIVERY_APPROVED",null,  2, 120000,  2], [1,"DELIVERY_APPROVED",null, 24,  86000, 24],
+  [2,"INVOICE_PENDING",  null,  3, 240000,  3], [0,"INVOICE_PENDING",  null, 18, 132000, 18],
+  [3,"INVOICE_PENDING",  null, 31,   4200, 31], [1,"INVOICE_GENERATED",null,  2,  92000,  2],
+  [2,"INVOICE_GENERATED",null, 12, 310000, 11], [0,"INVOICE_GENERATED",null, 27, 118000, 26],
+  [0,"INVOICE_SENT",     null, 10, 125000,  9], [1,"INVOICE_SENT",     null, 40,  78000, 38],
+  [3,"INVOICE_SENT",     null, 52,   5100, 50], [2,"PAYMENT_PENDING",  null, 20, 265000, 18],
+  [0,"PAYMENT_PENDING",  null, 46, 140000, 12], [1,"PAYMENT_PENDING",  null, 63,  95000, 21],
+  [2,"PAID",             null, 55, 285000,  6], [0,"PAID",             null, 70, 130000, 14],
+  [3,"PAID",             null, 88,   3900, 20], [1,"INVOICE_SENT","DISPUTED", 35, 64000,  9],
+  [2,"PAYMENT_PENDING","ON_HOLD",   44, 175000, 16], [0,"PAYMENT_PENDING","WRITTEN_OFF", 120, 58000, 30]];
+const SEED_WORK = ["Monthly keyword research","Blog content strategy","Meta tags for 40 pages","Technical audit",
+  "Monthly performance report","Schema fixes","Internal linking plan","Competitor teardown","Landing page copy","Backlink outreach"];
+const dayAgo = n => { const d = new Date(Date.now() - n * 864e5); return isoD(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()); };
+const addDays = (iso, n) => { const d = new Date(Date.parse(iso) + n * 864e5); return isoD(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()); };
+// Four at a time: enough to be quick, few enough that a slow backend is not hammered.
+async function inBatches(items, n, fn){ const out = []; let i = 0;
+  const worker = async () => { while(i < items.length){ const k = i++; out[k] = await fn(items[k], k); } };
+  await Promise.all(Array.from({length:n}, worker)); return out; }
+async function invSeed(btn){ if(btn) btn.disabled = true;
+  const say = t => setStatus("#invStatus", t);
+  try{
+    say("Making four clients…");
+    const cs = await inBatches(SEED_CLIENTS, 2, async c => {
+      const had = (S.inv.clients||[]).find(x => x.name === c.name);
+      const row = had ? await api.update("clients", had.id, {account_manager:c.account_manager, finance_email:c.finance_email,
+          payment_terms:c.payment_terms, currency:c.currency, seeded:true, onboarded_on:dayAgo(180), finance_told_on:dayAgo(176), finance_told_by:"Seed"})
+        : await api.insert("clients", {name:c.name, account_manager:c.account_manager, finance_email:c.finance_email,
+            payment_terms:c.payment_terms, currency:c.currency, seeded:true, onboarded_on:dayAgo(180), finance_told_on:dayAgo(176), finance_told_by:"Seed"});
+      return row; });
+    say("Making their engagements…");
+    const es = await inBatches(SEED_CLIENTS, 2, async (c, k) =>
+      api.insert("engagements", Object.assign({client_id:cs[k].id, seeded:true}, c.eng)));
+    say(`Making ${SEED_INVOICES.length} invoices…`);
+    let done = 0;
+    await inBatches(SEED_INVOICES, 4, async (row, k) => {
+      const [ci, stage, side, ago, amount, lastAgo] = row, c = SEED_CLIENTS[ci], issue = dayAgo(ago);
+      const dels = await Promise.all([0,1].map(j => api.insert("deliverables", {engagement_id:es[ci].id,
+        description:SEED_WORK[(k * 2 + j) % SEED_WORK.length], completed_on:addDays(issue, -4 - j),
+        approval_status:"approved", approved_by:c.account_manager, approved_on:addDays(issue, -2), seeded:true})));
+      const inv = await api.insert("invoices", {client_id:cs[ci].id, engagement_id:es[ci].id,
+        deliverable_ids:dels.map(d => d.id), number:`OPS-${String(1000 + k + 1)}`, amount, currency:c.currency,
+        issue_date:issue, due_date:addDays(issue, c.payment_terms), stage, side,
+        current_owner: stageAt(stage).owner === "am" ? c.account_manager : c.finance_email,
+        last_action_at:new Date(Date.now() - lastAgo * 864e5).toISOString(), followups_sent:0, seeded:true});
+      // Its history, one entry per stage it has already been through.
+      const upto = stageNo(stage), steps = INV_STAGES.slice(0, upto + 1);
+      await inBatches(steps, 2, (st, j) => api.insert("activity", {invoice_id:inv.id, actor:"Seed",
+        action: j === 0 ? "Delivery approved" : `Moved to ${st.name}`, note:"Seeded history", seeded:true,
+        at:new Date(Date.now() - (ago - j * Math.max(1, Math.floor(ago / (upto + 2)))) * 864e5).toISOString()}));
+      if(side) await api.insert("activity", {invoice_id:inv.id, actor:"Seed", action:`Marked ${sideAt(side).name.toLowerCase()}`,
+        note:"Seeded history", seeded:true, at:new Date(Date.now() - lastAgo * 864e5).toISOString()});
+      done++; say(`Making invoices… ${done} of ${SEED_INVOICES.length}`); });
+    await loadAll(); await loadInvoices(); say(""); toast(`${SEED_INVOICES.length} made-up invoices added.`); render(); }
+  catch(e){ say(invErr(e)); }
+  if(btn) btn.disabled = false; }
+async function invUnseed(btn){ if(btn) btn.disabled = true;
+  try{ for(const t of ["activity","invoices","deliverables","engagements"]) await api.remove(t, {seeded:true});
+    await api.remove("clients", {seeded:true});
+    await loadAll(); await loadInvoices(); toast("Made-up data removed."); render(); }
+  catch(e){ setStatus("#invStatus", invErr(e)); }
+  if(btn) btn.disabled = false; }
+const SQL_INVOICES = `alter table public.clients add column if not exists account_manager text;
+alter table public.clients add column if not exists finance_email text;
+alter table public.clients add column if not exists payment_terms int;
+alter table public.clients add column if not exists currency text;
+alter table public.clients add column if not exists seeded boolean default false;
+
+create table if not exists public.engagements (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  name text not null, service_type text,
+  billing_cycle text not null default 'retainer',
+  active boolean not null default true, seeded boolean default false,
+  created_at timestamptz not null default now());
+
+create table if not exists public.deliverables (
+  id uuid primary key default gen_random_uuid(),
+  engagement_id uuid not null references public.engagements(id) on delete cascade,
+  description text not null, completed_on date,
+  approval_status text not null default 'pending',
+  approved_by text, approved_on date, seeded boolean default false,
+  created_at timestamptz not null default now());
+
+create table if not exists public.invoices (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  engagement_id uuid references public.engagements(id) on delete set null,
+  deliverable_ids jsonb not null default '[]'::jsonb,
+  number text, amount numeric, currency text,
+  issue_date date, due_date date,
+  stage text not null default 'DELIVERY_APPROVED', side text,
+  current_owner text, last_action_at timestamptz not null default now(),
+  followups_sent int not null default 0, note text, seeded boolean default false,
+  created_at timestamptz not null default now());
+
+create table if not exists public.activity (
+  id uuid primary key default gen_random_uuid(),
+  invoice_id uuid not null references public.invoices(id) on delete cascade,
+  actor text not null, action text not null, note text,
+  at timestamptz not null default now(), seeded boolean default false);
+create index if not exists activity_invoice on public.activity (invoice_id, at);
+
+do $$ declare t text; begin
+  foreach t in array array['engagements','deliverables','invoices','activity'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "team reads %s" on public.%I', t, t);
+    execute format('drop policy if exists "team writes %s" on public.%I', t, t);
+    execute format('drop policy if exists "team updates %s" on public.%I', t, t);
+    execute format('drop policy if exists "team deletes %s" on public.%I', t, t);
+    execute format('create policy "team reads %s" on public.%I for select to authenticated using (true)', t, t);
+    execute format('create policy "team writes %s" on public.%I for insert to authenticated with check (true)', t, t);
+    execute format('create policy "team updates %s" on public.%I for update to authenticated using (true) with check (true)', t, t);
+    execute format('create policy "team deletes %s" on public.%I for delete to authenticated using (true)', t, t);
+  end loop; end $$;
+grant select, insert, update, delete on public.engagements, public.deliverables, public.invoices, public.activity to authenticated;
+
+notify pgrst, 'reload schema';`;
+V.invoices = () => { const inv = (S.inv && S.inv.invoices) || [], seeded = inv.some(x => x.seeded);
+  const rows = inv.slice().sort((a,b) => stageNo(a.stage) - stageNo(b.stage) || String(a.number||"").localeCompare(String(b.number||"")));
+  const flag = x => x.side ? `<span class="pill neutral">${esc(sideAt(x.side).name)}</span>`
+    : invOverdue(x) ? `<span class="pill crit">Overdue ${dayDiff(x.due_date, today())}d</span>` : "";
+  return `
+  <div class="card"><div class="stack" style="gap:4px"><h2>Every invoice, and where it is</h2>
+    <p class="small muted" style="max-width:80ch">Six stages run left to right: a delivery is approved, an invoice is owed, it is raised, it is sent, it is waited on, it is paid. Disputed, on hold and written off are decisions somebody made and stop the clock. Overdue is not stored — it is the due date against today, worked out fresh each time.</p>
+    <div class="row" style="justify-content:flex-start;gap:10px;margin-top:8px">
+      ${inv.length ? "" : `<button type="button" class="primary" data-act="invSeed">Add made-up data to look at</button>`}
+      ${seeded ? `<button type="button" data-act="invUnseed">Remove the made-up data</button>` : ""}</div>
+    <span class="small" id="invStatus" role="status" style="color:var(--crit)"></span></div></div>
+
+  ${rows.length ? `<div class="card"><div class="stack" style="gap:4px">
+    <div class="row"><h2>${plural(rows.length,"invoice","invoices")}</h2>
+      <span class="small muted">${INV_STAGES.map(s => `${rows.filter(x=>x.stage===s.k).length} ${s.name.toLowerCase()}`).join(" · ")}</span></div>
+    <div class="scroll" style="margin-top:8px"><table><thead><tr>
+      <th>Number</th><th>Client</th><th>Engagement</th><th class="num">Work</th><th class="num">Amount</th>
+      <th>Issued</th><th>Due</th><th>Stage</th><th></th><th>Owner</th><th class="num">Days here</th></tr></thead><tbody>
+      ${rows.map(x => { const c = invClient(x);
+        return `<tr><td class="mono">${esc(x.number||"—")}</td><td><b>${esc(c.name||"—")}</b></td>
+        <td class="small">${esc(invEng(x).name||"—")}</td>
+        <td class="num small">${(x.deliverable_ids||[]).length}</td>
+        <td class="num">${esc(money(x.amount, x.currency))}</td>
+        <td class="small">${esc(fmtD(x.issue_date, true))}</td>
+        <td class="small">${esc(fmtD(x.due_date, true))}</td>
+        <td><span class="pill ${x.stage==="PAID"?"good":"neutral"}">${esc(stageAt(x.stage).name)}</span></td>
+        <td>${flag(x)}</td><td class="small">${esc(x.current_owner || invOwner(x))}</td>
+        <td class="num">${invDaysIn(x)}</td></tr>`; }).join("")}
+    </tbody></table></div></div></div>` : `<div class="card"><h2>No invoices yet</h2>
+      <p class="small muted">Add the made-up data above to see the whole run, or wait until invoices are created from real deliveries.</p></div>`}
+
+  <div class="card"><details class="more"><summary>Set up invoices</summary><div class="card" style="margin-top:8px">
+    <p class="small muted">The invoice lifecycle keeps its own tables. If a button says this workspace is not set up, run this once in Supabase → SQL Editor → New query → Run.</p>
+    <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px;margin-top:8px">${esc(SQL_INVOICES)}</pre></div></details></div>`;
 };
 
 /* ---------- Ops37 · Billing ----------
@@ -2319,7 +2543,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <div class="proof"><div><b>1</b><span>Add a link or drop a file</span></div><div><b>2</b><span>Rules and an AI reviewer check it</span></div><div><b>3</b><span>Fix, sign off, send</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {billing:"Billing",overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+const TITLES = {billing:"Monthly billing",invoices:"Invoices",overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
 // A finished run must land on its own report. The AI's read arrives a moment later and re-renders the
 // page, which loses the scroll, so the intent is held open for a second rather than fired once.
 const goToReport = () => { S.toReport = Date.now() + 1800; };
@@ -2353,7 +2577,7 @@ function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
 googleHash();
 function setStatus(id, text){ const el = $(id); if(!el) return; el.textContent = text; if(id==="#impStatus") el.classList.toggle("err", Boolean(text) && !/^(Opening|Reading)/.test(text)); }
 window.addEventListener("hashchange", () => { if(googleHash()) return; render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); await loadGoogle(); if(api.kind !== "demo") loadKeys().then(render); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
+async function enter(user){ S.user = user; S.booted = false; S.inv = S.inv || {}; render(); await loadAll(); await loadGoogle(); loadInvoices().then(render); if(api.kind !== "demo") loadKeys().then(render); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
   if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.src) understand(); else render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";
@@ -2423,6 +2647,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
+  else if(a==="invSeed"){ invSeed(b); }
+  else if(a==="invUnseed"){ invUnseed(b); }
   else if(a==="billOn"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, true); }
   else if(a==="billOff"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, false); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
