@@ -1206,6 +1206,7 @@ const SOURCES = [
   {k:"pages", name:"Open the client's live pages", free:true, what:"Fetches the pages a file names, on the client's own site, to compare what the sheet claims with what is live. No account and no cost.", on:true},
   {k:"dataforseo", name:"DataForSEO", free:false, what:"Checks a ranking or SERP claim against a live search. Paid per call.", env:["DATAFORSEO_LOGIN","DATAFORSEO_PASSWORD"]},
   {k:"ahrefs", name:"Ahrefs", free:false, what:"Checks Domain Rating and referring domains against Ahrefs itself. Needs a paid API plan.", env:["AHREFS_API_KEY"]},
+  {k:"scrapecreators", name:"ScrapeCreators", free:false, what:"Checks a claim about a social post a report names \u2014 a Reddit thread, a YouTube video, an Instagram or LinkedIn post \u2014 against the platform itself.", env:["SCRAPECREATORS_API_KEY"], soon:true},
   {k:"gsc", name:"Search Console", free:false, what:"Checks the clicks, impressions, CTR and position in a report against Search Console itself.", google:true},
   {k:"ga4", name:"Google Analytics", free:false, what:"Checks the traffic numbers in a report against GA4 itself.", google:true, soon:true}];
 const srcDefaults = () => { const o = {}; SOURCES.forEach(x => { o[x.k] = Boolean(x.on); }); return o; };
