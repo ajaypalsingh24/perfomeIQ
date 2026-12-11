@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/local.mjs",
     "start:demo": "node server/local.mjs --demo",
-    "test": "node test/gate.test.mjs && node test/gsc.test.mjs"
+    "test": "node test/gate.test.mjs && node test/gsc.test.mjs && node test/bills.test.mjs"
   },
   "engines": { "node": ">=18" }
 }

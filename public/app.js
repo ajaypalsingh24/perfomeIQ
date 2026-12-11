@@ -6,6 +6,7 @@ const fmt = n => Number(n).toLocaleString("en-IN");
 const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const fmtD = (iso,short) => { const d = new Date(iso+"T00:00:00"); return isNaN(d) ? iso : d.toLocaleDateString("en-GB", short ? {day:"numeric",month:"short"} : {day:"numeric",month:"short",year:"numeric"}); };
 const IC = {
+  billing:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M12 11v7"/><path d="M14 12.5h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3"/></svg>',
   overview:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   gate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   checks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></svg>',
@@ -13,7 +14,7 @@ const IC = {
   guide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg>',
   failures:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
 };
-const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
+const NAV = [["#perf","PerformIQ"],["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["#bill","Billing"],["billing","Invoices and billing"],["guide","How it works"]];
 const PROCFIX = {
   X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
   X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
@@ -456,6 +457,141 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
   ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
 };
 
+/* ---------- Ops37 · Billing ----------
+   The work gets done and the money does not follow it. Three things slip: finance is never told a
+   client went live, a month is delivered and no invoice is raised, an invoice is raised and never
+   sent. None of that is hard to see once it is written down beside the client, which is what this
+   page is. Nothing here is guessed: a step is done when a person says so, or when the QC runs in
+   this tool already show the month's work went out. */
+const BILL_STEPS = [
+  {k:"delivered", name:"Delivered", who:"Account manager", what:"This month's work went to the client."},
+  {k:"raised", name:"Invoice raised", who:"Finance", what:"The invoice for this month exists."},
+  {k:"sent", name:"Invoice sent", who:"Account manager", what:"The client has the invoice."}];
+// How many days a step may wait after it could first have been done, before it is late.
+const BILL_LATE = {told:7, delivered:3, raised:5, sent:2};
+const pMonth = d => String(d).slice(0, 7);
+const pEnd = p => { const [y, m] = p.split("-").map(Number); return isoD(y, m, monthEnd(y, m)); };
+const pName = p => { const [y, m] = p.split("-").map(Number);
+  return ["January","February","March","April","May","June","July","August","September","October","November","December"][m-1] + " " + y; };
+const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(String(d).slice(0,10))) / 864e5) : null;
+// The last six months, newest first. Billing happens after a month closes, so the month just gone
+// is the one people are usually working on.
+function billPeriods(){ const out = [], d = new Date();
+  for(let i = 0; i < 6; i++){ out.push(isoD(d.getUTCFullYear(), d.getUTCMonth() + 1, 1).slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); }
+  return out; }
+const billRow = (client, period) => (S.bills||[]).find(b => b.client === client && b.period === period) || null;
+const cMeta = client => (S.clientMeta||{})[client] || {};
+// Files for this client that passed QC inside the month. Evidence the work went out, from this
+// tool's own history: the step is still a person's to confirm, and says where it came from.
+function qcPassed(client, period){
+  return S.runs.filter(r => r.client === client && pMonth(r.date) === period && r.cleared); }
+function billStep(client, period, k){ const b = billRow(client, period), s = b && b.steps ? b.steps[k] : null;
+  if(s && s.on) return {on:s.on, by:s.by || "", auto:false};
+  if(k === "delivered"){ const q = qcPassed(client, period);
+    if(q.length) return {on:q[q.length-1].date, by:`QC passed on ${plural(q.length,"file","files")}`, auto:true}; }
+  return null; }
+const toldOf = client => { const m = cMeta(client); return m.finance_told_on ? {on:String(m.finance_told_on).slice(0,10), by:m.finance_told_by || ""} : null; };
+// Every step that is past its own waiting time, across the months still in play.
+function billLate(){ const out = [], now = today();
+  (S.clients||[]).forEach(client => { const m = cMeta(client), on = m.onboarded_on ? String(m.onboarded_on).slice(0,10) : "";
+    if(on && !toldOf(client)){ const n = daysSince(on);
+      if(n >= BILL_LATE.told) out.push({client, period:"", step:"told", name:"Finance was never told about this client",
+        why:`Onboarded ${plural(n,"day","days")} ago. Finance cannot bill for a client it does not know about.`, days:n}); } });
+  billPeriods().slice(0, 3).forEach(period => { const end = pEnd(period); if(end >= now) return;   // the month is still running
+    const past = daysSince(end);
+    (S.clients||[]).forEach(client => { const d = billStep(client, period, "delivered");
+      if(!d){ if(past >= BILL_LATE.delivered && qcPassed(client, period).length)
+          out.push({client, period, step:"delivered", name:"Nobody confirmed this month was delivered",
+            why:`${pName(period)} ended ${plural(past,"day","days")} ago and files for this client passed QC that month.`, days:past});
+        return; }
+      const r = billStep(client, period, "raised");
+      if(!r){ if(past >= BILL_LATE.raised) out.push({client, period, step:"raised", name:"Delivered, but no invoice was raised",
+          why:`${pName(period)} ended ${plural(past,"day","days")} ago and the work is marked delivered.`, days:past}); return; }
+      if(!billStep(client, period, "sent")){ const n = daysSince(r.on);
+        if(n >= BILL_LATE.sent) out.push({client, period, step:"sent", name:"Invoice raised, but never sent to the client",
+          why:`Raised ${plural(n,"day","days")} ago. An invoice nobody sent is not an invoice.`, days:n}); } }); });
+  return out.sort((a,b) => b.days - a.days); }
+const SQL_BILLS = `alter table public.clients add column if not exists onboarded_on date;
+alter table public.clients add column if not exists finance_told_on date;
+alter table public.clients add column if not exists finance_told_by text;
+
+create table if not exists public.bills (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  period text not null,
+  steps jsonb not null default '{}'::jsonb,
+  note text,
+  created_at timestamptz not null default now(),
+  unique (client_id, period)
+);
+alter table public.bills enable row level security;
+create policy "team reads bills" on public.bills for select to authenticated using (true);
+create policy "team writes bills" on public.bills for insert to authenticated with check (true);
+create policy "team updates bills" on public.bills for update to authenticated using (true) with check (true);
+grant select, insert, update on public.bills to authenticated;
+
+notify pgrst, 'reload schema';`;
+// Mark a step, or take the mark off. Who and when are kept with it, because that is the whole record.
+async function billMark(client, period, k, on){
+  if(k === "told"){ const id = S.clientIds[client]; if(!id) return;
+    const patch = on ? {finance_told_on:today(), finance_told_by:S.user.name} : {finance_told_on:null, finance_told_by:null};
+    S.clientMeta[client] = Object.assign({}, cMeta(client), patch); render();
+    try{ await api.update("clients", id, patch); }
+    catch(e){ S.clientMeta[client] = Object.assign({}, cMeta(client), {finance_told_on:null}); render(); setStatus("#billStatus", billErr(e)); }
+    return; }
+  const row = billRow(client, period), steps = Object.assign({}, row && row.steps ? row.steps : {});
+  if(on) steps[k] = {on:today(), by:S.user.name}; else delete steps[k];
+  try{ if(row){ await api.update("bills", row.id, {steps}); row.steps = steps; }
+    else { const id = S.clientIds[client]; if(!id) return;
+      const r = await api.insert("bills", {client_id:id, period, steps});
+      (S.bills = S.bills || []).push({id:r.id, client, period, steps}); }
+    render(); }
+  catch(e){ setStatus("#billStatus", billErr(e)); } }
+const billErr = e => /column|schema|relation|does not exist|bills/i.test(e.message)
+  ? "This workspace has not been set up for billing yet. Open “Set up billing” below and run the SQL it shows."
+  : "Could not save: " + e.message;
+async function setOnboarded(client, date){ const id = S.clientIds[client]; if(!id) return;
+  S.clientMeta[client] = Object.assign({}, cMeta(client), {onboarded_on:date}); render();
+  try{ await api.update("clients", id, {onboarded_on:date || null}); }
+  catch(e){ setStatus("#billStatus", billErr(e)); } }
+V.billing = () => { const periods = billPeriods(), period = S.period && periods.indexOf(S.period) >= 0 ? S.period : periods[1] || periods[0];
+  const late = billLate(), cs = S.clients || [];
+  const cell = (client, k) => { const got = billStep(client, period, k);
+    if(got) return `<td><span class="small"><b>${got.auto ? "Yes" : "Done"}</b> · ${esc(fmtD(got.on, true))}</span><br>
+      <span class="small muted">${esc(got.by)}</span>${got.auto ? "" : `<br><button type="button" class="link small" data-act="billOff" data-client="${esc(client)}" data-id="${k}">Undo</button>`}</td>`;
+    return `<td><button type="button" data-act="billOn" data-client="${esc(client)}" data-id="${k}">Mark done</button></td>`; };
+  return `
+  ${late.length ? `<div class="card" style="border-left:4px solid var(--crit)"><div class="stack" style="gap:4px">
+    <h2>${plural(late.length,"thing is","things are")} late</h2>
+    <p class="small muted">Each one is money that has not moved yet. Oldest first.</p>
+    <div class="stack" style="gap:0;margin-top:6px">${late.slice(0, 12).map(x => `<div class="srcrow" style="cursor:default">
+      <span class="what"><span class="nm"><b>${esc(x.client)}</b>${x.period ? `<span class="pill neutral">${esc(pName(x.period))}</span>` : ""}
+        <span class="pill crit">${x.days} ${x.days === 1 ? "day" : "days"}</span></span>
+      <span class="small"><b>${esc(x.name)}</b></span><span class="small muted">${esc(x.why)}</span></span></div>`).join("")}
+      ${late.length > 12 ? `<p class="small muted" style="margin-top:8px">And ${late.length - 12} more.</p>` : ""}</div></div></div>`
+    : `<div class="card"><h2>Nothing is late</h2><p class="small muted">Every client has been handed to finance, every closed month is delivered, and every invoice raised has been sent.</p></div>`}
+
+  <div class="card"><div class="row" style="justify-content:flex-start;gap:16px;align-items:flex-end">
+    <label style="min-width:220px">Month<select id="billPeriod">${periods.map(p => `<option value="${p}" ${p === period ? "selected" : ""}>${esc(pName(p))}</option>`).join("")}</select></label>
+    <span class="small muted" style="padding-bottom:10px">Billing runs on what was delivered in the month, so the month just gone is usually the one to work on.</span></div></div>
+
+  ${cs.length ? `<div class="card"><div class="stack" style="gap:4px"><h2>${esc(pName(period))}</h2>
+    <p class="small muted">“Delivered” fills itself from this tool when a file for that client passed QC inside the month. The other two are marked by the person who did them.</p>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Client</th><th>Onboarded</th><th>Finance told</th>
+      ${BILL_STEPS.map(s => `<th>${esc(s.name)}<br><span class="small muted" style="font-weight:400;text-transform:none;letter-spacing:0">${esc(s.who)}</span></th>`).join("")}</tr></thead><tbody>
+      ${cs.map(client => { const m = cMeta(client), told = toldOf(client);
+        return `<tr><td><b>${esc(client)}</b></td>
+        <td><input type="date" data-act="billOnboard" data-client="${esc(client)}" value="${esc(m.onboarded_on ? String(m.onboarded_on).slice(0,10) : "")}" style="max-width:150px"></td>
+        <td>${told ? `<span class="small"><b>Done</b> · ${esc(fmtD(told.on, true))}</span><br><span class="small muted">${esc(told.by)}</span><br><button type="button" class="link small" data-act="billOff" data-client="${esc(client)}" data-id="told">Undo</button>`
+          : `<button type="button" data-act="billOn" data-client="${esc(client)}" data-id="told">Mark done</button>`}</td>
+        ${BILL_STEPS.map(s => cell(client, s.k)).join("")}</tr>`; }).join("")}
+    </tbody></table></div>
+    <span class="small" id="billStatus" role="status" style="color:var(--crit)"></span>
+    <details class="more"><summary>Set up billing</summary><div class="card" style="margin-top:8px"><p class="small muted">Billing keeps its own table. If marking a step says this workspace is not set up, run this once in Supabase → SQL Editor → New query → Run.</p>
+      <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px;margin-top:8px">${esc(SQL_BILLS)}</pre></div></details>
+    </div></div>` : `<div class="card"><h2>No clients yet</h2><p class="small muted">Check a file first. The client you name there appears here.</p></div>`}`;
+};
+
 /* ---------- agency QC checklist, severity and sign-off ---------- */
 const SEV = {X1:"Critical",C1:"Critical",C2:"Critical",C3:"Major",C4:"Major",C5:"Major",C6:"Critical",C7:"Major",C8:"Major",C9:"Minor",C10:"Major",C11:"Minor"};
 const sev = id => SEV[id] || "Major";
@@ -837,6 +973,11 @@ async function loadAll(){ S.error = "";
     c = c.filter(x => !/^\[(merged|removed)\] /.test(x.name)); S.rawRuns = r.map(x=>({id:x.id,client_id:x.client_id}));
     const byId = {}; c.forEach(x => { byId[x.id] = x.name; });
     c.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || a.name.localeCompare(b.name));
+    S.clientMeta = {}; c.forEach(x => { S.clientMeta[x.name] = {onboarded_on:x.onboarded_on||"", finance_told_on:x.finance_told_on||"", finance_told_by:x.finance_told_by||""}; });
+    // Billing has its own table, added later than the rest: a workspace without it still works.
+    try{ const bl = await api.list("bills"); const nameOf = {}; c.forEach(x => { nameOf[x.id] = x.name; });
+      S.bills = bl.filter(x => nameOf[x.client_id]).map(x => ({id:x.id, client:nameOf[x.client_id], period:x.period, steps:x.steps || {}})); }
+    catch(e){ S.bills = []; }
     S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; S.sources = {}; c.forEach(x => { if(x.sources && typeof x.sources === "object") S.sources[x.name] = Object.assign(srcDefaults(), x.sources); }); c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
     for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
     k = k.filter(x=>x.origin!=="Team"); // rows left behind by the Teams page that used to be here
@@ -2171,14 +2312,14 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       ${!up && api.canReset?`<p class="small"><button type="button" class="link" data-act="authTab" data-id="reset">Forgot your password?</button></p>`:""}
       <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
   return `<div class="login">
-    <section class="pitch"><div class="logo"><i>P</i>PerformIQ</div>
+    <section class="pitch"><div class="logo"><i>O</i>Ops37</div>
       <div class="stack" style="gap:18px"><span class="eyebrow">Quality check for agency work</span><h1>Find the mistakes before <em>your client does.</em></h1><p>Every blog list, strategy, audit and report is checked the same way before it is sent: against fixed rules, the live pages, the brief, and what this client complained about last time.</p></div>
       <div class="mock" aria-hidden="true"><div class="row"><span class="mono">Sample report · Blog strategy workbook</span><span class="decide" style="background:#c2261d;color:#fff">Blocked</span></div>
         <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:nowrap">${scoreRing(46,"false_flag",96)}<div class="stack" style="gap:7px"><span><b>6</b> critical problems caught before the client saw them</span><span><b>3</b> questions the client would ask, with answers</span><span><b>1</b> click to a PDF report and a corrected file</span></div></div></div>
       <div class="proof"><div><b>1</b><span>Add a link or drop a file</span></div><div><b>2</b><span>Rules and an AI reviewer check it</span></div><div><b>3</b><span>Fix, sign off, send</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+const TITLES = {billing:"Billing",overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
 // A finished run must land on its own report. The AI's read arrives a moment later and re-renders the
 // page, which loses the scroll, so the intent is held open for a second rather than fired once.
 const goToReport = () => { S.toReport = Date.now() + 1800; };
@@ -2186,10 +2327,11 @@ function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
   const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
+  const billOpen = S.user ? billLate().length : 0;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
-    <aside class="rail"><div class="logo"><i>P</i>PerformIQ</div>
-      <nav>${NAV.map(n=>`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
+    <aside class="rail"><div class="logo"><i>O</i>Ops37</div>
+      <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}${n[0]==="billing"&&billOpen?`<span class="count">${billOpen}</span>`:""}</a>`).join("")}</nav>
       <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
@@ -2281,6 +2423,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
+  else if(a==="billOn"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, true); }
+  else if(a==="billOff"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, false); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
@@ -2317,7 +2461,9 @@ document.addEventListener("submit", ev => { ev.preventDefault(); const id = ev.t
 document.addEventListener("change", ev => { const t = ev.target;
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
   if(t.id==="playPick"){ S.sheet.play = t.value; S.sheet.playSet = !!t.value; render(); return; }
-  if(t.id==="histClient"){ S.histClient = t.value; render(); }
+  if(t.id==="billPeriod"){ S.period = t.value; render(); }
+  else if(t.dataset && t.dataset.act === "billOnboard"){ setOnboarded(t.dataset.client, t.value); }
+  else if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
   else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }
   else if(t.dataset && t.dataset.sheet){ let v = t.value.trim();

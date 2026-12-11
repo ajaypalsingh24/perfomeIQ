@@ -34,6 +34,23 @@ create policy "own google write" on public.google_tokens for insert to authentic
 create policy "own google update" on public.google_tokens for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "own google delete" on public.google_tokens for delete to authenticated using (user_id = auth.uid());
 
+-- Billing. One row per client per month, holding the steps that get skipped: the month's work
+-- delivered, the invoice raised, the invoice sent. Whether finance was ever told about the client
+-- is not a monthly fact, so it sits on the client.
+alter table public.clients add column if not exists onboarded_on date;
+alter table public.clients add column if not exists finance_told_on date;
+alter table public.clients add column if not exists finance_told_by text;
+
+create table if not exists public.bills (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  period text not null,
+  steps jsonb not null default '{}'::jsonb,
+  note text,
+  created_at timestamptz not null default now(),
+  unique (client_id, period)
+);
+
 create table if not exists public.checks (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,                 -- C1, C2 ...
@@ -91,12 +108,21 @@ begin
 end $$;
 -- No delete policies: history cannot be deleted from the app.
 
+alter table public.bills enable row level security;
+drop policy if exists "team reads bills" on public.bills;
+drop policy if exists "team writes bills" on public.bills;
+drop policy if exists "team updates bills" on public.bills;
+create policy "team reads bills" on public.bills for select to authenticated using (true);
+create policy "team writes bills" on public.bills for insert to authenticated with check (true);
+create policy "team updates bills" on public.bills for update to authenticated using (true) with check (true);
+
 -- Table privileges. Row-level security decides which rows; these grants let the
 -- signed-in role reach the tables at all. Newer Supabase projects do not add them
 -- automatically. Nothing is granted to visitors who are not signed in.
 grant usage on schema public to authenticated;
 grant select, insert, update on public.clients, public.checks, public.runs, public.process_status to authenticated;
 grant select, insert, update, delete on public.google_tokens to authenticated;
+grant select, insert, update on public.bills to authenticated;
 
 -- Core checks.
 insert into public.checks (code, name, how, type, origin) values

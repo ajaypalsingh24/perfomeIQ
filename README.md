@@ -1,3 +1,26 @@
+# Ops37
+
+Two things the agency runs on, behind one login.
+
+**PerformIQ** checks a deliverable before it reaches the client.
+**Billing** catches the money that never follows the work out of the door.
+
+## Billing
+
+Three things slip, every month, and none of them is hard to see once it is written beside the client:
+finance is never told a client went live, a month is delivered and no invoice is raised, an invoice is
+raised and never sent. The page shows one row per client per month and names each of those the day it
+goes past its own waiting time — seven days from onboarding, three from the month closing, five to
+raise, two to send.
+
+"Delivered" fills itself: when files for that client passed QC inside the month, the tool already
+knows the work went out, and says so rather than asking. Everything else is marked by the person who
+did it, and keeps their name and the date. Nothing is inferred and nothing is guessed: a month still
+running is never judged, and a run that did not clear QC is not a delivery.
+
+The billing table arrives with the schema; a workspace made before it needs `supabase/schema.sql` run
+again, and the page carries the SQL under "Set up billing".
+
 # PerformIQ
 
 A deliverable QA gate for agencies. It works in two ways, and picks the right one by itself.

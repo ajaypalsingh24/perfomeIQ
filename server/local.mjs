@@ -108,9 +108,10 @@ function tooMany(ip) {
 
 // --- tables ---
 const TABLES = {
-  clients: ["name", "profile"],
+  clients: ["name", "profile", "sources", "onboarded_on", "finance_told_on", "finance_told_by"],
   checks: ["code", "name", "how", "type", "origin", "active"],
   runs: ["client_id", "name", "run_date", "row_count", "pass_count", "fails", "cleared", "mode", "results", "by_name"],
+  bills: ["client_id", "period", "steps", "note"],
 };
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
