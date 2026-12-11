@@ -252,7 +252,7 @@ const runPill = r => { const m = r.meta; if(!m) return r.cleared ? ["good","Read
   return m.c ? ["crit","Blocked"] : (m.m || m.v) ? ["warn","Needs revision"] : m.s >= LEVELS.length ? ["good","Approved"] : ["info","Ready for sign-off"]; };
 V.overview = () => { const all = fRuns(), rs = latestRuns(all), ms = months(all), fails = r => r.meta ? r.meta.c + r.meta.m + r.meta.n + r.meta.v : Object.values(r.fails).reduce((a,b)=>a+b,0);
   const waiting = rs.filter(r=>!r.cleared).reverse(), ready = rs.filter(r=>r.cleared).reverse(), toFix = waiting.reduce((s,r)=>s+fails(r),0);
-  const bySev = {Critical:0,Major:0,Minor:0}; waiting.forEach(r => { if(r.meta){ bySev.Critical += r.meta.c; bySev.Major += r.meta.m; bySev.Minor += r.meta.n; } else Object.entries(r.fails).forEach(([id,n]) => { bySev[sev(id)] += n; }); });
+  const bySev = {Critical:0,Major:0,Minor:0,Verify:0}; waiting.forEach(r => { if(r.meta){ bySev.Critical += r.meta.c; bySev.Major += r.meta.m; bySev.Minor += r.meta.n; bySev.Verify += (r.meta.v || 0); } else Object.entries(r.fails).forEach(([id,n]) => { bySev[sev(id)] += n; }); });
   const approved = ready.filter(r=>r.meta && r.meta.s >= LEVELS.length).length, toSign = ready.filter(r=>r.meta && r.meta.s < LEVELS.length).length;
   const pf = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed" && (S.filter==="all" || p.client===S.filter));
   // The check that hurt a file most: the most serious one first, then the most frequent.
@@ -271,7 +271,7 @@ V.overview = () => { const all = fRuns(), rs = latestRuns(all), ms = months(all)
   <div class="grid g4">
     <div class="card tile"><span class="l">Files checked</span><div class="row"><span class="n">${rs.length}</span></div><span class="small muted">${plural(all.length,"check","checks")} run in total</span></div>
     <div class="card tile"><span class="l">Ready to send</span><div class="row"><span class="n">${ready.length}</span></div><span class="small muted">${approved || toSign ? `${approved} approved · ${toSign} waiting for sign-off` : `${waiting.length} not ready yet`}</span></div>
-    <div class="card tile"><span class="l">Problems still to fix</span><div class="row"><span class="n">${fmt(toFix)}</span></div><span class="small muted">${bySev.Critical} critical · ${bySev.Major} major · ${bySev.Minor} minor</span></div>
+    <div class="card tile"><span class="l">Problems still to fix</span><div class="row"><span class="n">${fmt(toFix)}</span></div><span class="small muted">${bySev.Critical} critical · ${bySev.Major} major${bySev.Verify?` · ${bySev.Verify} to verify`:""} · ${bySev.Minor} minor</span></div>
     <div class="card tile"><span class="l">Repeat problems</span><div class="row"><span class="n">${pf.length}</span>${pf.length?`<span class="pill crit">Needs an owner</span>`:`<span class="pill good">None</span>`}</div><span class="small muted">The same mistake in 3 or more checks</span></div>
   </div>
   <div class="grid g21">
@@ -440,7 +440,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     <div class="row" style="justify-content:flex-start;gap:16px"><button type="button" class="link" data-act="togglePaste">${S.showPaste?"Hide the paste box":"Paste text or rows instead"}</button><button type="button" class="link" data-act="loadSample">Try a sample</button><a href="#guide" class="small">How it works</a></div>
     ${S.showPaste?`<label>Rows copied from a sheet (with the header row), or the text of any document<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use this</button></div>`:""}
   </div>
-  ${sh.client && api.kind !== "demo" && (sh.kind === "book" || sh.kind === "any" || n)
+  ${sh.client && api.kind !== "demo" && (sh.kind === "book" || sh.kind === "any" || n) && !(sh.findings || sh.results)
     ? sourcesCard(sh.client, "What this run may reach for outside this file. A source that is off is never called. This is the same setting as on the Clients page, so a change here holds for the next run too.")
     : ""}
   ${sh.kind==="book" ? bookCard() : sh.kind==="any" ? anyCard() : n ? `<div class="card noprint"><div class="row"><div><h2>${esc(sh.name||"Untitled file")}</h2><span class="small muted">${esc(sh.client||"No client set")} · ${plural(n,"row","rows")} loaded</span></div><button class="primary" type="button" data-act="runGate" id="runGate">${sh.results?"Run the QC again":"Run the QC"}</button></div>
@@ -903,7 +903,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   const st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
   const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails:Object.assign({}, fails, meta),cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
   sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,kw:meta._kw||[],meta:metaOf(meta),cleared:st.cleared,mode,by:S.user.name,at:""});
-  S.importNote = ""; render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
+  S.importNote = ""; goToReport(); render(); autoClient(); }
 
 /* ---------- a whole workbook: every tab checked, one list of findings ---------- */
 // S.sheet for this kind: kind "book", tabs [{name, kind, aoa, count}], findings [{sev, tab, where, problem, fix, check, src, done}].
@@ -1100,7 +1100,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     const meta = runMeta(F.length), row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails:Object.assign({}, fails, meta),cleared,mode,results:bookState(),by_name:S.user.name});
     sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,kw:meta._kw||[],meta:metaOf(meta),cleared,mode,by:S.user.name,at:""});
   }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
-  render(); const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); autoClient(); }
+  goToReport(); render(); autoClient(); }
 function bookReportHtml(){ const sh = S.sheet, items = reportItems(), d = decision(), bs = bookScore();
   const parts = ["tracker","strategy","ideas"].filter(k=>items.some(i=>i.part===k)).map(k=>[k,KIND_SAY[k]]);
   const read = ["tracker","strategy","ideas","other"].map(k=>{ const ts = sh.tabs.filter(t=>t.kind===k); return ts.length ? (k==="tracker" ? `${plural(ts.reduce((s,t)=>s+(t.count||0),0),"blog","blogs")} in the tracker` : `${ts.length} ${KIND_SAY[k].toLowerCase()}`) : ""; }).filter(Boolean).join(", ");
@@ -2179,6 +2179,9 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
 const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+// A finished run must land on its own report. The AI's read arrives a moment later and re-renders the
+// page, which loses the scroll, so the intent is held open for a second rather than fired once.
+const goToReport = () => { S.toReport = Date.now() + 1800; };
 function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
@@ -2196,6 +2199,8 @@ function render(){
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
         ${S.recovery?`<form id="newPassForm" class="card noprint"><h2>Set a new password</h2><div class="grid g2"><label>New password (at least 8 characters)<input id="npPass" type="password" autocomplete="new-password" required minlength="8"></label><label>Type it again<input id="npPass2" type="password" autocomplete="new-password" required minlength="8"></label></div><div class="row"><span class="small" id="npMsg" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Save the new password</button></div></form>`:""}
         ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been checked yet.</span></h2><p class="muted">Add anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format, checks it and keeps the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first file</button></a></div></div>`:V[r]()}</div></main></div></div>`;
+  if(S.toReport && Date.now() < S.toReport) requestAnimationFrame(() => {
+    const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); });
   saveDraft();
 }
 function route(){ const h = location.hash.replace("#","").split("?")[0]; return V[h] ? h : "gate"; }
