@@ -15,6 +15,7 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
   X5:"Schema is written by hand in a cell and never run through a validator. Paste every block into the Rich Results Test before the sheet goes out, and keep a known-good block per type to copy from.",
   X2:"Addresses are copied from an older sheet or typed by hand, and nobody opens them. Paste the address from the live page or the CMS, and open it once before the row is filled.",
   X3:"Work is planned for pages nobody has opened since they were built. Check the page is indexable before the strategy is written, not after it is delivered.",
@@ -446,6 +447,7 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X6:{id:"X6",name:"A figure has not moved further than it can",how:"A metric is compared with the periods beside it in the same sheet. Domain Rating, referring domains, average position, CTR and the counts each have a limit on how far they can move in one period.",type:"rule",origin:"Core",on:true},
   X5:{id:"X5",name:"Schema is valid and complete",how:"Every JSON-LD block in the file parses, names its @type and @context, and carries the properties Google asks for on that type.",type:"rule",origin:"Core",on:true},
   X4:{id:"X4",name:"The page's canonical points at itself",how:"A page whose canonical names another page cannot rank on its own, so the work on it is wasted.",type:"rule",origin:"Core",on:true}};
 const ANYC = {}; ANY_CHECKS.forEach(c => { ANYC[c[0]] = {id:c[0],name:c[1],how:"",type:c[0][0]==="R"?"rule":"ai",origin:"Core",on:true}; SEV[c[0]] = c[2]; });
@@ -870,7 +872,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
-  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh)); }
+  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
   }
   const cid = await ensureClient(client), st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
@@ -1060,7 +1062,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh));
+  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
     try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
   const rank = {Critical:0,Major:1,Minor:2}; F = sameAcrossTabs(F); F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
@@ -1129,6 +1131,44 @@ function schemaProblems(sh){ const blocks = [], F = [], had = new Set();
       const missing = need.filter(k => n[k] == null || n[k] === "" || (Array.isArray(n[k]) && !n[k].length));
       if(missing.length) say(b.where, "Major", `The ${type} block is missing ${missing.join(", ")}, which Google asks for on this type.`, `Fill in ${missing.join(", ")}, or use a type that fits what the page actually is.`); }); });
   return F.slice(0, 10); }
+
+/* ---------- a number that cannot have moved that far ----------
+   The tool cannot open Ahrefs or Search Console, so it cannot say whether a figure was pulled right.
+   What it can say is that a figure contradicts the one beside it. A KPI sheet carries its own history
+   in its columns, so a jump no real metric makes is visible without any outside access at all. */
+const numOf = v => { let t = String(v == null ? "" : v).trim(); if(!t) return null;
+  const sl = t.match(/^([\d,]+)\s*\/\s*[\d,]+$/); if(sl) t = sl[1];           // 69/930 is 69
+  const pc = /%\s*$/.test(t); t = t.replace(/[,\s%\u20b9$]/g, "");
+  if(!/^-?\d+(\.\d+)?$/.test(t)) return null; const n = Number(t);
+  return isFinite(n) ? {n, pc} : null; };
+// How far each kind of figure can really move between one period and the next.
+const JUMPS = [
+  [/domain rating|^\s*dr\b|domain authority|^\s*da\b|page authority/i, (a,b) => Math.abs(b-a) > 5,
+    (a,b) => `moved from ${a} to ${b}`, "Domain Rating and Domain Authority move a point or two at a time. A jump this size is almost always the wrong row, the wrong tool or a typo."],
+  [/referring domain|backlink|linking domain/i, (a,b) => a >= 50 && Math.abs(b-a) / a > 0.3,
+    (a,b) => `moved from ${a} to ${b}`, "Referring domains do not change by a third in one period unless something happened that the report should say."],
+  [/avg\.? ?position|average position|^\s*position/i, (a,b) => a >= 1 && b >= 1 && Math.abs(b-a) > 15,
+    (a,b) => `moved from ${a} to ${b}`, "An average position across a whole site does not move this far in one period. Check the date range and whether the same query set was used."],
+  [/ctr/i, (a,b) => a > 0 && (b / a > 3 || b / a < 0.34),
+    (a,b) => `moved from ${a} to ${b}`, "A site's CTR does not treble or fall by two thirds in one period. Check that clicks and impressions came from the same pull."],
+  [/click|impression|traffic|user|session|keyword|rank/i, (a,b) => Math.max(a,b) >= 50 && a > 0 && (b / a > 5 || b / a < 0.2),
+    (a,b) => `moved from ${a} to ${b}`, "A change this size in one period is either a real event the report should explain, or the wrong date range."]];
+function jumpProblems(sh){ const F = [], seen = new Set();
+  const look = (rows, where) => rows.slice(0, 200).forEach(r => {
+    const cells = (r||[]).map(c => String(c == null ? "" : c).trim());
+    const label = cells.find(Boolean) || ""; if(label.length < 3 || label.length > 70) return;
+    const rule = JUMPS.find(j => j[0].test(label)); if(!rule) return;
+    const vals = []; cells.slice(cells.indexOf(label) + 1).forEach(c => { const v = numOf(c); if(v) vals.push(v.n); });
+    if(vals.length < 3) return;                       // two numbers could be anything; three make a trend
+    for(let i = 1; i < vals.length; i++){ const a = vals[i-1], b = vals[i];
+      if(!rule[1](a, b)) continue; const k = label.toLowerCase() + "|" + a + "|" + b; if(seen.has(k)) return; seen.add(k);
+      F.push({sev:"Major", tab:where, where:label.slice(0,60), check:"X6", src:"rule", done:false, kind:"other", rows:[],
+        problem:`\u201c${label.slice(0,50)}\u201d ${rule[2](a, b)} between two periods in this sheet.`,
+        fix:`${rule[3]} The tool cannot open the tool this came from, so check it there yourself before this goes out.`});
+      return; } });
+  (sh.tabs||[]).forEach(t => look(t.aoa||[], t.name));
+  if(sh.src && sh.src.type === "table") look(sh.src.body||[], sh.name || "This file");
+  return F.slice(0, 8); }
 
 /* ---------- the pages the file points at ----------
    A strategy names a target page and the pages to link from. A meta-tag sheet names the page each tag
@@ -1554,7 +1594,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
-    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh));
+    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh));
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });
