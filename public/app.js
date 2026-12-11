@@ -6,8 +6,6 @@ const fmt = n => Number(n).toLocaleString("en-IN");
 const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const fmtD = (iso,short) => { const d = new Date(iso+"T00:00:00"); return isNaN(d) ? iso : d.toLocaleDateString("en-GB", short ? {day:"numeric",month:"short"} : {day:"numeric",month:"short",year:"numeric"}); };
 const IC = {
-  invoices:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7v14H3z"/><path d="M14 5h7v9h-7z"/></svg>',
-  billing:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M12 11v7"/><path d="M14 12.5h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3"/></svg>',
   overview:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   gate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
   checks:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></svg>',
@@ -15,7 +13,7 @@ const IC = {
   guide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01"/></svg>',
   failures:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/></svg>',
 };
-const NAV = [["#perf","PerformIQ"],["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["#bill","Billing"],["billing","Monthly billing"],["invoices","Invoice pipeline"],["guide","How it works"]];
+const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
   X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
   X6:"Figures are pasted in without being read. Before a report is shared, read each row across its periods: anything that jumps needs a line of explanation or a second pull. Keep the date range and the tool named at the top of the sheet so a check takes seconds.",
@@ -470,6 +468,7 @@ const BRAND_FIELDS = [
   {k:"sells", label:"What they sell", ph:"Cars and EVs, sold through dealerships", area:true, what:""},
   {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors, एमजी", what:"Every way people search for this brand, separated by commas. The Search Console check uses these to tell branded from non-branded."},
   {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:""}];
+const cMeta = client => (S.clientMeta||{})[client] || {};
 const brandOf = client => { const b = (S.brands||{})[client]; return b && typeof b === "object" ? b : {}; };
 const brandTerms = client => String(brandOf(client).terms || "").split(/\s*,\s*/).map(x => x.trim()).filter(x => x.length > 1).slice(0, 6);
 const ACCOUNT_FIELDS = [
@@ -491,20 +490,18 @@ async function saveAccount(client, k, v){ const id = S.clientIds[client]; if(!id
   catch(e){ setStatus("#hubStatus", /column|schema/i.test(e.message)
     ? "This workspace has not been set up for billing yet. The SQL is under “Set up invoices” on the Invoices page."
     : "Could not save: " + e.message); } }
-// What this client looks like right now, from the three things that already know something about it.
-function hubGlance(client){ const per = billPeriods()[1] || billPeriods()[0], m = pMonth(today());
-  const thisMonth = S.runs.filter(r => r.client === client && pMonth(r.date) === m);
-  const clean = thisMonth.filter(r => r.cleared).length;
-  const steps = ["delivered","raised","sent"].filter(k => billStep(client, per, k));
-  const cid = S.clientIds[client];
-  const inv = ((S.inv && S.inv.invoices) || []).filter(x => x.client_id === cid);
-  const open = inv.filter(x => x.stage !== "PAID" && x.side !== "WRITTEN_OFF");
-  const cur = (cMeta(client).currency) || "INR";
+// What this client looks like right now, from the files the tool has actually seen.
+function hubGlance(client){ const m = String(today()).slice(0, 7);
+  const mine = S.runs.filter(r => r.client === client);
+  const thisMonth = mine.filter(r => String(r.date).slice(0, 7) === m);
+  const open = mine.filter(r => !r.cleared);
+  const toFix = open.reduce((n, r) => n + (r.meta ? r.meta.c + r.meta.m + r.meta.n + r.meta.v : 0), 0);
+  const last = mine.length ? mine[mine.length - 1] : null;
   return [
-    {l:"Files checked this month", n:thisMonth.length, s:thisMonth.length ? `${clean} with nothing serious open` : "Nothing yet"},
-    {l:`${pName(per)} billing`, n:`${steps.length} of 3`, s:steps.length === 3 ? "Delivered, raised, sent" : steps.length ? `Done: ${steps.join(", ")}` : "Nothing marked"},
-    {l:"Open invoices", n:open.length, s:open.length ? money(open.reduce((a,x)=>a+(Number(x.amount)||0),0), cur) + " outstanding" : "Nothing outstanding"},
-    {l:"Overdue", n:inv.filter(invOverdue).length, s:inv.filter(invOverdue).length ? "Past the due date" : "Nothing past due"}]; }
+    {l:"Files checked this month", n:thisMonth.length, s:thisMonth.length ? `${thisMonth.filter(r => r.cleared).length} signed off` : "Nothing yet"},
+    {l:"Waiting on a fix", n:open.length, s:toFix ? plural(toFix, "problem open", "problems open") : "Nothing open"},
+    {l:"Signed off", n:mine.filter(r => r.cleared).length, s:"Ready to send"},
+    {l:"Last check", n:last ? fmtD(last.date, true) : "—", s:last ? last.name.slice(0, 40) : "No file checked yet"}]; }
 function hubHtml(c){ if(!c) return "";
   const b = brandOf(c), m = cMeta(c), g = hubGlance(c);
   const field = (f, val, act) => `<label>${esc(f.label)}
@@ -522,365 +519,6 @@ function hubHtml(c){ if(!c) return "";
     <div class="grid g2" style="margin-top:6px">${ACCOUNT_FIELDS.map(f => field(f, m[f.k] == null ? "" : m[f.k], "acctSet")).join("")}</div>
     <span class="small" id="hubStatus" role="status" style="color:var(--crit)"></span>
     <p class="small muted">Saved as you type, when you click away from a box.</p></div></div>`; }
-
-/* ---------- Ops37 · the invoice lifecycle ----------
-   Work goes out and the money does not follow it, because every stage has a different owner and no
-   stage shouts when it is skipped. The run is: a delivery is approved, an invoice is owed, raised,
-   sent, waited on, paid. Stage 0 sits before all of it and on the client, not here: finance has to
-   know the client exists at all. Each invoice carries one stage, one owner, and its whole history. */
-const INV_STAGES = [
-  {k:"DELIVERY_APPROVED", name:"Delivery approved", owner:"finance", what:"The work is signed off. An invoice is owed."},
-  {k:"INVOICE_PENDING",   name:"Invoice pending",   owner:"finance", what:"Finance has it. Nothing exists yet."},
-  {k:"INVOICE_GENERATED", name:"Invoice generated", owner:"finance", what:"The invoice exists. It has not left the building."},
-  {k:"INVOICE_SENT",      name:"Invoice sent",      owner:"am",      what:"The client has it."},
-  {k:"PAYMENT_PENDING",   name:"Payment pending",   owner:"am",      what:"Waiting on the client."},
-  {k:"PAID",              name:"Paid",              owner:"finance", what:"Money received. Reconciling is next."}];
-// A decision somebody made about an invoice. Overdue is not one of these: it is the due date against
-// today, so it is worked out every time rather than stored, which would go stale the day it passed.
-const INV_SIDE = [
-  {k:"DISPUTED", name:"Disputed", stops:true}, {k:"ON_HOLD", name:"On hold", stops:true},
-  {k:"WRITTEN_OFF", name:"Written off", stops:true}];
-const stageAt = k => INV_STAGES.find(s => s.k === k) || {k, name:k, owner:"", what:""};
-const stageNo = k => INV_STAGES.findIndex(s => s.k === k);
-const sideAt = k => INV_SIDE.find(s => s.k === k) || null;
-const money = (n, cur) => (cur === "USD" ? "$" : "₹") + Math.round(Number(n) || 0).toLocaleString("en-IN");
-const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-const invOverdue = inv => Boolean(!inv.side && stageNo(inv.stage) >= stageNo("INVOICE_SENT") && inv.stage !== "PAID"
-  && inv.due_date && inv.due_date < today());
-const invDaysIn = inv => Math.max(0, dayDiff(String(inv.last_action_at||"").slice(0,10) || today(), today()));
-const invClient = inv => (S.inv.clients||[]).find(c => c.id === inv.client_id) || {};
-const invEng = inv => (S.inv.engagements||[]).find(e => e.id === inv.engagement_id) || {};
-const invDels = inv => (S.inv.deliverables||[]).filter(d => (inv.deliverable_ids||[]).indexOf(d.id) >= 0);
-// Who should be holding this invoice right now, from the stage alone. Nothing is owned by "finance"
-// in the abstract: the client's own account manager is a person, and finance is the finance contact.
-function invOwner(inv){ const c = invClient(inv), s = stageAt(inv.stage);
-  return s.owner === "am" ? (c.account_manager || "Account manager") : (c.finance_email || "Finance"); }
-// Every move is written down: who, what, when, and why. Nothing changes stage without this.
-async function invLog(invoice_id, action, note){
-  try{ const row = await api.insert("activity", {invoice_id, actor:S.user.name, action, note:note||"", at:new Date().toISOString()});
-    (S.inv.activity = S.inv.activity||[]).push(row); }catch(e){ /* the move itself still stands */ } }
-async function invMove(id, stage, note){ const inv = (S.inv.invoices||[]).find(x => x.id === id); if(!inv) return;
-  const from = inv.stage, patch = {stage, side:null, last_action_at:new Date().toISOString()};
-  patch.current_owner = invOwner(Object.assign({}, inv, {stage}));
-  try{ await api.update("invoices", id, patch); Object.assign(inv, patch);
-    await invLog(id, `Moved from ${stageAt(from).name} to ${stageAt(stage).name}`, note); render(); }
-  catch(e){ setStatus("#invStatus", invErr(e)); } }
-async function invSide(id, side, note){ const inv = (S.inv.invoices||[]).find(x => x.id === id); if(!inv) return;
-  const patch = {side, last_action_at:new Date().toISOString()};
-  try{ await api.update("invoices", id, patch); Object.assign(inv, patch);
-    await invLog(id, side ? `Marked ${sideAt(side).name.toLowerCase()}` : "Taken off hold", note); render(); }
-  catch(e){ setStatus("#invStatus", invErr(e)); } }
-const invErr = e => /column|schema|relation|does not exist|invoices|engagements|deliverables|activity/i.test(e.message)
-  ? "This workspace has not been set up for invoices yet. Open “Set up invoices” below and run the SQL it shows."
-  : "Could not save: " + e.message;
-async function loadInvoices(){ S.inv = S.inv || {};
-  try{ const [c, e, d, i, a] = await Promise.all([api.list("clients"), api.list("engagements"),
-      api.list("deliverables"), api.list("invoices"), api.list("activity")]);
-    S.inv = {clients:c, engagements:e, deliverables:d, invoices:i, activity:a, ok:true}; }
-  catch(err){ S.inv = {clients:[], engagements:[], deliverables:[], invoices:[], activity:[], ok:false}; } }
-/* ---------- made-up data to look at ----------
-   Four clients and twenty invoices sitting in every stage, including the ones that are stuck and the
-   ones past their due date. All of it is marked as seeded and comes out again in one click, so it can
-   never be mistaken for a real account. */
-const SEED_CLIENTS = [
-  {name:"Northwind Retail", account_manager:"Ajaypal Singh Rathore", finance_email:"accounts@northwind.test", payment_terms:30, currency:"INR",
-   eng:{name:"SEO retainer", service_type:"SEO", billing_cycle:"retainer"}},
-  {name:"Harbour Hotels", account_manager:"Priya Nair", finance_email:"finance@harbourhotels.test", payment_terms:15, currency:"INR",
-   eng:{name:"Content and blogs", service_type:"Content", billing_cycle:"retainer"}},
-  {name:"Vellore Motors", account_manager:"Ajaypal Singh Rathore", finance_email:"ap@vellore.test", payment_terms:45, currency:"INR",
-   eng:{name:"Technical audit and fixes", service_type:"Technical SEO", billing_cycle:"milestone"}},
-  {name:"Kasa Living", account_manager:"Rohan Mehta", finance_email:"billing@kasaliving.test", payment_terms:30, currency:"USD",
-   eng:{name:"Launch campaign", service_type:"Performance", billing_cycle:"one_time"}}];
-// client, stage, side, days since it was issued, amount, days since anything last happened to it
-const SEED_INVOICES = [
-  [0,"DELIVERY_APPROVED",null,  2, 120000,  2], [1,"DELIVERY_APPROVED",null, 24,  86000, 24],
-  [2,"INVOICE_PENDING",  null,  3, 240000,  3], [0,"INVOICE_PENDING",  null, 18, 132000, 18],
-  [3,"INVOICE_PENDING",  null, 31,   4200, 31], [1,"INVOICE_GENERATED",null,  2,  92000,  2],
-  [2,"INVOICE_GENERATED",null, 12, 310000, 11], [0,"INVOICE_GENERATED",null, 27, 118000, 26],
-  [0,"INVOICE_SENT",     null, 10, 125000,  9], [1,"INVOICE_SENT",     null, 40,  78000, 38],
-  [3,"INVOICE_SENT",     null, 52,   5100, 50], [2,"PAYMENT_PENDING",  null, 20, 265000, 18],
-  [0,"PAYMENT_PENDING",  null, 46, 140000, 12], [1,"PAYMENT_PENDING",  null, 63,  95000, 21],
-  [2,"PAID",             null, 55, 285000,  6], [0,"PAID",             null, 70, 130000, 14],
-  [3,"PAID",             null, 88,   3900, 20], [1,"INVOICE_SENT","DISPUTED", 35, 64000,  9],
-  [2,"PAYMENT_PENDING","ON_HOLD",   44, 175000, 16], [0,"PAYMENT_PENDING","WRITTEN_OFF", 120, 58000, 30]];
-const SEED_WORK = ["Monthly keyword research","Blog content strategy","Meta tags for 40 pages","Technical audit",
-  "Monthly performance report","Schema fixes","Internal linking plan","Competitor teardown","Landing page copy","Backlink outreach"];
-const dayAgo = n => { const d = new Date(Date.now() - n * 864e5); return isoD(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()); };
-const addDays = (iso, n) => { const d = new Date(Date.parse(iso) + n * 864e5); return isoD(d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()); };
-// Four at a time: enough to be quick, few enough that a slow backend is not hammered.
-async function inBatches(items, n, fn){ const out = []; let i = 0;
-  const worker = async () => { while(i < items.length){ const k = i++; out[k] = await fn(items[k], k); } };
-  await Promise.all(Array.from({length:n}, worker)); return out; }
-async function invSeed(btn){ if(btn) btn.disabled = true;
-  const say = t => setStatus("#invStatus", t);
-  try{
-    say("Making four clients…");
-    const cs = await inBatches(SEED_CLIENTS, 2, async c => {
-      const had = (S.inv.clients||[]).find(x => x.name === c.name);
-      const row = had ? await api.update("clients", had.id, {account_manager:c.account_manager, finance_email:c.finance_email,
-          payment_terms:c.payment_terms, currency:c.currency, seeded:true, onboarded_on:dayAgo(180), finance_told_on:dayAgo(176), finance_told_by:"Seed"})
-        : await api.insert("clients", {name:c.name, account_manager:c.account_manager, finance_email:c.finance_email,
-            payment_terms:c.payment_terms, currency:c.currency, seeded:true, onboarded_on:dayAgo(180), finance_told_on:dayAgo(176), finance_told_by:"Seed"});
-      return row; });
-    say("Making their engagements…");
-    const es = await inBatches(SEED_CLIENTS, 2, async (c, k) =>
-      api.insert("engagements", Object.assign({client_id:cs[k].id, seeded:true}, c.eng)));
-    say(`Making ${SEED_INVOICES.length} invoices…`);
-    let done = 0;
-    await inBatches(SEED_INVOICES, 4, async (row, k) => {
-      const [ci, stage, side, ago, amount, lastAgo] = row, c = SEED_CLIENTS[ci], issue = dayAgo(ago);
-      const dels = await Promise.all([0,1].map(j => api.insert("deliverables", {engagement_id:es[ci].id,
-        description:SEED_WORK[(k * 2 + j) % SEED_WORK.length], completed_on:addDays(issue, -4 - j),
-        approval_status:"approved", approved_by:c.account_manager, approved_on:addDays(issue, -2), seeded:true})));
-      const inv = await api.insert("invoices", {client_id:cs[ci].id, engagement_id:es[ci].id,
-        deliverable_ids:dels.map(d => d.id), number:`OPS-${String(1000 + k + 1)}`, amount, currency:c.currency,
-        issue_date:issue, due_date:addDays(issue, c.payment_terms), stage, side,
-        current_owner: stageAt(stage).owner === "am" ? c.account_manager : c.finance_email,
-        last_action_at:new Date(Date.now() - lastAgo * 864e5).toISOString(), followups_sent:0, seeded:true});
-      // Its history, one entry per stage it has already been through.
-      const upto = stageNo(stage), steps = INV_STAGES.slice(0, upto + 1);
-      await inBatches(steps, 2, (st, j) => api.insert("activity", {invoice_id:inv.id, actor:"Seed",
-        action: j === 0 ? "Delivery approved" : `Moved to ${st.name}`, note:"Seeded history", seeded:true,
-        at:new Date(Date.now() - (ago - j * Math.max(1, Math.floor(ago / (upto + 2)))) * 864e5).toISOString()}));
-      if(side) await api.insert("activity", {invoice_id:inv.id, actor:"Seed", action:`Marked ${sideAt(side).name.toLowerCase()}`,
-        note:"Seeded history", seeded:true, at:new Date(Date.now() - lastAgo * 864e5).toISOString()});
-      done++; say(`Making invoices… ${done} of ${SEED_INVOICES.length}`); });
-    await loadAll(); await loadInvoices(); say(""); toast(`${SEED_INVOICES.length} made-up invoices added.`); render(); }
-  catch(e){ say(invErr(e)); }
-  if(btn) btn.disabled = false; }
-async function invUnseed(btn){ if(btn) btn.disabled = true;
-  try{ for(const t of ["activity","invoices","deliverables","engagements"]) await api.remove(t, {seeded:true});
-    await api.remove("clients", {seeded:true});
-    await loadAll(); await loadInvoices(); toast("Made-up data removed."); render(); }
-  catch(e){ setStatus("#invStatus", invErr(e)); }
-  if(btn) btn.disabled = false; }
-const SQL_INVOICES = `alter table public.clients add column if not exists brand jsonb;
-alter table public.clients add column if not exists account_manager text;
-alter table public.clients add column if not exists finance_email text;
-alter table public.clients add column if not exists payment_terms int;
-alter table public.clients add column if not exists currency text;
-alter table public.clients add column if not exists seeded boolean default false;
-
-create table if not exists public.engagements (
-  id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references public.clients(id) on delete cascade,
-  name text not null, service_type text,
-  billing_cycle text not null default 'retainer',
-  active boolean not null default true, seeded boolean default false,
-  created_at timestamptz not null default now());
-
-create table if not exists public.deliverables (
-  id uuid primary key default gen_random_uuid(),
-  engagement_id uuid not null references public.engagements(id) on delete cascade,
-  description text not null, completed_on date,
-  approval_status text not null default 'pending',
-  approved_by text, approved_on date, seeded boolean default false,
-  created_at timestamptz not null default now());
-
-create table if not exists public.invoices (
-  id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references public.clients(id) on delete cascade,
-  engagement_id uuid references public.engagements(id) on delete set null,
-  deliverable_ids jsonb not null default '[]'::jsonb,
-  number text, amount numeric, currency text,
-  issue_date date, due_date date,
-  stage text not null default 'DELIVERY_APPROVED', side text,
-  current_owner text, last_action_at timestamptz not null default now(),
-  followups_sent int not null default 0, note text, seeded boolean default false,
-  created_at timestamptz not null default now());
-
-create table if not exists public.activity (
-  id uuid primary key default gen_random_uuid(),
-  invoice_id uuid not null references public.invoices(id) on delete cascade,
-  actor text not null, action text not null, note text,
-  at timestamptz not null default now(), seeded boolean default false);
-create index if not exists activity_invoice on public.activity (invoice_id, at);
-
-do $$ declare t text; begin
-  foreach t in array array['engagements','deliverables','invoices','activity'] loop
-    execute format('alter table public.%I enable row level security', t);
-    execute format('drop policy if exists "team reads %s" on public.%I', t, t);
-    execute format('drop policy if exists "team writes %s" on public.%I', t, t);
-    execute format('drop policy if exists "team updates %s" on public.%I', t, t);
-    execute format('drop policy if exists "team deletes %s" on public.%I', t, t);
-    execute format('create policy "team reads %s" on public.%I for select to authenticated using (true)', t, t);
-    execute format('create policy "team writes %s" on public.%I for insert to authenticated with check (true)', t, t);
-    execute format('create policy "team updates %s" on public.%I for update to authenticated using (true) with check (true)', t, t);
-    execute format('create policy "team deletes %s" on public.%I for delete to authenticated using (true)', t, t);
-  end loop; end $$;
-grant select, insert, update, delete on public.engagements, public.deliverables, public.invoices, public.activity to authenticated;
-
-notify pgrst, 'reload schema';`;
-V.invoices = () => { const inv = (S.inv && S.inv.invoices) || [], seeded = inv.some(x => x.seeded);
-  const rows = inv.slice().sort((a,b) => stageNo(a.stage) - stageNo(b.stage) || String(a.number||"").localeCompare(String(b.number||"")));
-  const flag = x => x.side ? `<span class="pill neutral">${esc(sideAt(x.side).name)}</span>`
-    : invOverdue(x) ? `<span class="pill crit">Overdue ${dayDiff(x.due_date, today())}d</span>` : "";
-  return `
-  <div class="card"><div class="stack" style="gap:4px"><h2>Every invoice, and where it is</h2>
-    <p class="small muted" style="max-width:80ch">Six stages run left to right: a delivery is approved, an invoice is owed, it is raised, it is sent, it is waited on, it is paid. Disputed, on hold and written off are decisions somebody made and stop the clock. Overdue is not stored — it is the due date against today, worked out fresh each time.</p>
-    <div class="row" style="justify-content:flex-start;gap:10px;margin-top:8px">
-      ${inv.length ? "" : `<button type="button" class="primary" data-act="invSeed">Add made-up data to look at</button>`}
-      ${seeded ? `<button type="button" data-act="invUnseed">Remove the made-up data</button>` : ""}</div>
-    <span class="small" id="invStatus" role="status" style="color:var(--crit)"></span></div></div>
-
-  ${rows.length ? `<div class="card"><div class="stack" style="gap:4px">
-    <div class="row"><h2>${plural(rows.length,"invoice","invoices")}</h2>
-      <span class="small muted">${INV_STAGES.map(s => `${rows.filter(x=>x.stage===s.k).length} ${s.name.toLowerCase()}`).join(" · ")}</span></div>
-    <div class="scroll" style="margin-top:8px"><table><thead><tr>
-      <th>Number</th><th>Client</th><th>Engagement</th><th class="num">Work</th><th class="num">Amount</th>
-      <th>Issued</th><th>Due</th><th>Stage</th><th></th><th>Owner</th><th class="num">Days here</th></tr></thead><tbody>
-      ${rows.map(x => { const c = invClient(x);
-        return `<tr><td class="mono">${esc(x.number||"—")}</td><td><b>${esc(c.name||"—")}</b></td>
-        <td class="small">${esc(invEng(x).name||"—")}</td>
-        <td class="num small">${(x.deliverable_ids||[]).length}</td>
-        <td class="num">${esc(money(x.amount, x.currency))}</td>
-        <td class="small">${esc(fmtD(x.issue_date, true))}</td>
-        <td class="small">${esc(fmtD(x.due_date, true))}</td>
-        <td><span class="pill ${x.stage==="PAID"?"good":"neutral"}">${esc(stageAt(x.stage).name)}</span></td>
-        <td>${flag(x)}</td><td class="small">${esc(x.current_owner || invOwner(x))}</td>
-        <td class="num">${invDaysIn(x)}</td></tr>`; }).join("")}
-    </tbody></table></div></div></div>` : `<div class="card"><h2>No invoices yet</h2>
-      <p class="small muted">Add the made-up data above to see the whole run, or wait until invoices are created from real deliveries.</p></div>`}
-
-  <div class="card"><details class="more"><summary>Set up invoices</summary><div class="card" style="margin-top:8px">
-    <p class="small muted">The invoice lifecycle keeps its own tables. If a button says this workspace is not set up, run this once in Supabase → SQL Editor → New query → Run.</p>
-    <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px;margin-top:8px">${esc(SQL_INVOICES)}</pre></div></details></div>`;
-};
-
-/* ---------- Ops37 · Billing ----------
-   The work gets done and the money does not follow it. Three things slip: finance is never told a
-   client went live, a month is delivered and no invoice is raised, an invoice is raised and never
-   sent. None of that is hard to see once it is written down beside the client, which is what this
-   page is. Nothing here is guessed: a step is done when a person says so, or when the QC runs in
-   this tool already show the month's work went out. */
-const BILL_STEPS = [
-  {k:"delivered", name:"Delivered", who:"Account manager", what:"This month's work went to the client."},
-  {k:"raised", name:"Invoice raised", who:"Finance", what:"The invoice for this month exists."},
-  {k:"sent", name:"Invoice sent", who:"Account manager", what:"The client has the invoice."}];
-// How many days a step may wait after it could first have been done, before it is late.
-const BILL_LATE = {told:7, delivered:3, raised:5, sent:2};
-const pMonth = d => String(d).slice(0, 7);
-const pEnd = p => { const [y, m] = p.split("-").map(Number); return isoD(y, m, monthEnd(y, m)); };
-const pName = p => { const [y, m] = p.split("-").map(Number);
-  return ["January","February","March","April","May","June","July","August","September","October","November","December"][m-1] + " " + y; };
-const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(String(d).slice(0,10))) / 864e5) : null;
-// The last six months, newest first. Billing happens after a month closes, so the month just gone
-// is the one people are usually working on.
-function billPeriods(){ const out = [], d = new Date();
-  for(let i = 0; i < 6; i++){ out.push(isoD(d.getUTCFullYear(), d.getUTCMonth() + 1, 1).slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); }
-  return out; }
-const billRow = (client, period) => (S.bills||[]).find(b => b.client === client && b.period === period) || null;
-const cMeta = client => (S.clientMeta||{})[client] || {};
-// Files for this client that passed QC inside the month. Evidence the work went out, from this
-// tool's own history: the step is still a person's to confirm, and says where it came from.
-function qcPassed(client, period){
-  return S.runs.filter(r => r.client === client && pMonth(r.date) === period && r.cleared); }
-function billStep(client, period, k){ const b = billRow(client, period), s = b && b.steps ? b.steps[k] : null;
-  if(s && s.on) return {on:s.on, by:s.by || "", auto:false};
-  if(k === "delivered"){ const q = qcPassed(client, period);
-    if(q.length) return {on:q[q.length-1].date, by:`QC passed on ${plural(q.length,"file","files")}`, auto:true}; }
-  return null; }
-const toldOf = client => { const m = cMeta(client); return m.finance_told_on ? {on:String(m.finance_told_on).slice(0,10), by:m.finance_told_by || ""} : null; };
-// Every step that is past its own waiting time, across the months still in play.
-function billLate(){ const out = [], now = today();
-  (S.clients||[]).forEach(client => { const m = cMeta(client), on = m.onboarded_on ? String(m.onboarded_on).slice(0,10) : "";
-    if(on && !toldOf(client)){ const n = daysSince(on);
-      if(n >= BILL_LATE.told) out.push({client, period:"", step:"told", name:"Finance was never told about this client",
-        why:`Onboarded ${plural(n,"day","days")} ago. Finance cannot bill for a client it does not know about.`, days:n}); } });
-  billPeriods().slice(0, 3).forEach(period => { const end = pEnd(period); if(end >= now) return;   // the month is still running
-    const past = daysSince(end);
-    (S.clients||[]).forEach(client => { const d = billStep(client, period, "delivered");
-      if(!d){ if(past >= BILL_LATE.delivered && qcPassed(client, period).length)
-          out.push({client, period, step:"delivered", name:"Nobody confirmed this month was delivered",
-            why:`${pName(period)} ended ${plural(past,"day","days")} ago and files for this client passed QC that month.`, days:past});
-        return; }
-      const r = billStep(client, period, "raised");
-      if(!r){ if(past >= BILL_LATE.raised) out.push({client, period, step:"raised", name:"Delivered, but no invoice was raised",
-          why:`${pName(period)} ended ${plural(past,"day","days")} ago and the work is marked delivered.`, days:past}); return; }
-      if(!billStep(client, period, "sent")){ const n = daysSince(r.on);
-        if(n >= BILL_LATE.sent) out.push({client, period, step:"sent", name:"Invoice raised, but never sent to the client",
-          why:`Raised ${plural(n,"day","days")} ago. An invoice nobody sent is not an invoice.`, days:n}); } }); });
-  return out.sort((a,b) => b.days - a.days); }
-const SQL_BILLS = `alter table public.clients add column if not exists onboarded_on date;
-alter table public.clients add column if not exists finance_told_on date;
-alter table public.clients add column if not exists finance_told_by text;
-
-create table if not exists public.bills (
-  id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references public.clients(id) on delete cascade,
-  period text not null,
-  steps jsonb not null default '{}'::jsonb,
-  note text,
-  created_at timestamptz not null default now(),
-  unique (client_id, period)
-);
-alter table public.bills enable row level security;
-create policy "team reads bills" on public.bills for select to authenticated using (true);
-create policy "team writes bills" on public.bills for insert to authenticated with check (true);
-create policy "team updates bills" on public.bills for update to authenticated using (true) with check (true);
-grant select, insert, update on public.bills to authenticated;
-
-notify pgrst, 'reload schema';`;
-// Mark a step, or take the mark off. Who and when are kept with it, because that is the whole record.
-async function billMark(client, period, k, on){
-  if(k === "told"){ const id = S.clientIds[client]; if(!id) return;
-    const patch = on ? {finance_told_on:today(), finance_told_by:S.user.name} : {finance_told_on:null, finance_told_by:null};
-    S.clientMeta[client] = Object.assign({}, cMeta(client), patch); render();
-    try{ await api.update("clients", id, patch); }
-    catch(e){ S.clientMeta[client] = Object.assign({}, cMeta(client), {finance_told_on:null}); render(); setStatus("#billStatus", billErr(e)); }
-    return; }
-  const row = billRow(client, period), steps = Object.assign({}, row && row.steps ? row.steps : {});
-  if(on) steps[k] = {on:today(), by:S.user.name}; else delete steps[k];
-  try{ if(row){ await api.update("bills", row.id, {steps}); row.steps = steps; }
-    else { const id = S.clientIds[client]; if(!id) return;
-      const r = await api.insert("bills", {client_id:id, period, steps});
-      (S.bills = S.bills || []).push({id:r.id, client, period, steps}); }
-    render(); }
-  catch(e){ setStatus("#billStatus", billErr(e)); } }
-const billErr = e => /column|schema|relation|does not exist|bills/i.test(e.message)
-  ? "This workspace has not been set up for billing yet. Open “Set up billing” below and run the SQL it shows."
-  : "Could not save: " + e.message;
-async function setOnboarded(client, date){ const id = S.clientIds[client]; if(!id) return;
-  S.clientMeta[client] = Object.assign({}, cMeta(client), {onboarded_on:date}); render();
-  try{ await api.update("clients", id, {onboarded_on:date || null}); }
-  catch(e){ setStatus("#billStatus", billErr(e)); } }
-V.billing = () => { const periods = billPeriods(), period = S.period && periods.indexOf(S.period) >= 0 ? S.period : periods[1] || periods[0];
-  const late = billLate(), cs = S.clients || [];
-  const cell = (client, k) => { const got = billStep(client, period, k);
-    if(got) return `<td><span class="small"><b>${got.auto ? "Yes" : "Done"}</b> · ${esc(fmtD(got.on, true))}</span><br>
-      <span class="small muted">${esc(got.by)}</span>${got.auto ? "" : `<br><button type="button" class="link small" data-act="billOff" data-client="${esc(client)}" data-id="${k}">Undo</button>`}</td>`;
-    return `<td><button type="button" data-act="billOn" data-client="${esc(client)}" data-id="${k}">Mark done</button></td>`; };
-  return `
-  ${late.length ? `<div class="card" style="border-left:4px solid var(--crit)"><div class="stack" style="gap:4px">
-    <h2>${plural(late.length,"thing is","things are")} late</h2>
-    <p class="small muted">Each one is money that has not moved yet. Oldest first.</p>
-    <div class="stack" style="gap:0;margin-top:6px">${late.slice(0, 12).map(x => `<div class="srcrow" style="cursor:default">
-      <span class="what"><span class="nm"><b>${esc(x.client)}</b>${x.period ? `<span class="pill neutral">${esc(pName(x.period))}</span>` : ""}
-        <span class="pill crit">${x.days} ${x.days === 1 ? "day" : "days"}</span></span>
-      <span class="small"><b>${esc(x.name)}</b></span><span class="small muted">${esc(x.why)}</span></span></div>`).join("")}
-      ${late.length > 12 ? `<p class="small muted" style="margin-top:8px">And ${late.length - 12} more.</p>` : ""}</div></div></div>`
-    : `<div class="card"><h2>Nothing is late</h2><p class="small muted">Every client has been handed to finance, every closed month is delivered, and every invoice raised has been sent.</p></div>`}
-
-  <div class="card"><div class="row" style="justify-content:flex-start;gap:16px;align-items:flex-end">
-    <label style="min-width:220px">Month<select id="billPeriod">${periods.map(p => `<option value="${p}" ${p === period ? "selected" : ""}>${esc(pName(p))}</option>`).join("")}</select></label>
-    <span class="small muted" style="padding-bottom:10px">Billing runs on what was delivered in the month, so the month just gone is usually the one to work on.</span></div></div>
-
-  ${cs.length ? `<div class="card"><div class="stack" style="gap:4px"><h2>${esc(pName(period))}</h2>
-    <p class="small muted">“Delivered” fills itself from this tool when a file for that client passed QC inside the month. The other two are marked by the person who did them.</p>
-    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Client</th><th>Onboarded</th><th>Finance told</th>
-      ${BILL_STEPS.map(s => `<th>${esc(s.name)}<br><span class="small muted" style="font-weight:400;text-transform:none;letter-spacing:0">${esc(s.who)}</span></th>`).join("")}</tr></thead><tbody>
-      ${cs.map(client => { const m = cMeta(client), told = toldOf(client);
-        return `<tr><td><b>${esc(client)}</b></td>
-        <td><input type="date" data-act="billOnboard" data-client="${esc(client)}" value="${esc(m.onboarded_on ? String(m.onboarded_on).slice(0,10) : "")}" style="max-width:150px"></td>
-        <td>${told ? `<span class="small"><b>Done</b> · ${esc(fmtD(told.on, true))}</span><br><span class="small muted">${esc(told.by)}</span><br><button type="button" class="link small" data-act="billOff" data-client="${esc(client)}" data-id="told">Undo</button>`
-          : `<button type="button" data-act="billOn" data-client="${esc(client)}" data-id="told">Mark done</button>`}</td>
-        ${BILL_STEPS.map(s => cell(client, s.k)).join("")}</tr>`; }).join("")}
-    </tbody></table></div>
-    <span class="small" id="billStatus" role="status" style="color:var(--crit)"></span>
-    <details class="more"><summary>Set up billing</summary><div class="card" style="margin-top:8px"><p class="small muted">Billing keeps its own table. If marking a step says this workspace is not set up, run this once in Supabase → SQL Editor → New query → Run.</p>
-      <pre class="mono" style="white-space:pre-wrap;background:var(--surface-2);border-radius:12px;padding:12px;margin-top:8px">${esc(SQL_BILLS)}</pre></div></details>
-    </div></div>` : `<div class="card"><h2>No clients yet</h2><p class="small muted">Check a file first. The client you name there appears here.</p></div>`}`;
-};
 
 /* ---------- agency QC checklist, severity and sign-off ---------- */
 const SEV = {X1:"Critical",C1:"Critical",C2:"Critical",C3:"Major",C4:"Major",C5:"Major",C6:"Critical",C7:"Major",C8:"Major",C9:"Minor",C10:"Major",C11:"Minor"};
@@ -1267,10 +905,6 @@ async function loadAll(){ S.error = "";
     c.forEach(x => { S.clientMeta[x.name] = {onboarded_on:x.onboarded_on||"", finance_told_on:x.finance_told_on||"", finance_told_by:x.finance_told_by||"",
       account_manager:x.account_manager||"", finance_email:x.finance_email||"", payment_terms:x.payment_terms==null?"":x.payment_terms, currency:x.currency||""};
       if(x.brand && typeof x.brand === "object") S.brands[x.name] = x.brand; });
-    // Billing has its own table, added later than the rest: a workspace without it still works.
-    try{ const bl = await api.list("bills"); const nameOf = {}; c.forEach(x => { nameOf[x.id] = x.name; });
-      S.bills = bl.filter(x => nameOf[x.client_id]).map(x => ({id:x.id, client:nameOf[x.client_id], period:x.period, steps:x.steps || {}})); }
-    catch(e){ S.bills = []; }
     S.clients = c.map(x=>x.name); S.clientIds = {}; S.profiles = {}; S.sources = {}; c.forEach(x => { if(x.sources && typeof x.sources === "object") S.sources[x.name] = Object.assign(srcDefaults(), x.sources); }); c.forEach(x => { S.clientIds[x.name] = x.id; S.profiles[x.name] = x.profile || ""; });
     for(const e of EXTRA_CORE){ if(!k.some(x=>x.code===e.code)){ try{ k.push(await api.insert("checks", Object.assign({origin:"Core",active:true}, e))); }catch(err){ /* another person added it first, or the workspace is read-only */ } } }
     k = k.filter(x=>x.origin!=="Team"); // rows left behind by the Teams page that used to be here
@@ -2617,7 +2251,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       <div class="proof"><div><b>1</b><span>Add a link or drop a file</span></div><div><b>2</b><span>Rules and an AI reviewer check it</span></div><div><b>3</b><span>Fix, sign off, send</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {billing:"Monthly billing",invoices:"Invoices",overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
 // A finished run must land on its own report. The AI's read arrives a moment later and re-renders the
 // page, which loses the scroll, so the intent is held open for a second rather than fired once.
 const goToReport = () => { S.toReport = Date.now() + 1800; };
@@ -2625,11 +2259,10 @@ function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
   const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
-  const billOpen = S.user ? billLate().length : 0;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
     <aside class="rail"><div class="logo"><i>O</i>Ops37</div>
-      <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}${n[0]==="billing"&&billOpen?`<span class="count">${billOpen}</span>`:""}</a>`).join("")}</nav>
+      <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
       <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
@@ -2651,7 +2284,7 @@ function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
 googleHash();
 function setStatus(id, text){ const el = $(id); if(!el) return; el.textContent = text; if(id==="#impStatus") el.classList.toggle("err", Boolean(text) && !/^(Opening|Reading)/.test(text)); }
 window.addEventListener("hashchange", () => { if(googleHash()) return; render(); const m = document.querySelector("main"); if(m) m.scrollTop = 0; });
-async function enter(user){ S.user = user; S.booted = false; S.inv = S.inv || {}; render(); await loadAll(); await loadGoogle(); loadInvoices().then(render); if(api.kind !== "demo") loadKeys().then(render); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
+async function enter(user){ S.user = user; S.booted = false; render(); await loadAll(); await loadGoogle(); if(api.kind !== "demo") loadKeys().then(render); loadDraft(); S.sheet.asking = false; S.aiOn = await api.aiOn(); S.booted = true;
   if(S.sheet.kind==="any" && !S.sheet.plan && S.sheet.src) understand(); else render(); }
 async function submitAuth(){ const tab = S.authTab, up = tab === "up", msg = $("#authMsg"), btn = $("#authBtn"), email = $("#auEmail").value.trim();
   msg.style.color = "var(--crit)";
@@ -2721,10 +2354,6 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
-  else if(a==="invSeed"){ invSeed(b); }
-  else if(a==="invUnseed"){ invUnseed(b); }
-  else if(a==="billOn"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, true); }
-  else if(a==="billOff"){ billMark(b.dataset.client, S.period || billPeriods()[1] || billPeriods()[0], b.dataset.id, false); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
   else if(a==="clientRemove"){ const name = S.histClient, id = S.clientIds[name]; if(!id) return;
     if(b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = `Click again to remove ${name}`; return; } b.disabled = true;
@@ -2763,9 +2392,7 @@ document.addEventListener("change", ev => { const t = ev.target;
   if(t.dataset && t.dataset.act === "acctSet"){ saveAccount(S.histClient, t.dataset.id, t.value.trim()); return; }
   if(t.id==="sendTeam"){ S.sendTeam = t.value; return; }
   if(t.id==="playPick"){ S.sheet.play = t.value; S.sheet.playSet = !!t.value; render(); return; }
-  if(t.id==="billPeriod"){ S.period = t.value; render(); }
-  else if(t.dataset && t.dataset.act === "billOnboard"){ setOnboarded(t.dataset.client, t.value); }
-  else if(t.id==="histClient"){ S.histClient = t.value; render(); }
+  if(t.id==="histClient"){ S.histClient = t.value; render(); }
   else if(t.id==="filter"){ S.filter = t.value; render(); }
   else if(t.id==="auShow"){ ["#auPass","#auPass2"].forEach(s => { const el = $(s); if(el) el.type = t.checked ? "text" : "password"; }); }
   else if(t.dataset && t.dataset.sheet){ let v = t.value.trim();
