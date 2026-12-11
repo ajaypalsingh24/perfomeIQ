@@ -979,9 +979,9 @@ function handoverHtml(level){ const sh = S.sheet; if(!sh || !sh.client || !SIGN_
   const nextLevel = LEVELS[LEVELS.findIndex(l => l[0] === level) + 1];
   if(nextLevel && ap[nextLevel[0]]) return "";                       // they have already taken it
   const to = whoNext(sh.client, level);
-  if(!to) return `<span class="small muted">Nobody is named for ${esc(nextLevel ? nextLevel[1].toLowerCase() : "the next step")} on this client. Add them on the Clients page and the handover mail writes itself.</span>`;
+  if(!to) return `<span class="small muted">Nobody is named for ${esc(nextLevel ? nextLevel[1] : "the next step")} on this client. <button type="button" class="link" data-act="toClient" data-client="${esc(sh.client)}">Name them on ${esc(sh.client)}</button> and this mail writes itself.</span>`;
   const m = handoverMail(level);
-  if(!m.addr) return `<span class="small muted">${esc(nameOf(to) || to)} is named for this, but without an email address. Add one on the Clients page.</span>`;
+  if(!m.addr) return `<span class="small muted">${esc(nameOf(to) || to)} is named for this, but without an email address. <button type="button" class="link" data-act="toClient" data-client="${esc(sh.client)}">Add one on ${esc(sh.client)}</button>.</span>`;
   return `<a class="btn small" href="${esc(m.href)}">Hand it to ${esc(nameOf(to) || m.addr)}</a>`; }
 
 function signBlock(level){ const ap = S.sheet.approvals || {}, i = LEVELS.findIndex(l=>l[0]===level);
@@ -2632,6 +2632,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleConnect"){ googleConnect(b); }
   else if(a==="googleForget"){ googleForget(b); }
   else if(a==="googleCheck"){ googleCheck(b); }
+  else if(a==="toClient"){ S.histClient = b.dataset.client; location.hash = "#history"; }
   else if(a==="briefLoad"){ briefLoad(b); }
   else if(a==="projectCreate"){ projectCreate(b); }
   else if(a==="draftClear"){ S.draft = null; render(); }
