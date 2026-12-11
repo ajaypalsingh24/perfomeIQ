@@ -15,6 +15,7 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X10:"The standard lives in a strategy doc nobody opens while writing. Put what every deliverable must contain on the client's own page, so the file is read against it before it goes rather than after the client notices.",
   X8:"A banned word keeps reaching the client because the ban lives in somebody's memory or an old email. Put the list on the client's own page in the tool, so every file is read against it and nobody has to remember.",
   X9:"A rival's name travels in from a competitor sheet, a template or a reference and nobody rereads the finished file. Keep the competitor list on the client, and read the flagged line before sending rather than after.",
   X7:"Numbers go out without anyone opening the tool they came from. Before a report leaves, re-pull each headline figure for the exact days the report names, and keep the three pulls \u2014 total, branded, non-branded \u2014 from one sitting so they still add up.",
@@ -602,7 +603,9 @@ const BRAND_FIELDS = [
   {k:"terms", label:"Brand terms", ph:"MG, MG Motor, MG Motors, एमजी", what:"Every way people search for this brand, separated by commas. The Search Console check uses these to tell branded from non-branded."},
   {k:"rivals", label:"Competitors", ph:"Tata, Hyundai, Mahindra", what:"Named in a deliverable, these are flagged \u2014 except in a competitor analysis, where naming them is the job."},
   {k:"banned", label:"Words never to use", ph:"cheap, guaranteed, best in India, world-class", area:true, what:"Words this client has asked the team not to use. Any of them in a file is a Major problem."},
-  {k:"scope", label:"Owed every month", ph:"Content strategy 10\nBacklinks 20\nGuest posts 5\nReddit threads 5\nComments 20", area:true, what:"One line each: what it is, then how many. This is what the month is counted against."}];
+  {rows:5, max:800, k:"scope", label:"Owed every month", ph:"Content strategy 10\nBacklinks 20\nGuest posts 5\nReddit threads 5\nComments 20", area:true, what:"One line each: what it is, then how many. This is what the month is counted against."},
+  {rows:5, max:800, k:"must", label:"Every deliverable must contain", ph:"Quick Answer\nKey Takeaways\nFAQs\nInternal linking URIs", area:true, what:"One per line, in the words they appear in. Each is looked for literally in every file, so keep them to things that belong in all of this client's work."},
+  {rows:8, max:4000, wide:true, k:"brief", label:"The standard for this client", ph:"What good looks like here: the angle, the depth, what the client has rejected before, what a strategy must argue for. Paste the strategy doc's own words if you have them.", area:true, what:"Read by the AI on every check for this client, alongside the file. This is what turns a format check into a check against what was promised."}];
 let soonPending = 0;
 const renderSoon = () => { if(soonPending) return;
   soonPending = setTimeout(() => { soonPending = 0; render(); }, 0); };
@@ -638,8 +641,8 @@ function hubGlance(client){ const m = String(today()).slice(0, 7);
     {l:"Last check", n:last ? fmtD(last.date, true) : "—", s:last ? last.name.slice(0, 40) : "No file checked yet"}]; }
 function hubHtml(c){ if(!c) return "";
   const b = brandOf(c), m = cMeta(c), g = hubGlance(c);
-  const field = (f, val, act) => `<label>${esc(f.label)}
-    ${f.area ? `<textarea rows="2" data-act="${act}" data-id="${f.k}" placeholder="${esc(f.ph)}" maxlength="400">${esc(val)}</textarea>`
+  const field = (f, val, act) => `<label${f.wide ? ' style="grid-column:1/-1"' : ""}>${esc(f.label)}
+    ${f.area ? `<textarea rows="${f.rows || 2}" data-act="${act}" data-id="${f.k}" placeholder="${esc(f.ph)}" maxlength="${f.max || 400}">${esc(val)}</textarea>`
       : `<input type="${f.num ? "number" : "text"}" data-act="${act}" data-id="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph)}" maxlength="200">`}
     ${f.what ? `<span class="small muted">${esc(f.what)}</span>` : ""}</label>`;
   return `
@@ -665,6 +668,7 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X10:{id:"X10",name:"The deliverable holds what this client's standard asks for",how:"Everything on the client's must-contain list is somewhere in the file, looked for literally.",type:"rule",origin:"Core",on:true},
   X8:{id:"X8",name:"No word the client has banned is used",how:"None of the words on this client's words-never-to-use list appears anywhere in the file.",type:"rule",origin:"Core",on:true},
   X9:{id:"X9",name:"No competitor is named by accident",how:"No company listed as a competitor of this client is named in the file, except in a competitor analysis, where naming them is the point.",type:"rule",origin:"Core",on:true},
   X7:{id:"X7",name:"The report's figures match Search Console",how:"Every clicks, impressions, CTR and average-position figure in the file is read back from Search Console for the same days, on the client's own property, and compared. Branded plus non-branded must also add up to the stated total.",type:"rule",origin:"Core"},
@@ -1098,7 +1102,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
-  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh)); }
+  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
     try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
@@ -1291,7 +1295,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), wordProblems(sh));
+  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), ...wordProblems(sh), ...mustProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
     try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){}
     try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
@@ -1325,8 +1329,10 @@ const notesFor = c => (S.notes||[]).filter(n=>n.client===c).sort((a,b)=>(b.at||b
 function brandFacts(c){ const b = brandOf(c), out = [];
   BRAND_FIELDS.forEach(f => { const v = String(b[f.k]||"").trim(); if(v) out.push(`${f.label}: ${v}`); });
   return out.length ? "What this brand is:\n" + out.join("\n") : ""; }
+function briefFacts(c){ const t = String(brandOf(c).brief || "").trim();
+  return t ? "The standard this client's work is held to. Check the file against it and say where the work falls short of it, not only where the format is wrong:\n" + t.slice(0, 4000) : ""; }
 function clientFacts(c){ const fb = notesFor(c).slice(0,25).map(n=>`- ${n.date} · ${FB_SAY[n.type]||"Note"}${n.about?` (on ${n.about})`:""}: ${n.text}`);
-  return [brandFacts(c), String((S.profiles||{})[c]||"").trim(), fb.length ? "Feedback on earlier work for this client. Check new work against it and flag anything that repeats a past complaint:\n" + fb.join("\n") : ""].filter(Boolean).join("\n\n").slice(0,2000); }
+  return [brandFacts(c), briefFacts(c), String((S.profiles||{})[c]||"").trim(), fb.length ? "Feedback on earlier work for this client. Check new work against it and flag anything that repeats a past complaint:\n" + fb.join("\n") : ""].filter(Boolean).join("\n\n").slice(0,2000); }
 function feedbackHtml(c, about){ const ns = notesFor(c);
   return `<div class="card noprint" id="fbCard"><div class="stack" style="gap:4px"><h2>Feedback log for ${esc(c)}</h2><p class="small muted" style="max-width:75ch">Write down what the client said about a file, and what your own team learnt. It stays in this client's history, and the AI reads it on every later QC so the same complaint is caught before the client sees it again.</p></div>
     <form id="fbForm" class="stack" style="gap:8px" data-client="${esc(c)}" data-about="${esc(about||"")}">
@@ -1494,6 +1500,30 @@ function wordProblems(sh){ const b = brandOf(sh.client), banned = wordList(b.ban
   else if(sh.src && sh.src.body && !sh.tabs)
     look([[String(sh.src.body)]], sh.name || "This file", RIVAL_OK.test(String(sh.name || "")));
   return F; }
+
+/* ---------- the standard this client's work is held to ----------
+   Until now the tool checked the shape of a deliverable: the fields present, the pages reachable,
+   the figures honest. It could not say whether the work was what this client was promised, because
+   nothing told it what that was. Two things do. A list of what every deliverable must contain, read
+   literally, and the standard in the team's own words, which the AI reads on every check. */
+const mustList = t => String(t || "").split(/[\n;]+/).map(x => x.trim().replace(/^[-*•\d.)\s]+/, "").trim())
+  .filter(x => x.length >= 3 && x.length <= 80).slice(0, 20);
+// Every word of the file, once, so a required section is found wherever it sits.
+function sheetText(sh){ const out = [];
+  (sh.tabs || []).forEach(t => { if(t.aoa) t.aoa.slice(0, 400).forEach(r => (r || []).forEach(c => {
+    const v = String(c == null ? "" : c).trim(); if(v) out.push(v); })); });
+  if(sh.src){ if(sh.src.type === "table"){ [].concat(sh.src.head || [], ...(sh.src.body || [])).forEach(c => {
+      const v = String(c == null ? "" : c).trim(); if(v) out.push(v); }); }
+    else if(sh.src.body) out.push(String(sh.src.body)); }
+  (sh.rows || []).slice(0, 400).forEach(r => (r.cells || []).forEach(c => {
+    const v = String(c == null ? "" : c).trim(); if(v) out.push(v); }));
+  return out.join("\n").slice(0, 400000); }
+function mustProblems(sh){ const items = mustList(brandOf(sh.client).must); if(!items.length) return [];
+  const text = sheetText(sh); if(!text) return [];
+  return items.filter(w => !wordRe(w).test(text)).slice(0, 12).map(w => ({
+    sev:"Major", tab:sh.name || "This file", where:`“${w}”`, check:"X10", src:"rule", done:false, kind:"other", rows:[],
+    problem:`This client's standard says every deliverable has “${w}”. It is not anywhere in this file.`,
+    fix:`Add it, or if it does not belong in this kind of deliverable, take it off the must-contain list on the client's page so it stops being asked for.`})); }
 
 /* ---------- a number that cannot have moved that far ----------
    The tool cannot open Ahrefs or Search Console, so it cannot say whether a figure was pulled right.
@@ -2103,7 +2133,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
-    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh));
+    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh));
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });

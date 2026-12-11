@@ -15,6 +15,26 @@ the data sources for that client and, if nobody has connected Google yet, the bu
 a project is being set up that is the whole page, so there is never one set of switches for the draft
 and another for the client below it. The switches made before the project exists are saved with it.
 
+## The standard, not only the format
+
+Until now the tool checked the shape of a deliverable: fields present, pages reachable, figures
+honest. It could not say whether the work was what the client was promised, because nothing told it
+what that was. Three boxes on the client do.
+
+**Owed every month** is the promise, one line each — "Content strategy 10", "Backlinks — 20". The
+client page counts the month off against it and the dashboard opens with who is short. Behind is not
+the same as short: five of twenty is on track in the first week and behind in the last, so being
+behind is only said once enough of the month has gone.
+
+**Every deliverable must contain** is read literally. Each line is looked for in the file, so a
+missing Quick Answer or FAQ section is a Major problem rather than something a reader has to notice.
+
+**The standard for this client** goes to the AI with every file of theirs, alongside the work, so it
+checks the deliverable against what good looks like here rather than against nothing.
+
+Beside them, **words never to use** and **competitors** are found by reading: a banned word is Major,
+a rival named is Verify, and a competitor analysis is left alone because naming them is its job.
+
 ## The client, in one place
 
 Three tools shared a login and nothing else: one knew the files, one the months, one the invoices,
