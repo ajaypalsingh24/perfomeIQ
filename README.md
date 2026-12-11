@@ -40,6 +40,27 @@ When a client catches an error the gate missed, you add it as a new check and it
 
 Counts for the Dashboard are stored inside the run's `fails` column under keys that start with `_` (`_f` found, `_c` critical, `_m` major, `_n` minor, `_v` to verify, `_s` sign-offs), so no database change is needed.
 
+## Checks that ask whether the work will rank
+
+Beside the checklists, every file is put through five checks that look past whether the sheet is filled in.
+
+- **A keyword is given to one page only.** The tool keeps every keyword-to-page pairing it has seen for a
+  client. When a new strategy, keyword sheet or meta-tag sheet hands a keyword to a page, and an earlier
+  file for that client already gave it to a different page, it says so, names the file and the date. Two
+  of a client's own pages written for one search take turns ranking and nobody notices for months.
+- **Every page named in the file opens.** Each address on the client's own site is fetched: a 404, or a
+  redirect to a different address, is a problem before anyone writes for it.
+- **The page can be indexed.** A page set to noindex cannot rank, so work planned for it is wasted.
+- **The page's canonical points at itself.** A canonical naming another page has the same effect.
+- **Schema is valid and complete.** Every JSON-LD block in the file is parsed. Invalid JSON, a missing
+  @type or @context, or a type missing the properties Google asks for, are all reported with the row.
+
+Written content and content strategies also carry AEO checks (does the opening answer the question in
+40 to 60 words, are three headings real questions, is there a fact an answer engine can quote, are the
+brand's own facts in plain sentences). When the text is about money or health, three more are added:
+every claim names its source, nothing promises what the client cannot keep, and the reader is told who
+wrote it and when.
+
 ## A checklist for each kind of deliverable
 
 The tool keeps a named checklist for every kind of file the team sends a client, built from the

@@ -293,7 +293,7 @@ async function review(body, ask) {
   if (!units.length) return { status: 400, body: { error: "Send at least one item to check." } };
   const plan = body?.plan || {};
   const deliverable = { type: TYPES.includes(plan.type) ? plan.type : "other", label: str(plan.label, 80), what: str(plan.what, 260), check_first: (Array.isArray(plan.focus) ? plan.focus : []).slice(0, 6).map((f) => str(f, 70)) };
-  const extra = (Array.isArray(body?.checks) ? body.checks : []).slice(0, 12).map((c) => [str(c.code, 12), str(c.name, 160), str(c.how, 400)]).filter((c) => /^[A-Za-z]\w*$/.test(c[0]) && !/^[QR]\d/.test(c[0]) && c[1]);
+  const extra = (Array.isArray(body?.checks) ? body.checks : []).slice(0, 18).map((c) => [str(c.code, 12), str(c.name, 160), str(c.how, 400)]).filter((c) => /^[A-Za-z]\w*$/.test(c[0]) && !/^[QR]\d/.test(c[0]) && c[1]);
   const tests = AI_TESTS.concat(extra);
 
   // 1. Open what each item links to.
