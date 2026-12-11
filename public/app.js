@@ -458,6 +458,8 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
   ${sh.kind==="book" ? (sh.findings ? bookReportHtml() : "") : sh.results ? (sh.kind==="any" ? anyReportHtml() : reportHtml()) : ""}`;
 };
 
+const COLUMNS_MISSING = "This workspace is missing a column. In Supabase \u2192 SQL Editor \u2192 New query, run this once, then reload:\n\nalter table public.clients add column if not exists brand jsonb;\nalter table public.clients add column if not exists sources jsonb;\nalter table public.clients add column if not exists account_manager text;\nalter table public.clients add column if not exists finance_email text;\nalter table public.clients add column if not exists payment_terms int;\nalter table public.clients add column if not exists currency text;\nnotify pgrst, 'reload schema';";
+
 /* ---------- setting a project up ----------
    A client used to come into being sideways, the first time somebody typed a name on the Check a file
    page, with nothing attached to it. The decisions that belong at the start — what the brand is, what
@@ -482,9 +484,7 @@ async function projectCreate(btn){ const d = newDraft(), name = String(d.name||"
     S.clientIds[name] = row.id; if(!S.clients.includes(name)) S.clients.push(name);
     S.clients.sort((a,b) => a.localeCompare(b)); S.brands = S.brands || {}; S.brands[name] = brand;
     S.histClient = name; S.draft = null; toast(`${name} is set up.`); render(); }
-  catch(e){ setStatus("#newStatus", /column|schema|brand|sources/i.test(e.message)
-    ? "This workspace is missing a column. The SQL is under “Set up invoices” on the Invoices page."
-    : "Could not save: " + e.message); }
+  catch(e){ setStatus("#newStatus", /column|schema|brand|sources/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); }
   if(btn) btn.disabled = false; }
 const NEW_FIELDS = [
   {k:"name", label:"Project or client name", ph:"MG Motors", what:"What the team will call it. Use the same name when checking a file for them."},
@@ -505,7 +505,7 @@ function newProjectHtml(){ const d = newDraft(), name = String(d.name||"").trim(
     <div class="row" style="justify-content:flex-start;gap:10px;margin-top:12px">
       <button type="button" class="primary" data-act="projectCreate" ${ready ? "" : "disabled"}>Set up ${ready ? esc(name) : "this project"}</button>
       ${d.name ? `<button type="button" data-act="draftClear">Clear</button>` : ""}</div>
-    <span class="small" id="newStatus" role="status" style="color:var(--crit)"></span></div>`;
+    <span class="small mono" id="newStatus" role="status" style="color:var(--crit);white-space:pre-wrap"></span></div>`;
   return S.clients.length
     ? `<div class="card"><details class="more"${d.name ? " open" : ""}><summary>Set up a new project</summary><div style="margin-top:12px">${body}</div></details></div>`
     : `<div class="card"><h2>Set up your first project</h2>${body}</div>`; }
@@ -533,16 +533,12 @@ async function saveBrand(client, k, v){ const id = S.clientIds[client]; if(!id) 
   const b = Object.assign({}, brandOf(client)); b[k] = v;
   S.brands = S.brands || {}; S.brands[client] = b;
   try{ await api.update("clients", id, {brand:b}); setStatus("#hubStatus", ""); }
-  catch(e){ setStatus("#hubStatus", /column|schema|brand/i.test(e.message)
-    ? "This workspace has no brand column yet. In Supabase, run: alter table public.clients add column if not exists brand jsonb;"
-    : "Could not save: " + e.message); } }
+  catch(e){ setStatus("#hubStatus", /column|schema|brand/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); } }
 async function saveAccount(client, k, v){ const id = S.clientIds[client]; if(!id) return;
   const val = k === "payment_terms" ? (v === "" ? null : Number(v)) : v;
   S.clientMeta[client] = Object.assign({}, cMeta(client), {[k]:val});
   try{ await api.update("clients", id, {[k]:val}); setStatus("#hubStatus", ""); }
-  catch(e){ setStatus("#hubStatus", /column|schema/i.test(e.message)
-    ? "This workspace has not been set up for billing yet. The SQL is under “Set up invoices” on the Invoices page."
-    : "Could not save: " + e.message); } }
+  catch(e){ setStatus("#hubStatus", /column|schema/i.test(e.message) ? COLUMNS_MISSING : "Could not save: " + e.message); } }
 // What this client looks like right now, from the files the tool has actually seen.
 function hubGlance(client){ const m = String(today()).slice(0, 7);
   const mine = S.runs.filter(r => r.client === client);
@@ -570,7 +566,7 @@ function hubHtml(c){ if(!c) return "";
     <div class="grid g2" style="margin-top:10px">${BRAND_FIELDS.map(f => field(f, b[f.k] || "", "brandSet")).join("")}</div>
     <h3 style="margin:16px 0 0">The account</h3>
     <div class="grid g2" style="margin-top:6px">${ACCOUNT_FIELDS.map(f => field(f, m[f.k] == null ? "" : m[f.k], "acctSet")).join("")}</div>
-    <span class="small" id="hubStatus" role="status" style="color:var(--crit)"></span>
+    <span class="small mono" id="hubStatus" role="status" style="color:var(--crit);white-space:pre-wrap"></span>
     <p class="small muted">Saved as you type, when you click away from a box.</p></div></div>`; }
 
 /* ---------- agency QC checklist, severity and sign-off ---------- */
