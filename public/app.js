@@ -770,7 +770,14 @@ function reportBody(o){ const sh = S.sheet, fl = findingsHtml(o.items, o.parts),
     + (d.cleared ? "" : signHtml()) + (sh.client ? feedbackHtml(sh.client, sh.name) : ""); }
 
 V.after = () => { const cs = S.clients.filter(c => (S.watch[c]||{pages:[]}).pages.length);
-  if(!cs.length) return `<p class="muted" style="max-width:70ch">Nothing to watch yet. Every time you check a file, the tool opens the pages that file names on the client's own site and remembers what it found. Those pages show up here, so the next look can say what changed.</p>`;
+  if(!cs.length) return `<p class="muted" style="max-width:72ch">Nothing to watch yet. The list builds itself: every time you check a file, the tool opens the pages that file names on the client's own site and remembers what it found.</p>
+  <div class="card" style="max-width:620px"><h2>Two ways to start</h2>
+    <ol class="stepn"><li><b>Check a file that names live pages.</b> A content strategy with its target URLs, a blog tracker with published links, a meta tag sheet. The pages land here on their own.</li>
+    <li><b>Or paste the addresses here.</b> Use this when a file shows its pages as “Link” or as a path only.</li></ol>
+    <label class="small">Client<select id="afterClient" data-act="afterClient">${S.clients.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>
+    <label class="small" style="margin-top:8px">Pages, one a line<textarea id="afterPaste" rows="4" placeholder="https://gostops.com/blog/best-hostels-goa"></textarea></label>
+    <div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="primary" data-act="afterAdd">Add these pages</button></div>
+    <span class="small" id="afterStatus" role="status" style="color:var(--crit)"></span></div>`;
   const c = S.afterClient && cs.includes(S.afterClient) ? S.afterClient : cs[0], w = S.watch[c], pages = w.pages.slice().sort((a,b)=>(a.live?1:0)-(b.live?1:0) || daysSince(b.first)-daysSince(a.first));
   const waiting = pages.filter(p => !p.live), live = pages.filter(p => p.live), ch = S.afterChanges && S.afterChanges.client === c ? S.afterChanges.list : null;
   const row = p => `<tr><td style="word-break:break-all"><a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(p.u.replace(/^https?:\/\/(www\.)?/,"").slice(0,64))}</a></td>
@@ -783,6 +790,10 @@ V.after = () => { const cs = S.clients.filter(c => (S.watch[c]||{pages:[]}).page
     <button type="button" class="primary" data-act="afterCheck">Open these pages now</button>
     <span class="small muted">Last looked ${fmtD(w.at, true)} · ${plural(pages.length,"page","pages")}</span></div>
   <span class="small" id="afterStatus" role="status" style="color:var(--crit)"></span>
+  <details class="more" style="margin-top:10px"><summary>Add pages by hand</summary><div class="card" style="margin-top:8px;max-width:620px">
+    <p class="small muted">One address a line. Use this when a file names its pages as “Link” or as a path, so the tool could not read them.</p>
+    <textarea id="afterPaste" rows="4" placeholder="https://gostops.com/blog/best-hostels-goa"></textarea>
+    <div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" data-act="afterAdd">Add to the list</button></div></div></details>
   ${ch ? (ch.length ? `<div class="card" style="margin-top:14px"><h2>What changed since the last look</h2>
     <div class="stack" style="gap:10px">${ch.map(x=>`<div class="finding ${x.sev === "Critical" ? "" : x.sev === "Good" ? "verify" : ""}" style="border-left-color:${x.sev==="Critical"?"var(--crit)":x.sev==="Good"?"var(--good)":"var(--maj)"}">
       <div class="row" style="justify-content:flex-start;gap:10px"><span class="sev ${x.sev==="Critical"?"crit":x.sev==="Good"?"good":"maj"}">${x.sev === "Good" ? "Fixed" : esc(x.sev)}</span>
@@ -1199,6 +1210,11 @@ const daysSince = d => { const t = Date.parse(d + "T00:00:00"); return isNaN(t) 
    belongs to. None of that is worth writing if the page does not open, is set to noindex, redirects
    somewhere else, or points its canonical at another page. One fetch each settles it. */
 const URL_RE = /https?:\/\/[^\s,;"'<>()\]]+/g;
+// The client's own website, taken from the file or from what the profile says about this client.
+function clientSite(sh){ const b = hostOf(sh.baseUrl); if(b) return b;
+  const txt = ((S.profiles||{})[sh.client] || "") + " " + (sh.link || "");
+  const m = txt.match(/https?:\/\/[^\s,;"'<>()]+/) || txt.match(/\b([a-z0-9][a-z0-9-]*\.)+(com|in|co|io|org|net|ae|co\.in|co\.uk)\b/i);
+  return m ? hostOf(/^https?:/i.test(m[0]) ? m[0] : "https://" + m[0]) : ""; }
 const hostOf = u => { const m = String(u||"").match(/^https?:\/\/([^/?#]+)/i); return m ? m[1].toLowerCase().replace(/^www\./,"") : ""; };
 const pathOf = u => String(u||"").replace(/^https?:\/\/[^/]*/i,"").replace(/[?#].*$/,"").replace(/\/+$/,"").toLowerCase();
 // Every address in the file, then only the ones on the site the file is mostly about.
@@ -1208,6 +1224,12 @@ function ownUrls(sh){ const all = [];
   if(sh.src && sh.src.type === "table"){ (sh.src.body||[]).slice(0,400).forEach(r => (r||[]).forEach(take)); }
   (sh.rows||[]).slice(0,200).forEach(r => { take(r.url); (r.cells||[]).forEach(c => take(c.v)); take(r.text); });
   if(sh.content && sh.content.ok) take(String(sh.content.text).slice(0, 60000));
+  const site = clientSite(sh);
+  if(site){ const path = v => { const t = String(v == null ? "" : v).trim();
+      if(!/^\/[a-z0-9]/i.test(t) || t.length > 160 || /\s/.test(t)) return; all.push("https://" + site + t.replace(/[.,;:)\]]+$/,"")); };
+    (sh.tabs||[]).forEach(t => (t.aoa||[]).slice(0,400).forEach(r => (r||[]).forEach(path)));
+    if(sh.src && sh.src.type === "table") (sh.src.body||[]).slice(0,400).forEach(r => (r||[]).forEach(path));
+    (sh.rows||[]).slice(0,200).forEach(r => { path(r.url); (r.cells||[]).forEach(c => path(c.v)); }); }
   if(!all.length) return [];
   const NOT_MINE = /^(schema\.org|google\.[a-z.]+|docs\.google\.com|drive\.google\.com|search\.google\.com|developers\.google\.com|ahrefs\.com|semrush\.com|moz\.com|wikipedia\.org|youtube\.com|youtu\.be|facebook\.com|instagram\.com|linkedin\.com|x\.com|twitter\.com|reddit\.com|w3\.org|github\.com|bit\.ly|lh3\.googleusercontent\.com|[a-z0-9-]+\.sharepoint\.com)$/i;
   const count = {}; all.forEach(u => { const h = hostOf(u); if(h && !NOT_MINE.test(h)) count[h] = (count[h]||0) + 1; });
@@ -2024,6 +2046,19 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="useClient"){ S.sheet.client = id; render(); }
+  else if(a==="afterAdd"){ const c = S.afterClient || S.clients.find(x => (S.watch[x]||{pages:[]}).pages.length) || S.clients[0];
+    const urls = ($("#afterPaste").value||"").split(/[\s,]+/).map(x=>x.trim()).filter(x=>/^https?:\/\/\S+\.\S+/.test(x)).slice(0,60);
+    if(!c || !urls.length){ setStatus("#afterStatus","Paste at least one full address, starting with https://"); return; }
+    b.disabled = true; setStatus("#afterStatus", `Opening ${urls.length}...`);
+    const got = []; let i = 0;
+    const worker = async () => { while(i < urls.length){ const batch = urls.slice(i, i += 8);
+        try{ const d = await api.fn("qc",{step:"pages",urls:batch});
+          (d.pages||[]).forEach((pg,k) => got.push({u:batch[k], s:pg.ok ? (pg.status||200) : (pg.status||0), t:String(pg.title||"").slice(0,120),
+            d:String(pg.description||"").slice(0,120), h:Number(pg.h1Count)||0, c:String(pg.canonical||"").slice(0,120), n:pg.noindex?1:0, w:Number(pg.words)||0})); }
+        catch(e){ return; } } };
+    Promise.all([worker(), worker()]).then(async () => { setStatus("#afterStatus","");
+      if(!got.length){ setStatus("#afterStatus","None of those addresses could be opened."); b.disabled = false; return; }
+      await saveWatch(c, got); S.afterChanges = null; b.disabled = false; render(); toast(`${plural(got.length,"page","pages")} added to ${c}.`); }); }
   else if(a==="afterClient"){ S.afterClient = b.value; S.afterChanges = null; render(); }
   else if(a==="afterCheck"){ const c = S.afterClient || S.clients.find(x => (S.watch[x]||{pages:[]}).pages.length), w = S.watch[c];
     if(!w || !w.pages.length) return; b.disabled = true; const before = w.pages.slice(); let i = 0; const got = [];

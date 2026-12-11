@@ -54,7 +54,10 @@ what is still waiting, and says how long each has been waiting.
 now 404s, noindex that has appeared, a meta title someone rewrote, an H1 that has gone, a canonical
 pointing somewhere new, a page that lost most of its words. A page that has come back is reported too.
 
-No extra work is needed to build the list. Checking a file is what puts its pages on it.
+No extra work is needed to build the list. Checking a file is what puts its pages on it. A file that
+names its pages as a path rather than a full address still works, as long as the client's own website
+appears somewhere in that client's profile. Where a file shows its links only as the word "Link", the
+addresses can be pasted straight in under "Add pages by hand".
 
 ## Checks that ask whether the work will rank
 
