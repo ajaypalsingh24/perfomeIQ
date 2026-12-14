@@ -2541,7 +2541,7 @@ function render(){
   $("#root").innerHTML = `<div class="app">
     <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
       <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
-      <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
+      <div class="railfoot">${lookPanel()}${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
         ${r!=="gate"?`<a href="#gate"><button class="primary" type="button">Check a file</button></a>`:""}
@@ -2604,6 +2604,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="demoEnter"){ b.disabled = true; api.signIn().then(enter); }
   else if(a==="signout"){ api.signOut().finally(() => { S.user = null; S.recovery = false; S.sheet = blankSheet(); try{ sessionStorage.removeItem(DRAFT); }catch(e){} render(); }); }
   else if(a==="refresh"){ b.disabled = true; loadAll().then(render); }
+  else if(a==="look"){ const [k,v] = id.split(":"); setLook(k, v); const d = b.closest("details"); const open = d && d.open; render(); if(open){ const n = document.querySelector("details.look"); if(n) n.open = true; } }
   else if(a==="dismiss"){ S.error = ""; render(); }
   else if(a==="runGate") runGate(b);
   else if(a==="runAny") runAny(b);
@@ -2697,6 +2698,20 @@ document.addEventListener("change", ev => { const t = ev.target;
     fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = base; afterImport(); } }).catch(e => setStatus("#impStatus",e.message)); }
   else if(t.id==="gscFile" && t.files && t.files[0]){ fileToAoa(t.files[0]).then(aoa => { const err = mergeGsc(aoa); if(err) setStatus("#gateStatus",err); else render(); }).catch(e => setStatus("#gateStatus",e.message)); }
 });
+
+/* ---------- look: light/dark and the accent colour, kept per browser ---------- */
+const LOOK_KEY = "piq-look";
+const ACCENTS = [["iris","Iris"],["blue","Blue"],["emerald","Emerald"],["rose","Rose"],["amber","Amber"],["graphite","Graphite"]];
+function getLook(){ try{ return Object.assign({mode:"system",accent:"iris"}, JSON.parse(localStorage.getItem(LOOK_KEY)||"{}")); }catch(e){ return {mode:"system",accent:"iris"}; } }
+function applyLook(){ const l = getLook(), r = document.documentElement;
+  if(l.mode === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", l.mode);
+  r.setAttribute("data-accent", l.accent); }
+function setLook(k, v){ const l = getLook(); l[k] = v; try{ localStorage.setItem(LOOK_KEY, JSON.stringify(l)); }catch(e){} applyLook(); }
+function lookPanel(){ const l = getLook();
+  return `<details class="look"><summary><span class="sw" data-c="${l.accent}"></span>Theme and colour</summary>
+    <div class="lookbody"><div class="seg" role="group" aria-label="Light or dark">${[["light","Light"],["dark","Dark"],["system","Auto"]].map(m=>`<button type="button" data-act="look" data-id="mode:${m[0]}" class="${l.mode===m[0]?"on":""}" aria-pressed="${l.mode===m[0]}">${m[1]}</button>`).join("")}</div>
+    <div class="swatches" role="group" aria-label="Accent colour">${ACCENTS.map(a=>`<button type="button" data-act="look" data-id="accent:${a[0]}" data-c="${a[0]}" class="sw${l.accent===a[0]?" on":""}" title="${a[1]}" aria-label="${a[1]}" aria-pressed="${l.accent===a[0]}"></button>`).join("")}</div></div></details>`; }
+applyLook();
 
 /* ---------- boot ---------- */
 (async function boot(){ const cfg = window.VAKIL_CONFIG = window.VAKIL_CONFIG || {};

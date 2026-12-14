@@ -470,3 +470,68 @@ label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .logo i{background:#ffe066;color:#14161d}:root:not([data-theme="light"]) .avatar{background:var(--surface-2);color:var(--violet)}}
 :root[data-theme="dark"] .logo i{background:#ffe066;color:#14161d}
 :root[data-theme="dark"] .avatar{background:var(--surface-2);color:var(--violet)}
+
+/* ---------- side menu: the size it had before the refresh ---------- */
+.app{grid-template-columns:244px 1fr}
+.rail{gap:22px;padding:22px 14px}
+.rail .logo{font-size:21px;font-weight:700}
+.rail .logo i{width:32px;height:32px}
+nav{gap:3px}
+nav a{padding:11px 13px;border-radius:13px;font-size:15px;font-weight:600}
+nav a svg{width:17px;height:17px}
+
+/* ---------- theme and colour picker ---------- */
+:root{--nav-on-icon:var(--accent)}
+.logo b{color:var(--accent)}
+details.look{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.look>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:9px;padding:9px 11px;font-size:13px;font-weight:600;color:var(--ink)}
+details.look>summary::-webkit-details-marker{display:none}
+details.look>summary::after{content:"";margin-left:auto;width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+details.look[open]>summary::after{transform:rotate(-135deg)}
+.lookbody{display:flex;flex-direction:column;gap:10px;padding:2px 11px 12px}
+.seg{display:flex;gap:2px;background:var(--surface-2);border-radius:9px;padding:3px}
+.seg button{flex:1;border:0;background:transparent;box-shadow:none;padding:5px 6px;font-size:12.5px;border-radius:7px;color:var(--muted)}
+.seg button:hover{background:transparent;color:var(--ink)}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(20,22,29,.14)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.sw{width:22px;height:22px;border-radius:99px;padding:0;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);flex:none;display:inline-block}
+.sw:hover{border-color:var(--surface);transform:scale(1.08)}
+.sw.on{box-shadow:0 0 0 2px var(--ink)}
+details.look>summary .sw{width:14px;height:14px;border-width:0;box-shadow:none}
+.sw[data-c="iris"]{background:#4a3aff}
+.sw[data-c="blue"]{background:#1f6feb}
+.sw[data-c="emerald"]{background:#0a8a5f}
+.sw[data-c="rose"]{background:#d6336c}
+.sw[data-c="amber"]{background:#b45309}
+.sw[data-c="graphite"]{background:#14161d}
+
+/* accent colours: light, then dark (chosen, or set by the system) */
+:root[data-accent="blue"]{--accent:#1f6feb;--violet:#1f6feb}
+:root[data-accent="emerald"]{--accent:#0a8a5f;--violet:#0a8a5f}
+:root[data-accent="rose"]{--accent:#d6336c;--violet:#d6336c}
+:root[data-accent="amber"]{--accent:#b45309;--violet:#b45309}
+:root[data-accent="graphite"]{--accent:#14161d;--violet:#14161d}
+:root[data-theme="dark"][data-accent="blue"]{--accent:#6aa4ff;--violet:#6aa4ff}
+:root[data-theme="dark"][data-accent="emerald"]{--accent:#3fcf96;--violet:#3fcf96}
+:root[data-theme="dark"][data-accent="rose"]{--accent:#ff7aa8;--violet:#ff7aa8}
+:root[data-theme="dark"][data-accent="amber"]{--accent:#f5a524;--violet:#f5a524}
+:root[data-theme="dark"][data-accent="graphite"]{--accent:#e6e8ee;--violet:#e6e8ee}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"])[data-accent="blue"]{--accent:#6aa4ff;--violet:#6aa4ff}
+  :root:not([data-theme="light"])[data-accent="emerald"]{--accent:#3fcf96;--violet:#3fcf96}
+  :root:not([data-theme="light"])[data-accent="rose"]{--accent:#ff7aa8;--violet:#ff7aa8}
+  :root:not([data-theme="light"])[data-accent="amber"]{--accent:#f5a524;--violet:#f5a524}
+  :root:not([data-theme="light"])[data-accent="graphite"]{--accent:#e6e8ee;--violet:#e6e8ee}
+}
+@media (max-width:760px){.app{grid-template-columns:1fr}nav a{padding:8px 11px;font-size:14px}}
+
+/* the chosen colour shows where the eye goes: the main button and the open menu item */
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.primary:hover{background:color-mix(in srgb,var(--accent) 82%,var(--ink));border-color:color-mix(in srgb,var(--accent) 82%,var(--ink));color:var(--accent-ink)}
+button.primary:disabled:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+nav a.on{background:color-mix(in srgb,var(--accent) 11%,var(--surface));border-color:color-mix(in srgb,var(--accent) 24%,transparent);color:var(--ink)}
+.chips button.on{background:var(--accent);color:var(--accent-ink)}
+.switch:checked{background:var(--accent)}
+:root[data-accent="graphite"]:not([data-theme="dark"]) nav a.on{background:var(--surface);border-color:var(--line)}
+/* lead tile in a chosen dark mode, same as the system one */
+:root[data-theme="dark"] .g4>.tile:first-child .n{color:#14161d;background:linear-gradient(transparent 58%,#ffe066 58%);align-self:flex-start}
