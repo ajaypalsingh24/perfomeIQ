@@ -361,7 +361,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--hover) 70%,transparent)}
 .tabs button.on{box-shadow:0 1px 3px rgba(20,22,29,.12)}
 
 /* sign in: an ink desk with a sample verdict on it */
-.login{grid-template-columns:1.1fr 1fr}
+@media (min-width:901px){.login{grid-template-columns:1.1fr 1fr}}
 .pitch{border-radius:24px;margin:12px;
   background:
     radial-gradient(70% 55% at 0% 0%,rgba(74,58,255,.55),transparent 65%),
