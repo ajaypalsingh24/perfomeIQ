@@ -970,7 +970,7 @@ function handoverMail(level){ const sh = S.sheet, to = whoNext(sh.client, level)
     `Score: ${d.score == null ? "—" : d.score + " out of 100"}.`,
     left ? `Still open: ${left}. None of them is critical or major, or it would not have reached you.` : "Nothing is left open.",
     "",
-    `It is in Ops37 under Clients → ${sh.client}. Open it there to see every finding and to sign off.`,
+    `It is in PerformIQ under Clients → ${sh.client}. Open it there to see every finding and to sign off.`,
     "", `— ${S.user ? S.user.name : ""}`].join("\n");
   return {addr, to, subject, body,
     href:`mailto:${encodeURIComponent(addr)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}; }
@@ -2522,7 +2522,7 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       ${!up && api.canReset?`<p class="small"><button type="button" class="link" data-act="authTab" data-id="reset">Forgot your password?</button></p>`:""}
       <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
   return `<div class="login">
-    <section class="pitch"><div class="logo"><i>O</i>Ops37</div>
+    <section class="pitch"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
       <div class="stack" style="gap:18px"><span class="eyebrow">Quality check for agency work</span><h1>Find the mistakes before <em>your client does.</em></h1><p>Every blog list, strategy, audit and report is checked the same way before it is sent: against fixed rules, the live pages, the brief, and what this client complained about last time.</p></div>
       <div class="mock" aria-hidden="true"><div class="row"><span class="mono">Sample report · Blog strategy workbook</span><span class="decide" style="background:#c2261d;color:#fff">Blocked</span></div>
         <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:nowrap">${scoreRing(46,"false_flag",96)}<div class="stack" style="gap:7px"><span><b>6</b> critical problems caught before the client saw them</span><span><b>3</b> questions the client would ask, with answers</span><span><b>1</b> click to a PDF report and a corrected file</span></div></div></div>
@@ -2539,7 +2539,7 @@ function render(){
   const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
-    <aside class="rail"><div class="logo"><i>O</i>Ops37</div>
+    <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
       <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
       <div class="railfoot">${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>

@@ -1,4 +1,4 @@
-# Ops37
+# PerformIQ
 
 PerformIQ checks a deliverable before it reaches the client: it reads the file, runs the checklist
 for whatever kind of file it is, and says what to fix.

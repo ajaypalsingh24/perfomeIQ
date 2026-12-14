@@ -1,38 +1,38 @@
-/* PerformIQ
-   Look: soft neutral canvas, near-black ink, floating rounded panels (bento), and one electric
-   highlighter lime that marks what matters. Violet is the quiet second colour for links and focus.
-   An italic serif word sits inside the sans headlines. Verdicts stay as rubber stamps.
+/* PerformIQ — the proof desk
+   Porcelain canvas, graphite ink, one iris blue for links and focus, and a yellow highlighter that
+   marks the verdict. The base rules come first; the "PerformIQ look" block further down sets the theme.
    Chart colours and pass/fix/fail colours are separate from the accent and never reuse it. */
 :root{
-  --bg:#eef1f8; --surface:#ffffff; --surface-2:#f1f3fa; --ink:#101233; --muted:#5c6184; --line:#dfe3f0; --hover:#eef0fb;
-  --accent:#3447ff; --accent-ink:#ffffff; --mark:#ffe45c; --violet:#3447ff; --ring-track:#dfe3f0;
-  --nav-on:#3447ff; --nav-on-ink:#ffffff; --nav-on-icon:#ffe45c; --rail:#0f1130;
-  --good:#137a4b; --good-soft:#dcf5e8; --warn:#9a5b00; --warn-soft:#fdecc8; --crit:#c2261d; --crit-soft:#fde4e1;
-  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2; --s8:#ec4647;
-  --grid:#e3e6f0; --shadow:0 1px 2px rgba(16,18,51,.05),0 18px 40px -18px rgba(52,71,255,.22);
-  --display:"Bricolage Grotesque","Helvetica Neue",Arial,system-ui,sans-serif;
-  --body:"Figtree","Helvetica Neue",Arial,system-ui,sans-serif;
-  --serif:"Bricolage Grotesque","Helvetica Neue",Arial,sans-serif;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --r:22px;
+  --bg:#f5f6f8; --surface:#ffffff; --surface-2:#f0f1f4; --ink:#14161d; --muted:#5f6573; --line:#e4e6eb; --hover:#eceef2;
+  --accent:#4a3aff; --accent-ink:#ffffff; --mark:#ffe066; --violet:#4a3aff; --ring-track:#e4e6eb;
+  --nav-on:#ffffff; --nav-on-ink:#14161d; --nav-on-icon:#4a3aff; --rail:transparent;
+  --good:#0f7a4a; --good-soft:#dff4e8; --warn:#9a5800; --warn-soft:#fdefd0; --crit:#c8261c; --crit-soft:#fde5e2;
+  --s1:#3b6fe0; --s2:#ef6a2c; --s3:#06a487; --s4:#e0a100; --s5:#e46c9e; --s6:#2f8f2a; --s7:#7a5ce6; --s8:#e2484a;
+  --grid:#e7e9ee; --shadow:0 1px 2px rgba(20,22,29,.04),0 1px 0 rgba(20,22,29,.02);
+  --lift:0 12px 32px -14px rgba(20,22,29,.22);
+  --display:"Geist","Inter","Helvetica Neue",Arial,system-ui,sans-serif;
+  --body:"Geist","Inter","Helvetica Neue",Arial,system-ui,sans-serif;
+  --serif:var(--display);
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:18px;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#090a1c; --surface:#12142e; --surface-2:#1a1d3d; --ink:#f1f2fb; --muted:#9fa4c6; --line:#262a52; --hover:#1a1d3d;
-    --accent:#6f7dff; --accent-ink:#0b0c22; --mark:rgba(255,228,92,.34); --violet:#97a1ff; --ring-track:#2a2e58;
-    --nav-on:#6f7dff; --nav-on-ink:#0b0c22; --nav-on-icon:#0b0c22; --rail:#0c0d24;
-    --good:#6fd296; --good-soft:#163424; --warn:#f0b455; --warn-soft:#3a2b10; --crit:#ff8a80; --crit-soft:#401b18;
-    --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
-    --grid:#2c2e37; --shadow:none; color-scheme:dark;
+    --bg:#0d0f14; --surface:#151821; --surface-2:#1c202b; --ink:#eef0f5; --muted:#9aa1b2; --line:#262b38; --hover:#1c202b;
+    --accent:#8b80ff; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#a59cff; --ring-track:#2a2f3d;
+    --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:#a59cff;
+    --good:#5fd394; --good-soft:#13301f; --warn:#f0b455; --warn-soft:#352711; --crit:#ff8a80; --crit-soft:#3b1a18;
+    --s1:#5b8ff0; --s2:#f0814a; --s3:#22c3a2; --s4:#e6b23a; --s5:#ec85b0; --s6:#4fb349; --s7:#9b84f2; --s8:#f06a6b;
+    --grid:#232733; --shadow:none; --lift:0 16px 40px -16px rgba(0,0,0,.6); color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#090a1c; --surface:#12142e; --surface-2:#1a1d3d; --ink:#f1f2fb; --muted:#9fa4c6; --line:#262a52; --hover:#1a1d3d;
-    --accent:#6f7dff; --accent-ink:#0b0c22; --mark:rgba(255,228,92,.34); --violet:#97a1ff; --ring-track:#2a2e58;
-    --nav-on:#6f7dff; --nav-on-ink:#0b0c22; --nav-on-icon:#0b0c22; --rail:#0c0d24;
-  --good:#6fd296; --good-soft:#163424; --warn:#f0b455; --warn-soft:#3a2b10; --crit:#ff8a80; --crit-soft:#401b18;
-  --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; --s8:#eb6263;
-  --grid:#2c2e37; --shadow:none; color-scheme:dark;
+  --bg:#0d0f14; --surface:#151821; --surface-2:#1c202b; --ink:#eef0f5; --muted:#9aa1b2; --line:#262b38; --hover:#1c202b;
+  --accent:#8b80ff; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#a59cff; --ring-track:#2a2f3d;
+  --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:#a59cff;
+  --good:#5fd394; --good-soft:#13301f; --warn:#f0b455; --warn-soft:#352711; --crit:#ff8a80; --crit-soft:#3b1a18;
+  --s1:#5b8ff0; --s2:#f0814a; --s3:#22c3a2; --s4:#e6b23a; --s5:#ec85b0; --s6:#4fb349; --s7:#9b84f2; --s8:#f06a6b;
+  --grid:#232733; --shadow:none; --lift:0 16px 40px -16px rgba(0,0,0,.6); color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -271,65 +271,118 @@ details.more>summary{cursor:pointer;list-style:none;display:inline-block;padding
 details.more>summary::-webkit-details-marker{display:none}
 @media print{details.more{display:none}}
 
-/* ---------- 2026 look: inspection blue ----------
-   Cool paper canvas, deep navy side rail, one cobalt for every action, a yellow highlighter for the verdict.
-   Display type is Bricolage Grotesque; body is Figtree. Labels are plain sentence case. */
-body{font-size:15px;background:radial-gradient(900px 480px at 100% -10%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
-h1,h2,h3{font-weight:700;letter-spacing:-.025em}
-h1 em,h2 em,.headline em{font-family:inherit;font-style:normal;font-weight:inherit}
-h4,th{font-family:var(--body);font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none}
-button{border-radius:12px;font-weight:600}
-button:hover{border-color:var(--accent);color:var(--accent)}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
-button.primary:hover{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-button.primary:disabled:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-select,input,textarea{border-radius:12px;border-color:var(--line);background:var(--surface)}
-.filebtn,details.more>summary,details.group>summary{border-radius:12px;font-weight:600}
-.rail{--surface:var(--rail);--ink:#ffffff;--muted:rgba(255,255,255,.64);--line:rgba(255,255,255,.14);--hover:rgba(255,255,255,.09);
-  background:radial-gradient(260px 220px at 0% 0%,rgba(52,71,255,.55),transparent 70%),var(--rail);color:#fff;border:0;border-radius:26px;padding:22px 14px}
-.rail .logo{font-size:21px;font-weight:700;color:#fff}
-.logo i{border-radius:10px;background:var(--mark);color:#101233;width:32px;height:32px;font-size:17px}
-.signin .logo i,.pitch .logo i{background:#ffe45c}
-nav a{padding:11px 13px;border-radius:13px;font-weight:600}
-nav a.on{box-shadow:0 10px 22px -10px rgba(52,71,255,.9)}
-.rail button{background:rgba(255,255,255,.08);border-color:transparent;color:#fff}
-.rail button:hover{background:rgba(255,255,255,.16);color:#fff;border-color:transparent}
-.rail .pill.good{background:rgba(111,210,150,.18);color:#8fe3b1} .rail .pill.neutral{background:rgba(255,255,255,.1);color:rgba(255,255,255,.7)}
-.top h1{font-size:32px;font-weight:700;letter-spacing:-.035em}
-.avatar{background:var(--accent);color:var(--accent-ink)}
-.card{border-color:transparent;padding:22px}
-.tile .n{font-size:46px;font-weight:700}
-.g4>.tile:first-child{background:linear-gradient(135deg,#3447ff,#1d2bd6);border-color:transparent;color:#fff;--muted:rgba(255,255,255,.78)}
-.g4>.tile:first-child .n{color:#fff}
-.pill{padding:3px 11px;font-size:12.5px}
-.bar i{background:var(--accent)}
+/* ---------- PerformIQ look: the proof desk ----------
+   Light porcelain desk, graphite ink, one iris blue for links and focus, a yellow highlighter
+   kept for the verdict. The side rail is part of the desk, not a dark slab. One family: Geist. */
+body{font-size:14.5px;letter-spacing:-.005em}
+h1,h2,h3{font-weight:600;letter-spacing:-.025em}
+h1 em,h2 em,.headline em{font-family:inherit;font-style:normal;font-weight:inherit;color:inherit}
+h4,th{font-family:var(--body);font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none}
+button{border-radius:10px;font-weight:500;padding:8px 14px;box-shadow:var(--shadow)}
+button:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line));background:var(--surface);color:var(--ink)}
+button.primary{background:var(--ink);border-color:var(--ink);color:var(--bg);box-shadow:0 1px 2px rgba(20,22,29,.2),inset 0 1px 0 rgba(255,255,255,.12)}
+button.primary:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:disabled:hover{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+button.link{box-shadow:none;color:var(--violet);text-underline-offset:3px;text-decoration-thickness:1px}
+button.link:hover{background:none;color:var(--ink)}
+select,input,textarea{border-radius:10px;border-color:var(--line);background:var(--surface)}
+select:focus,input:focus,textarea:focus{border-color:var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 18%,transparent)}
+.filebtn,details.more>summary,details.group>summary{border-radius:10px;font-weight:500}
+
+/* rail: part of the desk */
+.app{grid-template-columns:236px 1fr}
+.rail{background:transparent;border:0;box-shadow:none;margin:0;padding:20px 12px;border-right:1px solid var(--line);border-radius:0;gap:24px}
+.rail .logo{font-size:18px;font-weight:650}
+.logo{gap:9px;letter-spacing:-.03em}
+.logo i{width:30px;height:30px;border-radius:9px;background:var(--ink);color:var(--mark);font-size:0;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.logo i::after{content:"";width:13px;height:7px;border-left:2.6px solid currentColor;border-bottom:2.6px solid currentColor;transform:translateY(-2px) rotate(-45deg);border-radius:1px}
+.logo b{font-weight:inherit;color:var(--accent)}
+nav{gap:2px}
+nav a{padding:8px 10px;border-radius:10px;font-weight:500;color:var(--muted);border:1px solid transparent}
+nav a:hover{background:var(--hover);color:var(--ink)}
+nav a.on{background:var(--nav-on);color:var(--nav-on-ink);font-weight:600;border-color:var(--line);box-shadow:var(--shadow)}
+nav a.on svg{color:var(--nav-on-icon)}
+.navsec{color:var(--muted);font-family:var(--body);font-size:11.5px;letter-spacing:0;text-transform:none;font-weight:500;padding:14px 10px 4px;opacity:.8}
+.rail button{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.rail .pill.good{background:var(--good-soft);color:var(--good)} .rail .pill.neutral{background:var(--surface-2);color:var(--muted)}
+
+/* top bar */
+.top{padding:18px clamp(16px,3vw,36px) 8px;position:sticky;top:0;z-index:4}
+.top h1{font-size:26px;font-weight:600;letter-spacing:-.035em}
+.top select{border-radius:10px;padding:7px 12px}
+.userchip{border-radius:12px;padding:3px 12px 3px 3px;box-shadow:var(--shadow)}
+.avatar{border-radius:9px;background:var(--ink);color:var(--mark)}
+main{padding:8px clamp(16px,3vw,36px) 56px}
+
+/* surfaces: one card, one radius, one hairline; hierarchy comes from what sits inside */
+.card{border:1px solid var(--line);box-shadow:var(--shadow);padding:22px;border-radius:var(--r)}
+.tile .l{font-weight:500}
+.tile .n{font-size:44px;font-weight:600;letter-spacing:-.05em}
+.g4>.tile:first-child{background:var(--ink);border-color:var(--ink);color:var(--bg);--muted:color-mix(in srgb,var(--bg) 62%,transparent)}
+.g4>.tile:first-child .n{color:var(--mark)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .g4>.tile:first-child{background:#f3f4f7;border-color:#f3f4f7;color:#14161d;--muted:#5f6573}:root:not([data-theme="light"]) .g4>.tile:first-child .n{color:#14161d;background:linear-gradient(transparent 58%,#ffe066 58%);align-self:flex-start}}
+:root[data-theme="dark"] .g4>.tile:first-child{background:#f3f4f7;border-color:#f3f4f7;color:#14161d;--muted:#5f6573}
+.pill{padding:2px 9px;font-size:12px;font-weight:600;border-radius:7px}
+.bar{height:6px}.bar i{background:var(--ink)}
 .switch:checked{background:var(--accent)} .switch:checked::after{background:#fff}
-.tip,#toast{background:#0f1130}
-#toast{border-radius:14px}
-#toast button{background:#ffe45c;border-color:#ffe45c;color:#101233}
-.linkrow{border-radius:16px;background:var(--surface);border-color:var(--line);padding:7px}
-.linkrow input,.linkrow button{border-radius:11px}
-.report{border:0;border-radius:26px;padding:28px;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--surface) 46%)}
-.report .headline{font-size:clamp(32px,4.2vw,52px);font-weight:800;letter-spacing:-.04em}
-.hi{background:linear-gradient(transparent 52%,var(--mark) 52%)}
-.finding{border-color:transparent;box-shadow:var(--shadow);border-radius:18px;padding:16px 20px}
-.finding.crit{border-left:5px solid var(--crit)}.finding.warn{border-left:5px solid var(--warn)}
-.fnum{font-family:var(--body);font-weight:700;color:var(--ink);font-size:13px}
-.fprob{font-size:16px;font-weight:500}
-.fixbox{background:var(--surface-2);border-radius:12px;padding:10px 14px}
-.card.attn{border-left:5px solid var(--crit)}
-.brief{border-left:5px solid var(--accent)}
-.src,.exhibit .rowno,.stamp,.ring .ringl,.eyebrow,.mock .mono{font-family:var(--body);letter-spacing:.02em}
+.tip,#toast{background:#14161d;color:#f3f4f7}
+#toast{border-radius:12px}
+#toast button{background:var(--mark);border-color:var(--mark);color:#14161d}
+th{color:var(--muted)}
+tbody tr:hover{background:color-mix(in srgb,var(--hover) 70%,transparent)}
+
+/* the link box is the front door of the tool */
+.linkrow{border-radius:14px;background:var(--surface);border:1px solid var(--line);padding:6px;box-shadow:var(--shadow)}
+.linkrow:focus-within{border-color:var(--accent);outline:4px solid color-mix(in srgb,var(--accent) 14%,transparent)}
+.linkrow input{font-size:15.5px}
+.linkrow input,.linkrow button{border-radius:10px}
+.drop{border-radius:14px;border-width:1.5px;background:transparent}
+
+/* the report: the one loud thing on the page */
+.report{border:1px solid var(--line);border-radius:22px;padding:28px;box-shadow:var(--lift)}
+.report .headline{font-size:clamp(30px,4vw,48px);font-weight:650;letter-spacing:-.045em}
+.hi{background:linear-gradient(transparent 55%,var(--mark) 55%)}
+.decide{border-radius:8px;letter-spacing:.01em}
+.stamp{border-radius:6px}
+.finding{border:1px solid var(--line);box-shadow:var(--shadow);border-radius:14px;padding:16px 20px}
+.finding.crit{border-left:4px solid var(--crit)}.finding.warn{border-left:4px solid var(--warn)}
+.fnum{font-family:var(--mono);font-weight:500;color:var(--muted);font-size:12px}
+.fprob{font-size:15.5px;font-weight:500}
+.fixbox{background:var(--surface-2);border-radius:10px;padding:10px 14px}
+.card.attn{border-left:4px solid var(--crit)}
+.brief{border-left:4px solid var(--accent)}
+.src,.exhibit .rowno,.stamp,.ring .ringl,.eyebrow,.mock .mono{font-family:var(--body);letter-spacing:.01em}
 .src,.ring .ringl,.eyebrow{text-transform:none}
-.src{font-size:11px;font-weight:600}
-.exhibit .rowno{background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700}
-.chips button{border-radius:10px}.chips button.on{background:var(--accent);color:var(--accent-ink)}
-.pitch{background:radial-gradient(60% 50% at 8% 0%,rgba(52,71,255,.85),transparent 70%),radial-gradient(45% 40% at 100% 100%,rgba(255,228,92,.2),transparent 70%),#0f1130}
-.pitch h1{font-weight:800}.pitch h1 em{color:#ffe45c}
-.mock b{color:#ffe45c}.proof b{background:#ffe45c;color:#101233}
-.tabs{border-radius:14px}.tabs button{border-radius:11px}
-@media (max-width:760px){.rail{border-radius:18px;padding:8px 12px}}
-@media print{body{background:#fff}.report{background:#fff}}
+.src{font-size:11px;font-weight:600;border-radius:6px}
+.exhibit{border-radius:16px}
+.exhibit .rowno{background:var(--ink);color:var(--bg);font-size:11.5px;font-weight:600;border-radius:6px}
+.chips button{border-radius:8px;box-shadow:none}.chips button.on{background:var(--ink);color:var(--bg)}
+.tabs{border-radius:12px;padding:3px}.tabs button{border-radius:9px;box-shadow:none}
+.tabs button.on{box-shadow:0 1px 3px rgba(20,22,29,.12)}
+
+/* sign in: an ink desk with a sample verdict on it */
+.login{grid-template-columns:1.1fr 1fr}
+.pitch{border-radius:24px;margin:12px;
+  background:
+    radial-gradient(70% 55% at 0% 0%,rgba(74,58,255,.55),transparent 65%),
+    radial-gradient(1px 1px at 1px 1px,rgba(255,255,255,.16) 1px,transparent 0) 0 0/22px 22px,
+    #14161d}
+.pitch .logo i{background:#f3f4f7;color:#14161d}
+.pitch h1{font-weight:650;letter-spacing:-.045em;max-width:14ch}
+.pitch h1 em{color:#ffe066}
+.mock{border-radius:16px;background:rgba(255,255,255,.06);box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
+.mock b{color:#ffe066}
+.proof div{border-radius:10px}
+.proof b{background:#ffe066;color:#14161d;border-radius:7px}
+.signin .box{max-width:380px}
+.signin h1{font-size:30px;letter-spacing:-.04em}
+
+@media (max-width:760px){
+  .app{grid-template-columns:1fr}
+  .rail{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px;overflow-x:auto}
+  .top{position:static}
+}
+@media print{body{background:#fff}.report{background:#fff;box-shadow:none}}
 
 /* ---------- the report top: decision, counts, at a glance ---------- */
 .report{--tint:var(--accent);background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 9%,var(--surface)),var(--surface) 46%);gap:16px}
@@ -396,8 +449,7 @@ label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 /* an element the app hides stays hidden, whatever display rule it also carries */
 [hidden]{display:none !important}
 /* one switch a line, so a long explanation never sits under the wrong name */
-.navsec{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
-  color:rgba(255,255,255,.42);padding:14px 12px 5px;white-space:nowrap}
+.navsec{white-space:nowrap}
 .navsec:first-child{padding-top:4px}
 .srcrow{display:flex;flex-direction:row;gap:14px;align-items:flex-start;padding:14px 12px;margin:0 -12px;
   border-top:1px solid var(--line);border-radius:14px;cursor:pointer}
@@ -408,3 +460,13 @@ label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 .srcrow.off{cursor:default;opacity:.62} .srcrow.off:hover{background:transparent}
 .srcrow .what{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
 .srcrow .nm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* marks that must read the same in light and dark */
+.logo i{background:#14161d;color:#ffe066}
+.avatar{background:#14161d;color:#ffe066}
+.top{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.pitch .logo b{color:#b3abff}
+.pitch h1 em{color:inherit}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .logo i{background:#ffe066;color:#14161d}:root:not([data-theme="light"]) .avatar{background:var(--surface-2);color:var(--violet)}}
+:root[data-theme="dark"] .logo i{background:#ffe066;color:#14161d}
+:root[data-theme="dark"] .avatar{background:var(--surface-2);color:var(--violet)}
