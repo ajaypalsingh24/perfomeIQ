@@ -280,6 +280,14 @@ alter table public.clients add column if not exists profile text;
 - Client data in a sheet is sent to the Claude API when AI checks run. Check your client agreements before using real sheets.
 - Hosted versions: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.
 
+## Alerts in the team channel
+
+Paste a Slack, Microsoft Teams or Google Chat incoming-webhook address into **Team channel for alerts**
+on the client's page, and press **Send a test message**. From then on the tool posts there when a file is
+blocked by a critical problem, when a sign-off is done and it is the next person's turn (by name, if the
+client has one), and when the third sign-off approves the file. The message is sent by the server, and
+only to those services' own webhook addresses. The address is never sent to the AI.
+
 ## A link for the client
 
 Once a report has no critical, major or to-verify point open, **Share with client** makes a read-only

@@ -627,6 +627,7 @@ const BRAND_FIELDS = [
   {rows:5, max:800, k:"must", label:"Every deliverable must contain", ph:"Quick Answer\nKey Takeaways\nFAQs\nInternal linking URIs", area:true, what:"One per line, in the words they appear in. Each is looked for literally in every file, so keep them to things that belong in all of this client's work."},
   {k:"qc2", label:"Who does the second QC", ph:"Priya Nair <priya@opositive.io>", what:"Name and email. Once the first sign-off is done, the handover mail to them writes itself."},
   {k:"qc3", label:"Who approves it for the client", ph:"Sahil Talreja <sahil@opositive.io>", what:"The last sign-off. Theirs is the name the client's work goes out under."},
+  {k:"alert", label:"Team channel for alerts", ph:"https://hooks.slack.com/services/… or a Teams webhook address", max:600, private:true, what:"A Slack, Microsoft Teams or Google Chat incoming-webhook address. The tool posts there when a file is blocked, when it is the next person's turn to sign, and when a file is approved."},
   {rows:8, max:4000, wide:true, k:"brief", label:"The standard for this client", ph:"What good looks like here: the angle, the depth, what the client has rejected before, what a strategy must argue for. Paste the strategy doc's own words if you have them.", area:true, what:"Read by the AI on every check for this client, alongside the file. This is what turns a format check into a check against what was promised."}];
 let soonPending = 0;
 const renderSoon = () => { if(soonPending) return;
@@ -687,7 +688,7 @@ function hubHtml(c){ if(!c) return "";
   const b = brandOf(c), m = cMeta(c), g = hubGlance(c);
   const field = (f, val, act) => `<label${f.wide ? ' style="grid-column:1/-1"' : ""}>${esc(f.label)}
     ${f.area ? `<textarea rows="${f.rows || 2}" data-act="${act}" data-id="${f.k}" placeholder="${esc(f.ph)}" maxlength="${f.max || 400}">${esc(val)}</textarea>`
-      : `<input type="${f.num ? "number" : "text"}" data-act="${act}" data-id="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph)}" maxlength="200">`}
+      : `<input type="${f.num ? "number" : "text"}" data-act="${act}" data-id="${f.k}" value="${esc(val)}" placeholder="${esc(f.ph)}" maxlength="${f.max || 200}">${f.k==="alert" && val ? `<button type="button" data-act="alertTest" style="margin-top:6px;justify-self:start">Send a test message</button>` : ""}`}
     ${f.what ? `<span class="small muted">${esc(f.what)}</span>` : ""}</label>`;
   return `
   <div class="grid g4">${g.map(x => `<div class="card tile"><span class="l">${esc(x.l)}</span>
@@ -972,6 +973,18 @@ const SIGN_SAY = {L1:"The person who made the file", L2:"A second person checks 
    the client, and the mail that moves it along is written for them. It opens in the person's own
    mail client rather than being sent by the tool, so it comes from a colleague, lands in the thread
    the team already uses, and can have a line added to it before it goes. */
+// Team channel alerts. Sent from the server to the client's Slack, Teams or Google Chat webhook, if one is set.
+// A failed alert never stops the work: it shows once as a note.
+function teamAlert(client, title, lines){ const url = String(brandOf(client).alert || "").trim(); if(!url || api.kind === "demo") return Promise.resolve(false);
+  return api.fn("notify", {url, title, lines, link: location.origin + "/#history"}).then(() => true, e => { toast("The team channel alert was not sent: " + e.message); return false; }); }
+function openLeft(){ const o = {Critical:0, Major:0, Verify:0, Minor:0}; reportItems().filter(i=>!i.done).forEach(i => { if(o[i.sev] != null) o[i.sev]++; });
+  return Object.entries(o).filter(([,n])=>n).map(([k,n]) => `${n} ${k==="Verify"?"to verify":k.toLowerCase()}`).join(", "); }
+function runAlert(){ const sh = S.sheet, d = decision(); if(d.state !== "blocked") return;
+  teamAlert(sh.client, `Blocked: ${sh.name} for ${sh.client}`, [`${plural(d.counts.Critical,"critical problem","critical problems")} open${d.counts.Major ? `, and ${plural(d.counts.Major,"major one","major ones")}` : ""}. Do not send it yet.`, `Score ${d.score == null ? "—" : d.score + " out of 100"} · checked by ${S.user ? S.user.name : "someone"}`]); }
+function signAlert(level){ const sh = S.sheet, d = decision(), at = LEVELS.findIndex(l=>l[0]===level), next = LEVELS[at+1], who = S.user ? S.user.name : "Someone";
+  if(!next) return teamAlert(sh.client, `Approved to send: ${sh.name} for ${sh.client}`, [`All three sign-offs are done. ${who} gave the final approval.`, `Score ${d.score == null ? "—" : d.score + " out of 100"}`]);
+  const to = nameOf(whoNext(sh.client, level)), left = openLeft();
+  return teamAlert(sh.client, `${to ? to + ", your" : "Next"} turn: ${next[1]} for ${sh.name}`, [`${who} signed ${LEVELS[at][1]} for ${sh.client}.`, left ? `Still open: ${left}.` : "Nothing is left open.", `Score ${d.score == null ? "—" : d.score + " out of 100"}`]); }
 const SIGN_NEXT = {L1:"qc2", L2:"qc3"};
 const whoNext = (client, level) => String(brandOf(client)[SIGN_NEXT[level]] || "").trim();
 const mailOf = t => (String(t).match(/[^\s<>,;]+@[^\s<>,;]+\.[^\s<>,;]+/) || [])[0] || "";
@@ -1217,7 +1230,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   if((S.sources||{})[client]) { try{ await api.update("clients", cid, {sources:S.sources[client]}); }catch(e){} }
   const st = runState(), pass = sh.results.filter(x=>verdict(x)==="pass").length, meta = runMeta(reportItems().length);
   const row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:n,pass_count:pass,fails:Object.assign({}, fails, meta),cleared:st.cleared,mode,results:st.results,by_name:S.user.name});
-  sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,kw:meta._kw||[],meta:metaOf(meta),cleared:st.cleared,mode,by:S.user.name,at:""});
+  sh.runId = row.id; setTimeout(runAlert, 0); S.runs.push({id:row.id,client,name,date:today(),rows:n,pass,fails,kw:meta._kw||[],meta:metaOf(meta),cleared:st.cleared,mode,by:S.user.name,at:""});
   S.importNote = ""; goToReport(); render(); autoClient(); }
 
 /* ---------- a whole workbook: every tab checked, one list of findings ---------- */
@@ -1413,7 +1426,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     const fails = {}; F.forEach(f => { fails[f.check] = (fails[f.check]||0)+1; });
     const total = n + sh.tabs.filter(t=>t.kind !== "tracker").length, spots = new Set(); F.forEach(f => findingTabs(f).forEach(t => spots.add(t + "|" + String(f.where||"").split(" · ")[0]))); const bad = spots.size, cleared = !bookOpen();
     const meta = runMeta(F.length), row = await api.insert("runs",{client_id:cid,name,run_date:today(),row_count:total,pass_count:Math.max(0,total-bad),fails:Object.assign({}, fails, meta),cleared,mode,results:bookState(),by_name:S.user.name});
-    sh.runId = row.id; S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,kw:meta._kw||[],meta:metaOf(meta),cleared,mode,by:S.user.name,at:""});
+    sh.runId = row.id; setTimeout(runAlert, 0); S.runs.push({id:row.id,client,name,date:today(),rows:total,pass:Math.max(0,total-bad),fails,kw:meta._kw||[],meta:metaOf(meta),cleared,mode,by:S.user.name,at:""});
   }catch(e){ toast("The report is ready but could not be saved: " + e.message); }
   goToReport(); render(); autoClient(); }
 function bookReportHtml(){ const sh = S.sheet, items = reportItems(), d = decision(), bs = bookScore();
@@ -1434,7 +1447,7 @@ const FB_SAY = {client:"Client said",team:"Our note"};
 const notesFor = c => (S.notes||[]).filter(n=>n.client===c).sort((a,b)=>(b.at||b.date).localeCompare(a.at||a.date));
 // Everything the tool knows about a client: the notes written for it, plus the feedback log.
 function brandFacts(c){ const b = brandOf(c), out = [];
-  BRAND_FIELDS.forEach(f => { const v = String(b[f.k]||"").trim(); if(v) out.push(`${f.label}: ${v}`); });
+  BRAND_FIELDS.forEach(f => { if(f.private) return; const v = String(b[f.k]||"").trim(); if(v) out.push(`${f.label}: ${v}`); });
   return out.length ? "What this brand is:\n" + out.join("\n") : ""; }
 function briefFacts(c){ const t = String(brandOf(c).brief || "").trim();
   return t ? "The standard this client's work is held to. Check the file against it and say where the work falls short of it, not only where the format is wrong:\n" + t.slice(0, 4000) : ""; }
@@ -2718,7 +2731,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
     saveRun(); render(); }
   else if(a==="copyRemarks"){ const x = sh.results.find(y=>String(y.id)===id), row = x && sh.rows.find(r=>r.id===x.id); if(x && row) copyText(remarksText(x,row), b, "Copied"); }
   else if(a==="openRun") openRun(id, b);
-  else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); }
+  else if(a==="approve"){ const why = signBlock(id); if(why){ setStatus("#reportStatus", why); return; } sh.approvals = sh.approvals || {}; sh.approvals[id] = {by:S.user.name, at:today()}; saveRun(); render(); toast(id==="L3" ? "All three have signed. Approved for the client." : "Signed."); signAlert(id); }
   else if(a==="togglePaste"){ S.showPaste = !S.showPaste; render(); }
   else if(a==="useClient"){ S.sheet.client = id; render(); }
   else if(a==="googleConnect"){ googleConnect(b); }
@@ -2726,6 +2739,8 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="googleCheck"){ googleCheck(b); }
   else if(a==="toClient"){ S.histClient = b.dataset.client; location.hash = "#history"; }
   else if(a==="briefLoad"){ briefLoad(b); }
+  else if(a==="alertTest"){ const c = S.histClient; b.disabled = true; b.textContent = "Sending...";
+    teamAlert(c, `PerformIQ is connected to this channel for ${c}`, ["Alerts for this client will come here: a blocked file, the next person's turn to sign, and approval."]).then(ok => { b.disabled = false; b.textContent = "Send a test message"; if(ok) toast("Test message sent. Check the channel."); }); }
   else if(a==="projectCreate"){ projectCreate(b); }
   else if(a==="draftClear"){ S.draft = null; render(); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
