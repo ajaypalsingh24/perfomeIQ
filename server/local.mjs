@@ -10,7 +10,8 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { callClaude, makeCheck, runGateBatch } from "../supabase/functions/_shared/gate.js";
 import { fetchSheet } from "../supabase/functions/_shared/sheet.js";
-import { qc } from "../supabase/functions/_shared/qc.js";
+import { qc, embeddedFacts } from "../supabase/functions/_shared/qc.js";
+import { renderPage } from "../lib/render.js";
 import { makeShare, shareResponse, shareSecret } from "../supabase/functions/_shared/share.js";
 import { notify } from "../supabase/functions/_shared/notify.js";
 import { designCheck } from "../supabase/functions/_shared/design.js";
@@ -199,7 +200,7 @@ async function api(req, res, url) {
 
   if (parts[1] === "fn" && req.method === "POST") {
     const b = await readBody(req);
-    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : parts[2] === "qc" ? await qc(b, ask) : parts[2] === "make-share" ? await makeShare(b, localShareSecret()) : parts[2] === "notify" ? await notify(b) : parts[2] === "design-check" ? await designCheck(b, ask) : { status: 404, body: { error: "Unknown function" } };
+    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask, { embedded: embeddedFacts, render: renderPage }) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : parts[2] === "qc" ? await qc(b, ask, { render: renderPage }) : parts[2] === "make-share" ? await makeShare(b, localShareSecret()) : parts[2] === "notify" ? await notify(b) : parts[2] === "design-check" ? await designCheck(b, ask) : { status: 404, body: { error: "Unknown function" } };
     return send(res, out.status, out.body);
   }
 

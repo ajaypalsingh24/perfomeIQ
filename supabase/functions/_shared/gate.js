@@ -62,12 +62,27 @@ export async function fetchRaw(start) {
   }
 }
 
-export async function fetchPage(start) {
+// A page that builds its content with JavaScript returns almost nothing as HTML. When that happens the
+// page is read again from the data it is built from (tools.embedded) and, where this host can run a
+// browser, after it was built in one (tools.render). Either is used only when it found more.
+export async function pageFacts(r, tools = {}) {
+  let page = extractPage(r.html, r.finalUrl), how = "";
+  if (page.thin && tools.embedded) { const e = tools.embedded(r.html, r.finalUrl); if (e && e.words > page.words) { page = e; how = "embedded"; } }
+  if (page.thin && tools.render) {
+    try { const x = await tools.render(r.finalUrl); if (x && x.html) { const b = extractPage(x.html, x.finalUrl || r.finalUrl); if (b.words > page.words) { page = b; how = "rendered"; } } } catch { /* keep what was read */ }
+  }
+  const note = how === "rendered" ? "Read from the live page after a browser built it (it builds its content with JavaScript)."
+    : how === "embedded" ? "Read from the data the page builds itself from (it builds its content with JavaScript). Some text may be missing."
+    : page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.";
+  return { page, how, note };
+}
+
+export async function fetchPage(start, tools = {}) {
   const r = await fetchRaw(start);
   if (!r.ok) return { ok: false, status: r.status, finalUrl: r.finalUrl, note: r.note, page: null };
-  const page = extractPage(r.html, r.finalUrl);
+  const { page, note } = await pageFacts(r, tools);
   const moved = r.finalUrl !== start ? ` Redirected to ${r.finalUrl}.` : "";
-  return { ok: true, status: r.status, startUrl: start, finalUrl: r.finalUrl, note: (page.thin ? "Page returned very little HTML; it may render with JavaScript." : "Read from the live page.") + moved, page };
+  return { ok: true, status: r.status, startUrl: start, finalUrl: r.finalUrl, note: note + moved, page };
 }
 
 const GATE_SYSTEM = `You are the last quality check on an SEO agency's deliverable before it reaches the client. You review as a senior SEO and technical SEO expert, a data analyst and, above all, the client's most critical stakeholder: someone who is paying for this work and will challenge every claim.
@@ -87,7 +102,7 @@ evidence: the correction to make and the proof to attach, with a safer recommend
 
 // body: { rows, baseUrl, checks }.  ask(system, user, maxTokens) -> text.
 // Returns { status, body } ready to send as JSON.
-export async function runGateBatch(body, ask) {
+export async function runGateBatch(body, ask, tools = {}) {
   const rows = (Array.isArray(body?.rows) ? body.rows : []).slice(0, MAX_ROWS).map((r) => ({
     id: Number(r.id), url: String(r.url ?? "").slice(0, 500), flag: String(r.flag ?? "").slice(0, 600),
     rec: String(r.rec ?? "").slice(0, 600), sessions: Number(r.sessions) || 0, snap: String(r.snap ?? "").slice(0, 1500), dup: Number(r.dup) || 0,
@@ -102,7 +117,7 @@ export async function runGateBatch(body, ask) {
   // 1. Read the live pages.
   const fetched = await Promise.all(rows.map((r) => {
     const u = resolveUrl(r.url, baseUrl);
-    return u ? fetchPage(u) : Promise.resolve(null);
+    return u ? fetchPage(u, tools) : Promise.resolve(null);
   }));
 
   // 2. Rule checks.

@@ -312,7 +312,7 @@ A link works for 90 days. The signing secret is `SHARE_SECRET` when set, otherwi
 
 ## Known limits and next steps
 
-- Pages that build their content with JavaScript return little HTML. The gate marks these "may render with JavaScript" and the AI answers "unsure" instead of guessing. A headless browser would fix this.
+- Pages that build their content with JavaScript return little HTML. Such a page is first read from the data it is built from (Next.js and similar sites send the article inside the page as JSON), which needs nothing set up. Where that is not enough and a browser is available, it is opened in a real browser and read after it is built: set `CHROME_PATH` on your own computer, or `RENDER_PAGES=on` on Vercel (see `lib/render.js`). The browser goes only to public addresses, loads no pictures, video or fonts, and renders two pages at a time. Without either, such pages are marked "may render with JavaScript" and the AI answers "unsure" instead of guessing.
 - Search Console and GA4 are not connected by API. Sessions come from the sheet or from an uploaded Search Console export.
 - 40 rows per run, read 6 at a time. Rows that link to documents: 20 per run, one document at a time. Long documents: the first 14 parts.
 - PDF files are read in the browser with pdf.js (first 80 pages). Scanned PDFs have no text to read: open them in Google Docs, which reads the text from the images, and use that link.

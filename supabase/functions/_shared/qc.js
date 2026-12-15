@@ -6,7 +6,7 @@
 // Plain JavaScript shared by the local Node server, the Vercel functions and the Supabase edge functions.
 import { extractPage, resolveUrl } from "./page.js";
 import { googleConfig, googleStart, googleFinish, googleSites, googleStats } from "./google.js";
-import { fetchRaw, parseJson } from "./gate.js";
+import { fetchRaw, parseJson, pageFacts } from "./gate.js";
 import { googleGet, sheetSource, ID } from "./sheet.js";
 
 /* ---------- reading documents ---------- */
@@ -98,6 +98,16 @@ export function embeddedDoc(html) {
   return main;
 }
 
+// Page facts (headings, words, links) from the data inside a page that builds itself in the browser.
+// Title, description, robots and canonical still come from the HTML head, which such pages do send.
+export function embeddedFacts(html, url) {
+  const e = embeddedDoc(html); if (!e) return null;
+  const base = extractPage(html, url), lv = (n) => e.headings.filter((h) => h.level === n).map((h) => h.text.slice(0, 140));
+  let host = ""; try { host = new URL(url).hostname; } catch { /* keep empty */ }
+  const internal = [...new Set(e.links.map((l) => { try { const u = new URL(l.url); return u.hostname === host ? u.pathname : ""; } catch { return ""; } }).filter(Boolean))];
+  return { ...base, h1: lv(1).slice(0, 3), h2: lv(2).slice(0, 25), h3: lv(3).slice(0, 20), words: e.words, internalLinkCount: Math.max(base.internalLinkCount, internal.length), internalLinks: internal.length ? internal.slice(0, 15) : base.internalLinks, thin: false };
+}
+
 // A small CSV reader: quoted cells, doubled quotes and line breaks inside cells.
 export function csvRows(text) {
   const rows = []; let row = [], cell = "", q = false;
@@ -150,7 +160,7 @@ const WHY = (e) => /Anyone with the link/.test(e) ? "It is not shared by link. I
 
 // Opens a link and returns its text. { ok, kind, note, title, text, headings, words, links, section? }.
 // title: the name of the piece wanted, used to find it inside a document that holds several.
-export async function readLink(raw, title) {
+export async function readLink(raw, title, tools = {}) {
   const src = linkSource(raw);
   const bad = (note) => ({ ok: false, kind: src.kind, note, title: "", text: "", headings: [], words: 0, links: [] });
   if (src.kind === "unreadable") return bad(src.note);
@@ -160,8 +170,9 @@ export async function readLink(raw, title) {
     const d = htmlToDoc(r.html, true);
     if (d.words >= 60) return { ok: true, kind: "web", note: "Read from the live page", ...d };
     const e = embeddedDoc(r.html);
-    return e ? { ok: true, kind: "web", note: "Read from data inside the page, because the page builds itself in the browser. Some text may be missing", ...e }
-      : bad("This web page shows its text only after it loads in a browser, so it cannot be read from here. Use the Google Doc link of the content instead");
+    if (e) return { ok: true, kind: "web", note: "Read from data inside the page, because the page builds itself in the browser. Some text may be missing", ...e };
+    if (tools.render) { try { const x = await tools.render(r.finalUrl); const b = x && x.html ? htmlToDoc(x.html, true) : null; if (b && b.words >= 60) return { ok: true, kind: "web", note: "Read from the live page after a browser built it", ...b }; } catch { /* fall through */ } }
+    return bad("This web page shows its text only after it loads in a browser, so it cannot be read from here. Use the Google Doc link of the content instead");
   }
   const g = await googleGet(src.url, { html: src.kind === "gdoc" });
   if (!g.ok) return bad(WHY(g.error));
@@ -283,7 +294,7 @@ const cut = (s, n) => (s.length > n ? s.slice(0, n) + "\n[The rest was cut off t
 const roleCell = (u, role) => u.cells.find((c) => c.role === role && c.v);
 const linkCell = (u, role) => u.cells.find((c) => c.role === role && firstUrl(c.v));
 
-async function review(body, ask) {
+async function review(body, ask, tools = {}) {
   const str = (v, n) => String(v ?? "").slice(0, n);
   let units = (Array.isArray(body?.units) ? body.units : []).map((u) => ({
     id: Number(u.id), label: str(u.label, 200), text: str(u.text, TEXT_CAP),
@@ -301,8 +312,9 @@ async function review(body, ask) {
   const opened = await Promise.all(units.map(async (u) => {
     const c = linkCell(u, "content_link"), s = linkCell(u, "strategy_link"), p = linkCell(u, "page_url");
     const name = (roleCell(u, "title") || {}).v || u.label;
-    const [content, strategy, raw] = await Promise.all([c ? readLink(c.v, name) : null, s ? readLink(s.v, name) : null, p && resolveUrl(firstUrl(p.v), "") ? fetchRaw(resolveUrl(firstUrl(p.v), "")) : null]);
-    const page = !p ? null : !raw ? { ok: false, note: "This address is not allowed" } : raw.ok ? { ok: true, note: "Read from the live page", facts: extractPage(raw.html, raw.finalUrl) } : { ok: false, note: raw.note };
+    const [content, strategy, raw] = await Promise.all([c ? readLink(c.v, name, tools) : null, s ? readLink(s.v, name, tools) : null, p && resolveUrl(firstUrl(p.v), "") ? fetchRaw(resolveUrl(firstUrl(p.v), "")) : null]);
+    const pf = raw && raw.ok ? await pageFacts(raw, tools) : null;
+    const page = !p ? null : !raw ? { ok: false, note: "This address is not allowed" } : raw.ok ? { ok: true, note: pf.note.replace(/\.$/, ""), facts: pf.page } : { ok: false, note: raw.note };
     return { c, s, p, content, strategy, page };
   }));
 
@@ -393,8 +405,8 @@ async function review(body, ask) {
   return { status: 200, body: { results: out, mode, aiError } };
 }
 
-async function read(body) {
-  const d = await readLink(body?.url);
+async function read(body, tools = {}) {
+  const d = await readLink(body?.url, "", tools);
   if (!d.ok) return { status: 422, body: { error: `Could not read that link. ${d.note}.` } };
   const MAX = 120000;
   return { status: 200, body: { kind: d.kind, title: d.title.slice(0, 200), text: d.text.slice(0, MAX), truncated: d.text.length > MAX, headings: d.headings.slice(0, 80), words: d.words } };
@@ -448,15 +460,15 @@ async function after(step, body, ask) {
 }
 
 // Facts from live pages, a few at a time, so a tracker's claims can be compared with the site itself.
-async function pages(body) {
+async function pages(body, tools = {}) {
   const list = (Array.isArray(body?.urls) ? body.urls : []).slice(0, 8).map((u) => String(u ?? "").slice(0, 400));
   const out = await Promise.all(list.map(async (raw) => {
     const url = resolveUrl(firstUrl(raw), "");
     if (!url) return { url: raw, ok: false, status: 0, note: "This address is not allowed" };
     const r = await fetchRaw(url);
     if (!r.ok) return { url, ok: false, status: r.status, note: r.note };
-    const p = extractPage(r.html, r.finalUrl);
-    return { url, ok: true, status: r.status, finalUrl: r.finalUrl, title: p.title, description: p.metaDescription, h1: p.h1[0] || "", h1Count: p.h1.length, canonical: p.canonical, noindex: /noindex/i.test(p.robots), words: p.words };
+    const { page: p, how } = await pageFacts(r, tools);
+    return { url, ok: true, status: r.status, finalUrl: r.finalUrl, built: how, title: p.title, description: p.metaDescription, h1: p.h1[0] || "", h1Count: p.h1.length, canonical: p.canonical, noindex: /noindex/i.test(p.robots), words: p.words };
   }));
   return { status: 200, body: { pages: out } };
 }
@@ -465,12 +477,15 @@ async function pages(body) {
 // Returns { status, body } ready to send as JSON.
 const env = (k) => (typeof process !== "undefined" && process.env ? process.env[k] : (typeof Deno !== "undefined" ? Deno.env.get(k) : "")) || "";
 
-export async function qc(body, ask) {
+// tools: { embedded, render } — how a page that builds itself with JavaScript is read. embedded is always
+// on; render (a real browser) is passed in only by hosts that can run one.
+export async function qc(body, ask, tools = {}) {
+  tools = { embedded: embeddedFacts, ...tools };
   const step = String(body?.step ?? "");
-  if (step === "read") return read(body);
+  if (step === "read") return read(body, tools);
   if (step === "understand") return understand(body, ask);
-  if (step === "review") return review(body, ask);
-  if (step === "pages") return pages(body);
+  if (step === "review") return review(body, ask, tools);
+  if (step === "pages") return pages(body, tools);
   if (/^google/.test(step)) {
     // A value pasted into a settings box arrives with what was around it: a space, a newline, the quotes
     // from a config file, or a slash from the end of an address. None of those belong to the value.
