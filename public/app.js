@@ -362,12 +362,31 @@ V.history = () => { if(!S.clients.includes(S.histClient)) S.histClient = S.clien
   </tbody></table></div></div>` : `<div class="card"><p class="muted">Nothing has been checked for this client yet. <a href="#gate">Check one of its files.</a></p></div>`}`;
 };
 
+// The same view by person: what each person's files keep failing on the first time they are checked.
+// Only a file's first check counts, because later checks of the same file show the fixes, not the habit.
+function peopleStats(){ const first = {}; S.runs.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(r => { if(!r.by) return; const k = r.client+"|"+r.name; if(!first[k]) first[k] = r; });
+  const by = {}; Object.values(first).forEach(r => { (by[r.by] = by[r.by] || []).push(r); });
+  return Object.entries(by).map(([name, rs]) => { const count = r => Object.entries(r.fails||{}).filter(([id]) => chk(id)).reduce((a,[,v])=>a+(Number(v)||0),0);
+    const per = rs.map(count), avg = per.reduce((a,b)=>a+b,0) / rs.length, clean = per.filter(n=>!n).length;
+    const hits = {}; rs.forEach(r => Object.entries(r.fails||{}).forEach(([id,v]) => { if(chk(id) && v > 0) hits[id] = (hits[id]||0) + 1; }));
+    const top = Object.entries(hits).filter(([,n]) => n >= 2).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,n]) => ({check:chk(id), files:n}));
+    let trend = 0; if(rs.length >= 4){ const h = Math.floor(rs.length/2), a = per.slice(0,h), b = per.slice(-h), m = x => x.reduce((p,q)=>p+q,0)/x.length; trend = m(b) - m(a); }
+    return {name, files:rs.length, avg, clean, top, trend, last:rs[rs.length-1].date}; }).sort((a,b)=>b.files-a.files); }
+function peopleHtml(){ const ps = peopleStats(); if(!ps.length) return "";
+  const one = p => `<div class="card person"><div class="row" style="align-items:flex-start"><div><h2>${esc(p.name)}</h2><span class="small muted">${plural(p.files,"file","files")} checked · last on ${esc(fmtD(p.last))}</span></div>
+      ${p.trend <= -0.5 ? `<span class="pill good">Getting better</span>` : p.trend >= 0.5 ? `<span class="pill warn">More problems lately</span>` : ""}</div>
+    <div class="row" style="justify-content:flex-start;gap:22px"><span><b class="num big">${p.avg < 10 ? p.avg.toFixed(1) : Math.round(p.avg)}</b><br><span class="small muted">problems per file, first check</span></span><span><b class="num big">${p.clean}</b><br><span class="small muted">${p.clean===1?"file":"files"} clean the first time</span></span></div>
+    ${p.top.length ? `<div class="stack" style="gap:10px">${p.top.map(t => `<div><p class="small"><b>${esc(t.check.name)}</b> <span class="muted">· in ${t.files} of ${p.files} files</span></p><p class="small muted">${esc(PROCFIX[t.check.id] || t.check.how || "")}</p></div>`).join("")}</div>`
+      : `<p class="small muted">No check has failed in more than one of ${p.name.split(" ")[0]}'s files.</p>`}</div>`;
+  return `<h2 style="margin:28px 0 4px">By person</h2><p class="muted small" style="max-width:72ch;margin:0 0 12px">What each person's files fail on the first time they are checked. Use it to coach, not to rank: a file's later checks are left out, so the numbers show the habit, not the fix. Names come from whoever ran the first check.</p>
+    <div class="grid g2">${ps.map(one).join("")}</div>`; }
 V.failures = () => { const pf = processFailures();
   return `
   <p class="muted" style="max-width:70ch">When the same check fails in three or more checks for one client, the cause is the process, not one person's mistake. Each one gets a fix and a status.</p>
   ${pf.length ? `<div class="grid g2">${pf.map(p=>{const st=S.proc[p.key]||"Open";return `<div class="card verdict ${st==="Fixed"?"pass":st==="Fix agreed"?"fix":"false_flag"}"><div class="row" style="align-items:flex-start"><div><h2>${esc(p.check.name)}</h2><span class="small muted"><i class="dot" style="background:${cColor(p.client)}"></i> ${esc(p.client)}</span></div><label style="min-width:130px">Status<select data-proc="${esc(p.key)}" id="pr-${esc(p.check.id)}-${S.clients.indexOf(p.client)}">${["Open","Fix agreed","Fixed"].map(s=>`<option ${s===st?"selected":""}>${s}</option>`).join("")}</select></label></div>
     <div class="row" style="justify-content:flex-start;gap:22px"><span><b class="num" style="font:700 22px var(--display)">${p.runs} of ${p.of}</b><br><span class="small muted">checks it failed in</span></span><span><b class="num" style="font:700 22px var(--display)">${p.rows}</b><br><span class="small muted">problems</span></span></div>
-    <p class="small"><b>Likely cause and fix.</b> ${esc(PROCFIX[p.check.id] || "This error keeps coming back after it was first caught. Add the check to the QC template so it is done before the sheet reaches review.")}</p></div>`}).join("")}</div>` : `<div class="card"><p class="muted">No check has failed three times for the same client.</p></div>`}`;
+    <p class="small"><b>Likely cause and fix.</b> ${esc(PROCFIX[p.check.id] || "This error keeps coming back after it was first caught. Add the check to the QC template so it is done before the sheet reaches review.")}</p></div>`}).join("")}</div>` : `<div class="card"><p class="muted">No check has failed three times for the same client.</p></div>`}
+  ${peopleHtml()}`;
 };
 
 /* ---------- check a sheet ---------- */
