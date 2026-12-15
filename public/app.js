@@ -1027,12 +1027,25 @@ function revisionHtml(){ const sh = S.sheet, all = fileRuns(sh), at = all.findIn
   const say = last < first ? `Problems found went down from ${first} to ${last}.` : last > first ? `Problems found went up from ${first} to ${last}.` : `Problems found stayed at ${last}.`;
   return `<div class="where"><h3>Check ${upTo.length} of this file</h3><p class="small muted">${say}</p>
     <div class="revbars" role="img" aria-label="Problems found at each check: ${vals.join(", ")}">${rs.map((o,i)=>`<div class="${i===rs.length-1?"now":""}" title="${esc(fmtD(o.r.date))}"><b class="num">${vals[i]}</b><div class="trk"><i style="height:${Math.max(6,Math.round(vals[i]/mx*100))}%"></i></div><span>Check ${o.k}</span></div>`).join("")}</div></div>`; }
+// "Share with client": a signed, read-only summary page. Only what the client should see goes in it.
+function shareSummary(){ const sh = S.sheet, d = decision(), run = S.runs.find(r=>r.id===sh.runId), ap = sh.approvals||{}, items = reportItems();
+  const codes = new Set(); (sh.results||[]).forEach(x => Object.entries(x.res||{}).forEach(([id,v]) => { if(v && v.s !== "skip") codes.add(id); }));
+  items.forEach(i => { if(i.check) codes.add(i.check); });
+  const names = [...codes].map(id => (chk(id)||{}).name).filter(Boolean).filter((n,i,a)=>a.indexOf(n)===i);
+  const kind = sh.kind==="book" ? `Workbook of ${plural((sh.tabs||[]).length,"tab","tabs")}` : (sh.plan && sh.plan.label) || "";
+  return {client:sh.client, file:sh.name, kind, date: run ? run.date : today(), by: run && run.by || (S.user && S.user.name) || "", state:d.state, score:d.score, counts:d.counts,
+    fixed: items.filter(i=>i.done).length, checks:names, signs: LEVELS.map(l => ({step:l[1], by: ap[l[0]] ? ap[l[0]].by : "", at: ap[l[0]] ? String(ap[l[0]].at||"").slice(0,10) : ""}))}; }
+function sharePanel(){ const u = S.sheet.shareUrl; if(!u) return "";
+  return `<div class="sharebox" role="status"><p class="small"><b>Client link ready.</b> Anyone with this link can see the summary page, without signing in, until ${esc(fmtD(S.sheet.shareExp||""))}. It shows the score, what was checked and the sign-offs, not the findings.</p>
+    <div class="linkrow"><input type="text" readonly value="${esc(u)}" aria-label="Client link" id="shareUrl"><button type="button" class="primary" data-act="copyShare">Copy link</button><a class="btnlike" href="${esc(u)}" target="_blank" rel="noopener">Open</a></div></div>`; }
 // What can be done with the result. The same buttons on every report.
 function actionsHtml(){ const sh = S.sheet, demo = api.kind==="demo", book = sh.kind==="book", any = sh.kind==="any", gate = !book && !any;
   const ff = gate && sh.results.some(x=>verdict(x)==="false_flag" && !x.done), cleared = gate && sh.results.some(x=>verdict(x)==="pass" || x.done);
   const fixed = demo ? "" : book ? `<button type="button" data-act="revisedBook" ${BOOK?"":`disabled title="Load the file again to build a corrected copy"`}>Download corrected Excel</button>` : any && isParts(sh) ? `<button type="button" data-act="revisedDoc">Download corrected Word file</button>` : "";
-  return `${ff?`<button class="primary" type="button" data-act="dropFalse">Remove the false flags</button>`:""}<button type="button" class="${ff?"":"primary"}" data-act="downloadPdf">Download PDF report</button>${fixed}${gate||demo?"":`<button type="button" data-act="reportXlsx">Download Excel report</button>`}
-    <details class="more"><summary>More</summary><div class="acts2" style="margin-top:8px"><button type="button" data-act="downloadCsv">${demo?"Copy remarks as CSV":"Download remarks (CSV)"}</button><button type="button" data-act="copyReport">Copy all remarks</button>${gate?`<button type="button" data-act="downloadClean" ${cleared?"":"disabled"}>${demo?"Copy cleared rows":"Download cleared rows"}</button>`:""}${gate||demo?"":`<button type="button" data-act="askClient">${sh.questions&&sh.questions.length?"Ask the client's questions again":"What will the client ask?"}</button>`}<button type="button" data-act="printReport">Print</button></div></details>`; }
+  const d = decision(), canShare = d.state==="ready" || d.state==="approved";
+  const share = demo ? "" : `<button type="button" data-act="makeShare" ${canShare?"":`disabled title="A client link can be made once no critical, major or to-verify point is open"`}>Share with client</button>`;
+  return `${ff?`<button class="primary" type="button" data-act="dropFalse">Remove the false flags</button>`:""}<button type="button" class="${ff?"":"primary"}" data-act="downloadPdf">Download PDF report</button>${fixed}${gate||demo?"":`<button type="button" data-act="reportXlsx">Download Excel report</button>`}${share}
+    <details class="more"><summary>More</summary><div class="acts2" style="margin-top:8px"><button type="button" data-act="downloadCsv">${demo?"Copy remarks as CSV":"Download remarks (CSV)"}</button><button type="button" data-act="copyReport">Copy all remarks</button>${gate?`<button type="button" data-act="downloadClean" ${cleared?"":"disabled"}>${demo?"Copy cleared rows":"Download cleared rows"}</button>`:""}${gate||demo?"":`<button type="button" data-act="askClient">${sh.questions&&sh.questions.length?"Ask the client's questions again":"What will the client ask?"}</button>`}<button type="button" data-act="printReport">Print</button></div></details>${sharePanel()}`; }
 // The top of every report: the decision in words, the score, the counts, and the buttons.
 function headHtml(o){ const sh = S.sheet, d = o.d, run = S.runs.find(r=>r.id===sh.runId), ring = {blocked:"false_flag",revise:"fix",ready:"pass",approved:"pass"}[d.state], glance = whereHtml(o.items) + revisionHtml();
   return `<div class="card report ${d.state}" id="report">
@@ -2715,6 +2728,10 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="filter"){ S.reportFilter = id; render(); const el = (sh.kind==="book" || sh.kind==="any") && $("#allFind") || $("#report"); if(el && el.scrollIntoView) el.scrollIntoView({block:"start"}); }
   else if(a==="downloadClean"){ if(api.kind==="demo") copyText(clearedCsv(), b, "Copied"); else downloadFile(fileSafe(`${sh.client} ${sh.name} cleared rows`) + ".csv", clearedCsv(), "text/csv;charset=utf-8"); }
   else if(a==="markFixed"){ const x = sh.results.find(y=>String(y.id)===id); if(x) x.done = true; syncRun(); render(); }
+  else if(a==="makeShare"){ b.disabled = true; b.textContent = "Making the link...";
+    api.fn("make-share", shareSummary()).then(x => { sh.shareUrl = location.origin + "/s/" + x.token; sh.shareExp = x.expires; render(); toast("Client link ready."); })
+      .catch(e => { b.disabled = false; b.textContent = "Share with client"; toast(e.message); }); }
+  else if(a==="copyShare") copyText(sh.shareUrl||"", b, "Copied");
   else if(a==="copyReport") copyText(sh.kind==="book" ? bookSummary() : sh.kind==="any" ? anySummary() : summaryText(), b, "Copied");
   else if(a==="downloadCsv"){ const csv = sh.kind==="book" ? bookCsv() : sh.kind==="any" ? anyCsv() : reportCsv(); if(api.kind==="demo") copyText(csv, b, "Copied"); else downloadFile(fileSafe(reportName(sh)) + ".csv", csv, "text/csv;charset=utf-8"); }
   else if(a==="printReport") printReport();

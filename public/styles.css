@@ -535,3 +535,10 @@ nav a.on{background:color-mix(in srgb,var(--accent) 11%,var(--surface));border-c
 :root[data-accent="graphite"]:not([data-theme="dark"]) nav a.on{background:var(--surface);border-color:var(--line)}
 /* lead tile in a chosen dark mode, same as the system one */
 :root[data-theme="dark"] .g4>.tile:first-child .n{color:#14161d;background:linear-gradient(transparent 58%,#ffe066 58%);align-self:flex-start}
+
+/* client link panel under the report buttons */
+.sharebox{flex-basis:100%;margin-top:6px;border:1px solid color-mix(in srgb,var(--good) 35%,var(--line));background:color-mix(in srgb,var(--good-soft) 55%,var(--surface));border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+.sharebox .linkrow{box-shadow:none}
+.sharebox input{font-family:var(--mono);font-size:12.5px}
+a.btnlike{display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;font-weight:500}
+a.btnlike:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}

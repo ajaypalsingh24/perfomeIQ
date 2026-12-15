@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { callClaude, makeCheck, runGateBatch } from "../supabase/functions/_shared/gate.js";
 import { fetchSheet } from "../supabase/functions/_shared/sheet.js";
 import { qc } from "../supabase/functions/_shared/qc.js";
+import { makeShare, shareResponse, shareSecret } from "../supabase/functions/_shared/share.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "public");
@@ -135,6 +136,13 @@ function readBody(req) {
   });
 }
 
+// Client links are signed. Without SHARE_SECRET in .env, the local version keeps its own random one in data/db.json.
+function localShareSecret() {
+  const s = shareSecret(process.env); if (process.env.SHARE_SECRET) return s;
+  if (!db.share_secret) { db.share_secret = crypto.randomBytes(32).toString("hex"); save(); }
+  return "l:" + db.share_secret;
+}
+
 async function api(req, res, url) {
   const parts = url.pathname.split("/").filter(Boolean); // ["api", ...]
   const ip = req.socket.remoteAddress || "";
@@ -179,11 +187,17 @@ async function api(req, res, url) {
     return res.end();
   }
 
+  if (parts[1] === "share" && req.method === "GET") {
+    const out = await shareResponse(url.searchParams.get("t") || "", localShareSecret());
+    res.writeHead(out.status, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" });
+    return res.end(out.html);
+  }
+
   if (!user) return send(res, 401, { error: "Sign in first." });
 
   if (parts[1] === "fn" && req.method === "POST") {
     const b = await readBody(req);
-    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : parts[2] === "qc" ? await qc(b, ask) : { status: 404, body: { error: "Unknown function" } };
+    const out = parts[2] === "run-gate" ? await runGateBatch(b, ask) : parts[2] === "make-check" ? await makeCheck(b, ask) : parts[2] === "fetch-sheet" ? await fetchSheet(b) : parts[2] === "qc" ? await qc(b, ask) : parts[2] === "make-share" ? await makeShare(b, localShareSecret()) : { status: 404, body: { error: "Unknown function" } };
     return send(res, out.status, out.body);
   }
 
@@ -256,6 +270,7 @@ async function api(req, res, url) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
+    if (url.pathname.startsWith("/s/")) { url.searchParams.set("t", url.pathname.slice(3)); url.pathname = "/api/share"; }
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     let rel = decodeURIComponent(url.pathname);
     if (rel.endsWith("/")) rel += "index.html";

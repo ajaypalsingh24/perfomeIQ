@@ -280,6 +280,18 @@ alter table public.clients add column if not exists profile text;
 - Client data in a sheet is sent to the Claude API when AI checks run. Check your client agreements before using real sheets.
 - Hosted versions: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.
 
+## A link for the client
+
+Once a report has no critical, major or to-verify point open, **Share with client** makes a read-only
+page the client can open without signing in: the file, the score, what was checked, how many problems
+were fixed before it went out, and the three sign-offs. The findings themselves are not on it.
+
+Nothing is stored for this. The summary travels inside the link and is signed by the server
+(HMAC-SHA-256), so the page shows only a summary this tool made, unchanged; an edited link is refused.
+A link works for 90 days. The signing secret is `SHARE_SECRET` when set, otherwise it is derived from
+`ANTHROPIC_API_KEY`; changing either one ends every link made before. On Vercel the page lives at
+`/s/<token>`. The Supabase-functions-only setup does not serve this page.
+
 ## Known limits and next steps
 
 - Pages that build their content with JavaScript return little HTML. The gate marks these "may render with JavaScript" and the AI answers "unsure" instead of guessing. A headless browser would fix this.
