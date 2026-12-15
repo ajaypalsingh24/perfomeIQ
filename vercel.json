@@ -12,6 +12,9 @@
     },
     "api/qc.js": {
       "maxDuration": 120
+    },
+    "api/design-check.js": {
+      "maxDuration": 90
     }
   },
   "rewrites": [

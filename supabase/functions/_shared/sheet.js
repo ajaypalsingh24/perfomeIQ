@@ -17,6 +17,9 @@ export function sheetSource(raw, format) {
   if (u.hostname === "docs.google.com") {
     // A Word or PowerPoint file uploaded to Drive and opened in Docs or Slides, or a plain /file/ link.
     const f = u.pathname.match(/^\/(?:document|presentation|file)\/(?:u\/\d+\/)?d\/([^/]+)/);
+    // format "pdf": Google's own PDF copy of a Doc or Slides file, used to look at the pages as the client sees them.
+    const g = u.pathname.match(/^\/(document|presentation)\/(?:u\/\d+\/)?d\/([^/]+)/);
+    if (format === "pdf" && g && ID.test(g[2])) return { kind: "file", id: g[2], url: g[1] === "document" ? `https://docs.google.com/document/d/${g[2]}/export?format=pdf` : `https://docs.google.com/presentation/d/${g[2]}/export/pdf` };
     if (f && ID.test(f[1])) return { kind: "file", id: f[1], url: `https://drive.google.com/uc?export=download&id=${f[1]}` };
     const m = u.pathname.match(/^\/spreadsheets\/(?:u\/\d+\/)?d\/([^/]+)/);
     if (!m || !ID.test(m[1])) return null;

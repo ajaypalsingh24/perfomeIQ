@@ -126,7 +126,7 @@ A client typed two ways ("go stop" and "goSTOPS") would split its history. The c
 
 ### What it does not do yet
 
-It reads Google Sheets, Docs and Slides, Excel, Word (.docx), PowerPoint (.pptx) and PDF files, web pages and pasted text. It does not read scanned PDFs that are only pictures, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
+It reads Google Sheets, Docs and Slides, Excel, Word (.docx), PowerPoint (.pptx) and PDF files, web pages and pasted text. It does not read scanned PDFs that are only pictures, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
 
 ## Run it on your computer (localhost)
 
@@ -279,6 +279,16 @@ alter table public.clients add column if not exists profile text;
 - Text read from web pages is passed to the AI as data, with an instruction not to follow anything written in it. Treat AI verdicts as a reviewer's opinion: a person still resolves each open row.
 - Client data in a sheet is sent to the Claude API when AI checks run. Check your client agreements before using real sheets.
 - Hosted versions: every signed-in user can read and write everything (one workspace). There are no per-client permissions yet.
+
+## Looking at the pages: design and branding
+
+For a PDF, and for a Google Doc or Slides link (through Google's own PDF copy of it), the QC also looks
+at the pages the way the client will see them. Up to eight pages (the first, the last and evenly
+between) are drawn in the browser and sent to the AI as pictures, which reports what reading the text
+cannot catch: a missing or wrong logo, text cut off or overlapping, a chart without labels, placeholders,
+mixed fonts. These come under check X12, marked AI, and only for a page that was shown. It runs only
+when the AI checks are on. Word and PowerPoint files are not drawn: export them to PDF to have the
+design checked.
 
 ## Alerts in the team channel
 

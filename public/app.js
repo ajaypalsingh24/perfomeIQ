@@ -15,6 +15,7 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X12:"Files are built from a blank page or an old copy instead of the client's template. Keep one master template per client with the logo, fonts and chart styles in it, and export to PDF to look at it once before sending.",
   X11:"Totals are typed in by hand, or a SUM formula stops short when rows are added. Use one SUM that covers the whole block, and add new rows inside it rather than under it.",
   X10:"The standard lives in a strategy doc nobody opens while writing. Put what every deliverable must contain on the client's own page, so the file is read against it before it goes rather than after the client notices.",
   X8:"A banned word keeps reaching the client because the ban lives in somebody's memory or an old email. Put the list on the client's own page in the tool, so every file is read against it and nobody has to remember.",
@@ -183,7 +184,7 @@ function verdict(x){ if(x.res && x.res.C1 && x.res.C1.s === "fail") return "fals
   return open.some(i=>i.sev==="Verify") ? "manual" : "pass"; }
 // Every problem in the report on screen, in one shape, whatever kind of file it is. Most serious first.
 function reportItems(){ const sh = S.sheet; let out = [];
-  if(sh.kind!=="book" && (sh.kwExtra||[]).length) out = sh.kwExtra.map((f,i)=>({key:"x"+i, sev:f.sev, group:f.tab, where:f.where, problem:f.problem, fix:f.fix, check:f.check, src:"rule", done:Boolean(f.done), part:"other"}));
+  if(sh.kind!=="book" && (sh.kwExtra||[]).length) out = sh.kwExtra.map((f,i)=>({key:"x"+i, sev:f.sev, group:f.tab, where:f.where, problem:f.problem, fix:f.fix, check:f.check, src:f.src==="ai"?"ai":"rule", done:Boolean(f.done), part:"other"}));
   if(sh.kind==="book") out = (sh.findings||[]).map((f,i)=>({key:"f"+i, sev:f.sev, group:f.tab, where:f.where||"", problem:f.problem, fix:f.fix||"", check:f.check||"", src:f.src==="rule"?"rule":"ai", done:Boolean(f.done), part:f.kind||((sh.tabs||[]).find(t=>t.name===f.tab)||{}).kind||"other"}));
   else (sh.results||[]).forEach(x => { const row = sh.rows.find(r=>r.id===x.id); if(!row) return;
     rowItems(x).forEach(it => out.push(Object.assign(it, {key:x.id+":"+it.k, group:row.label||row.url||`Row ${row.id}`, done:it.done||Boolean(x.done)}))); });
@@ -718,6 +719,7 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X12:{id:"X12",name:"Design and branding look right",how:"The AI looks at pictures of the pages for a missing or wrong logo, cut-off or overlapping text, unreadable charts, placeholders and mixed fonts.",type:"ai",origin:"Core",on:true},
   X11:{id:"X11",name:"Totals add up",how:"Every row labelled Total, Subtotal or Grand total equals the sum of the rows it covers, checked by code column by column.",type:"rule",origin:"Core",on:true},
   X10:{id:"X10",name:"The deliverable holds what this client's standard asks for",how:"Everything on the client's must-contain list is somewhere in the file, looked for literally.",type:"rule",origin:"Core",on:true},
   X8:{id:"X8",name:"No word the client has banned is used",how:"None of the words on this client's words-never-to-use list appears anywhere in the file.",type:"rule",origin:"Core",on:true},
@@ -2285,6 +2287,8 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
     const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh));
+    if(mode === "ai" && ((sh.src && sh.src.pdf) || /^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(sh.link||""))){ setStatus("#gateProgText","Looking at the pages for design and branding");
+      try{ sh.kwExtra = sh.kwExtra.concat(await designProblems(sh)); }catch(e){ sh.kwExtra.push({sev:"Verify", tab:sh.name||"This file", where:"Whole file", check:"X12", src:"rule", done:false, kind:"other", rows:[], problem:`The design check did not run: ${e.message}`, fix:"Look over the layout and logo yourself, or run the QC again."}); } }
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });
@@ -2486,7 +2490,8 @@ let pdfjsReady = null;
 const loadPdfjs = () => pdfjsReady || (pdfjsReady = import(new URL("vendor/pdfjs/pdf.min.js", location.href).href).then(m => { m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.js", location.href).href; return m; }).catch(e => { pdfjsReady = null; throw e; }));
 const isPdf = bytes => bytes && bytes.length > 4 && bytes[0]===0x25 && bytes[1]===0x50 && bytes[2]===0x44 && bytes[3]===0x46;
 const PDF_PAGE_CAP = 80;
-async function pdfDoc(bytes, title){ if(!isPdf(bytes)) return null;
+let PDF_FILE = null; // the last PDF opened, kept for the design check
+async function pdfDoc(bytes, title){ if(!isPdf(bytes)) return null; PDF_FILE = bytes.slice();
   const lib = await loadPdfjs(), pdf = await lib.getDocument({data: bytes.slice(), isEvalSupported:false, disableFontFace:true}).promise;
   const lines = [], pages = Math.min(pdf.numPages, PDF_PAGE_CAP), sizes = [], perPage = [];
   for(let n = 1; n <= pages; n++){ const page = await pdf.getPage(n), tc = await page.getTextContent(), rows = [];
@@ -2504,6 +2509,30 @@ async function pdfDoc(bytes, title){ if(!isPdf(bytes)) return null;
   const src = docSrc(title, lines.join("\n")); src.pdf = {pages: pdf.numPages, read: pages};
   if(pdf.numPages > pages) src.truncated = true;
   return src; }
+// Design check: pictures of up to 8 pages (first, last and evenly between), sent to the AI to look at.
+const DESIGN_PAGES = 8, DESIGN_BUDGET = 1_500_000;
+async function pagePictures(bytes){ const lib = await loadPdfjs(), pdf = await lib.getDocument({data: bytes.slice(), isEvalSupported:false}).promise, n = pdf.numPages;
+  const pick = n <= DESIGN_PAGES ? Array.from({length:n},(_,i)=>i+1) : [...new Set(Array.from({length:DESIGN_PAGES},(_,i)=>1+Math.round(i*(n-1)/(DESIGN_PAGES-1))))];
+  const shots = [];
+  for(const no of pick){ const page = await pdf.getPage(no), v0 = page.getViewport({scale:1}), scale = Math.min(2, 1000 / Math.max(v0.width, v0.height*0.75)), v = page.getViewport({scale});
+    const c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height); const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx, viewport:v}).promise; shots.push({page:no, canvas:c}); }
+  let q = 0.7, out = [];
+  for(let t = 0; t < 4; t++){ out = shots.map(x => ({page:x.page, data:x.canvas.toDataURL("image/jpeg", q).split(",")[1]})); if(out.reduce((a,x)=>a+x.data.length,0) <= DESIGN_BUDGET) break; q -= 0.15; }
+  return {pages: out.filter(x => x.data.length <= 700000), total: n}; }
+// The file as a PDF: the one that was opened, or Google's PDF copy of a linked Doc or Slides file.
+async function designBytes(sh){ if(sh.src && sh.src.pdf && PDF_FILE) return PDF_FILE;
+  if(/^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(sh.link||"")){ const x = await api.fn("fetch-sheet", {url:sh.link, format:"pdf"}); const b = Uint8Array.from(atob(x.base64||""), c => c.charCodeAt(0)); return isPdf(b) ? b : null; }
+  return null; }
+async function designProblems(sh){ if(api.kind === "demo") return [];
+  let bytes; try{ bytes = await designBytes(sh); }catch(e){ return [{sev:"Verify", tab:sh.name||"This file", where:"Whole file", check:"X12", src:"rule", done:false, kind:"other", rows:[], problem:`The pages could not be looked at: ${e.message}`, fix:"Upload the file as a PDF to have the design checked."}]; }
+  if(!bytes) return [];
+  const pics = await pagePictures(bytes); if(!pics.pages.length) return [];
+  const b = brandOf(sh.client), facts = [b.site ? `Website: ${b.site}` : "", b.terms ? `Brand names: ${b.terms}` : "", b.rivals ? `Competitors (their logos must not appear): ${b.rivals}` : "", pics.total > pics.pages.length ? `The file has ${pics.total} pages; ${pics.pages.length} are shown.` : ""].filter(Boolean).join("\n");
+  const d = await api.fn("design-check", {pages:pics.pages, name:sh.name, client:sh.client, facts});
+  sh.design = {looked: d.looked || pics.pages.map(p=>p.page), total: pics.total, summary: d.summary || "", mode: d.mode};
+  if(d.mode !== "ai") return [];
+  return (d.findings||[]).map(f => ({sev:f.severity, tab:sh.name||"This file", where:`Page ${f.page}`, check:"X12", src:"ai", done:false, kind:"other", rows:[], problem:f.problem, fix:f.fix||"Fix it in the file."})); }
 // Any file Drive or the computer hands over: Word, PowerPoint or PDF. Returns null for anything else.
 async function anyDoc(bytes, title){ if(isPdf(bytes)){ const d = await pdfDoc(bytes, title); if(d && d.scanned) throw new Error(`This PDF has ${plural(d.pages,"page","pages")} but no text in it, so it is probably a scan. Open it in Google Docs (which reads the text from the images) and paste that link.`); return d; }
   return officeDoc(bytes, title); }
