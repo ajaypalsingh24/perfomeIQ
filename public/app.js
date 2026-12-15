@@ -442,7 +442,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
       <label>File name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog content, December"></label></div>
     <p class="small" id="clientHint" ${nearClient(sh.client)?"":"hidden"}>${clientHint(sh.client)}</p>
     <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Docs, Slides or Drive link" aria-label="Link to the file" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
-    <label class="drop" id="dropZone"><span><b>Or drop a file here</b>, or <u>choose one</u> from your computer</span><small>Excel, Word, PowerPoint, CSV or text</small><input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls,.docx,.pptx,.txt,.md,.doc,.ppt,.pdf"></label>
+    <label class="drop" id="dropZone"><span><b>Or drop a file here</b>, or <u>choose one</u> from your computer</span><small>Excel, Word, PowerPoint, PDF, CSV or text</small><input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls,.docx,.pptx,.txt,.md,.doc,.ppt,.pdf"></label>
     <p class="small muted" id="impStatus" role="status">A Google file must be shared as “Anyone with the link can view”, and so must the documents it links to.</p>
     <div class="row" style="justify-content:flex-start;gap:16px"><button type="button" class="link" data-act="togglePaste">${S.showPaste?"Hide the paste box":"Paste text or rows instead"}</button><button type="button" class="link" data-act="loadSample">Try a sample</button><a href="#guide" class="small">How it works</a></div>
     ${S.showPaste?`<label>Rows copied from a sheet (with the header row), or the text of any document<textarea id="impPaste"></textarea></label><div><button type="button" data-act="importPaste">Use this</button></div>`:""}
@@ -1104,7 +1104,7 @@ V.guide = () => `
     <dt>Repeat problem</dt><dd>The same check failed in three or more checks for one client. That points to a gap in the process, not one person's mistake.</dd>
     <dt>Your own checks</dt><dd>On <a href="#checks">Checklist</a>, add a rule in your own words. It runs on every file from then on.</dd></dl></div>
   <div class="card"><h2>A QC sheet of flags is checked differently</h2><p style="max-width:75ch">A sheet with a URL column and a Flag column lists problems your team found on a website. The tool opens each live page and tells you which flags are true. A wrong flag is marked “False flag” and can be removed in one click, before the client finds it.</p></div>
-  <div class="card"><h2>What it cannot do yet</h2><ul class="clean"><li>It does not read PDF files, or the old .doc and .ppt formats. Save those as .docx or .pptx.</li><li>It cannot see your Search Console or GA4, so it cannot confirm that a traffic number is the real one.</li><li>For a logo, it checks that an image is there, not that it is the right logo. For fonts, it counts how many are used.</li><li>A file opened by link can be up to 3 MB. Drop a larger file on the page instead.</li><li>A list with linked documents is checked 40 rows at a time.</li><li>Pages that build their content with JavaScript may not be readable.</li><li>It can be wrong. A person makes the final call on every problem.</li></ul></div>`;
+  <div class="card"><h2>What it cannot do yet</h2><ul class="clean"><li>It reads the text of PDF files, but not scanned PDFs that are only pictures. Open those in Google Docs first. The old .doc and .ppt formats are not read; save those as .docx or .pptx.</li><li>It cannot see your Search Console or GA4, so it cannot confirm that a traffic number is the real one.</li><li>For a logo, it checks that an image is there, not that it is the right logo. For fonts, it counts how many are used.</li><li>A file opened by link can be up to 3 MB. Drop a larger file on the page instead.</li><li>A list with linked documents is checked 40 rows at a time.</li><li>Pages that build their content with JavaScript may not be readable.</li><li>It can be wrong. A person makes the final call on every problem.</li></ul></div>`;
 
 /* ---------- data ---------- */
 const codeNum = c => Number(String(c).replace(/\D/g,"")) || 0;
@@ -2402,6 +2402,33 @@ async function officeDoc(bytes, title){ if(bytes[0] !== 0x50 || bytes[1] !== 0x4
   src.format = {kind: word ? "Word" : "PowerPoint", images: names.filter(n=>/^(word|ppt)\/media\//.test(n)).length, logo: word ? pic.test(xml(/^word\/header/)) : pic.test(xml(/^ppt\/slide(Masters|Layouts)\//)) || pic.test(z["ppt/slides/slide1.xml"] || ""),
     fonts: [...new Set(((word ? z["word/document.xml"] : xml(/^ppt\/slides\//)).match(word ? /w:ascii="[^"]+"/g : /typeface="[^"+][^"]*"/g) || []).map(m=>m.replace(/^[^"]*"|"$/g,"")))]};
   return src; }
+// A PDF as plain lines, with a "[Page n]" line where each page starts. Big type becomes a heading, so the checks can find sections.
+// pdf.js is loaded only when a PDF is opened. Fonts are never evaluated as code (isEvalSupported:false).
+let pdfjsReady = null;
+const loadPdfjs = () => pdfjsReady || (pdfjsReady = import(new URL("vendor/pdfjs/pdf.min.js", location.href).href).then(m => { m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.js", location.href).href; return m; }).catch(e => { pdfjsReady = null; throw e; }));
+const isPdf = bytes => bytes && bytes.length > 4 && bytes[0]===0x25 && bytes[1]===0x50 && bytes[2]===0x44 && bytes[3]===0x46;
+const PDF_PAGE_CAP = 80;
+async function pdfDoc(bytes, title){ if(!isPdf(bytes)) return null;
+  const lib = await loadPdfjs(), pdf = await lib.getDocument({data: bytes.slice(), isEvalSupported:false, disableFontFace:true}).promise;
+  const lines = [], pages = Math.min(pdf.numPages, PDF_PAGE_CAP), sizes = [], perPage = [];
+  for(let n = 1; n <= pages; n++){ const page = await pdf.getPage(n), tc = await page.getTextContent(), rows = [];
+    tc.items.forEach(it => { if(!it.str || !it.transform) return; const y = Math.round(it.transform[5]), h = Math.round(Math.hypot(it.transform[2], it.transform[3]) || it.height || 0);
+      let r = rows.find(r => Math.abs(r.y - y) <= Math.max(2, h*0.4)); if(!r){ r = {y, h, parts:[]}; rows.push(r); } r.h = Math.max(r.h, h); r.parts.push([it.transform[4], it.str]); });
+    rows.sort((a,b) => b.y - a.y).forEach(r => { r.text = r.parts.sort((a,b)=>a[0]-b[0]).map(p=>p[1]).join(" ").replace(/\s+/g," ").trim(); if(r.text) sizes.push(r.h); });
+    let links = []; try{ links = (await page.getAnnotations()).filter(a => a.subtype==="Link" && /^https?:/i.test(a.url||"")).map(a => a.url); }catch(e){ /* no links */ }
+    perPage.push({n, rows: rows.filter(r=>r.text), links}); }
+  const body = sizes.slice().sort((a,b)=>a-b)[Math.floor(sizes.length/2)] || 10;
+  perPage.forEach(pg => { lines.push(`[Page ${pg.n}]`);
+    pg.rows.forEach(r => { const big = r.h >= body*1.6 ? 2 : r.h >= body*1.25 ? 3 : 0; lines.push(big && r.text.length < 140 ? `H${big}: ${r.text}` : r.text); });
+    [...new Set(pg.links)].slice(0,40).forEach(u => lines.push(`Link: ${u}`)); });
+  const textLines = lines.filter(l => !/^\[Page \d+\]$/.test(l));
+  if(!textLines.length) return {scanned:true, pages:pdf.numPages};
+  const src = docSrc(title, lines.join("\n")); src.pdf = {pages: pdf.numPages, read: pages};
+  if(pdf.numPages > pages) src.truncated = true;
+  return src; }
+// Any file Drive or the computer hands over: Word, PowerPoint or PDF. Returns null for anything else.
+async function anyDoc(bytes, title){ if(isPdf(bytes)){ const d = await pdfDoc(bytes, title); if(d && d.scanned) throw new Error(`This PDF has ${plural(d.pages,"page","pages")} but no text in it, so it is probably a scan. Open it in Google Docs (which reads the text from the images) and paste that link.`); return d; }
+  return officeDoc(bytes, title); }
 // Many sheets spread one item over several rows: the title on the first row, more keywords and links on the rows under it.
 // This folds each such group into one row, so one blog is one item.
 function mergeBlocks(head, body){ const ti = head.findIndex(h=>/t+itle|ttile|topic|blog name/i.test(h) && !/meta|tag|check|count/i.test(h)), filled = body.filter(r=>r.some(Boolean)); if(ti < 0) return filled;
@@ -2452,7 +2479,7 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
     if(!/^https:\/\/(docs\.google\.com\/spreadsheets\/|drive\.google\.com\/)/i.test(link)){ // a Google Doc, Slides file or web page
       const gfile = (link.match(/^https:\/\/docs\.google\.com\/(?:document|presentation)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/)||[])[1], uploaded = gfile && /[?&]rtpof=true/.test(link);
       // A Word or PowerPoint file that was uploaded to Drive: take the file itself, so the logo and font checks can run.
-      const asFile = async () => { const x = await api.fn("fetch-sheet",{url:link}), o = await officeDoc(toBytes(x.base64), ""); if(!o) throw new Error("This file could not be read. Download it and drop it on this page instead."); setAny(o, {link}); if(!S.sheet.name && x.name) S.sheet.name = niceName(x.name); afterImport(); toast("File opened."); };
+      const asFile = async () => { const x = await api.fn("fetch-sheet",{url:link}), o = await anyDoc(toBytes(x.base64), ""); if(!o) throw new Error("This file could not be read. Download it and drop it on this page instead."); setAny(o, {link}); if(!S.sheet.name && x.name) S.sheet.name = niceName(x.name); afterImport(); toast("File opened."); };
       if(uploaded){ try{ await asFile(); return; }catch(e){ /* fall back to reading it as a Google file */ } }
       let d; try{ d = await api.fn("qc",{step:"read",url:link}); }catch(e){ if(gfile && !uploaded){ try{ await asFile(); return; }catch(e2){ /* show the first error */ } } throw e; }
       if(!d || !d.text) throw new Error("The server returned an unexpected reply.");
@@ -2465,8 +2492,7 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
     const fname = niceName(/\.csv$/i.test(data.name||"") && data.kind==="sheet" ? String(data.name).replace(/ - [^-]+\.csv$/i,"") : data.name), named = () => { if(!S.sheet.name && fname) S.sheet.name = fname; };
     const bytes = toBytes(data.base64);
     const base = (link.match(/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/[^/]+/)||[""])[0].replace(/\/u\/\d+/,"");
-    if(String.fromCharCode(...bytes.subarray(0,4)) === "%PDF") throw new Error("PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text.");
-    const office = /csv|text\/plain/i.test(data.contentType||"") ? null : await officeDoc(bytes, "");
+    const office = /csv|text\/plain/i.test(data.contentType||"") ? null : await anyDoc(bytes, "");
     if(office){ setAny(office, {link}); named(); afterImport(); toast("File opened."); return; }
     if(!/csv|text\/plain/i.test(data.contentType||"") && window.XLSX){ let tabs = []; try{ tabs = bookTabs(bytes, base); }catch(e){ /* not a workbook */ } if(tabs.length >= 3){ setBook(tabs, {link}); named(); render(); toast(`${tabs.length} tabs read.`); return; } }
     const aoa = /csv|text\/plain/i.test(data.contentType||"") ? textToAoa(new TextDecoder().decode(bytes)) : bytesToAoa(bytes, "", base);
@@ -2690,8 +2716,8 @@ document.addEventListener("change", ev => { const t = ev.target;
   else if(t.dataset && t.dataset.proc){ const [client,code] = t.dataset.proc.split("|"); S.proc[t.dataset.proc] = t.value; render();
     api.setProc({client_id:S.clientIds[client],check_code:code,status:t.value}).catch(fail); }
   else if(t.id==="impFile" && t.files && t.files[0]){ const f = t.files[0], base = niceName(f.name);
-    if(/\.(doc|ppt|pdf)$/i.test(f.name)){ setStatus("#impStatus",/pdf$/i.test(f.name) ? "PDF files cannot be read yet. Open the file in Google Docs and paste that link, or paste its text." : "This is the old Word or PowerPoint format. Save it as .docx or .pptx and upload it again."); t.value = ""; return; }
-    if(/\.(docx|pptx)$/i.test(f.name)){ f.arrayBuffer().then(b => officeDoc(new Uint8Array(b), base)).then(src => { if(!src){ setStatus("#impStatus","No text could be read from that file."); return; } setAny(src); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
+    if(/\.(doc|ppt)$/i.test(f.name)){ setStatus("#impStatus","This is the old Word or PowerPoint format. Save it as .docx or .pptx and upload it again."); t.value = ""; return; }
+    if(/\.(docx|pptx|pdf)$/i.test(f.name)){ if(/pdf$/i.test(f.name)) setStatus("#impStatus","Reading the PDF."); f.arrayBuffer().then(b => anyDoc(new Uint8Array(b), base)).then(src => { if(!src){ setStatus("#impStatus","No text could be read from that file."); return; } setStatus("#impStatus","");  setAny(src); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(e => setStatus("#impStatus", e && e.message && /scan|PDF/.test(e.message) ? e.message : "That file could not be read.")); return; }
     if(/\.(txt|md)$/i.test(f.name)){ f.text().then(txt => { setAny(docSrc(base, txt)); if(!S.sheet.name) S.sheet.name = base; afterImport(); }).catch(() => setStatus("#impStatus","That file could not be read.")); return; }
     if(/\.xls[xm]?$/i.test(f.name) && window.XLSX){ f.arrayBuffer().then(b => { const tabs = bookTabs(new Uint8Array(b), ""); if(tabs.length < 3) throw 0; setBook(tabs); if(!S.sheet.name) S.sheet.name = base; render(); toast(`${tabs.length} tabs read.`); })
       .catch(() => fileToAoa(f).then(aoa => { const err = importAoa(aoa); if(err) setStatus("#impStatus",err); else { if(!S.sheet.name) S.sheet.name = base; afterImport(); } }).catch(e => setStatus("#impStatus",e.message))); return; }

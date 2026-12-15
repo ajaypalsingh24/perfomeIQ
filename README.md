@@ -126,7 +126,7 @@ A client typed two ways ("go stop" and "goSTOPS") would split its history. The c
 
 ### What it does not do yet
 
-It reads Google Sheets, Docs and Slides, Excel, Word (.docx) and PowerPoint (.pptx) files, web pages and pasted text. It does not read PDF files, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
+It reads Google Sheets, Docs and Slides, Excel, Word (.docx), PowerPoint (.pptx) and PDF files, web pages and pasted text. It does not read scanned PDFs that are only pictures, does not look at logos, fonts or layout, does not recalculate formulas, and is not connected to Search Console or GA4 by API, so it cannot confirm that a reported number is the real one. Those parts of the QC checklist are ticked by people.
 
 ## Run it on your computer (localhost)
 
@@ -285,7 +285,7 @@ alter table public.clients add column if not exists profile text;
 - Pages that build their content with JavaScript return little HTML. The gate marks these "may render with JavaScript" and the AI answers "unsure" instead of guessing. A headless browser would fix this.
 - Search Console and GA4 are not connected by API. Sessions come from the sheet or from an uploaded Search Console export.
 - 40 rows per run, read 6 at a time. Rows that link to documents: 20 per run, one document at a time. Long documents: the first 14 parts.
-- PDF files are not read yet. Open them in Google Docs and use that link.
+- PDF files are read in the browser with pdf.js (first 80 pages). Scanned PDFs have no text to read: open them in Google Docs, which reads the text from the images, and use that link.
 - Layouts it understands without being told: one item spread over several rows (title on the first row, more keywords under it), "Link" text with the address behind it, links to another tab of the same workbook, and a link that jumps to one heading of a long Google Doc that holds many blogs (only that blog is read).
 - A file stored in Drive (not a Google Doc or Sheet) can be loaded as the main sheet, but cannot be opened when a row links to it.
 - Rows are reviewed one batch at a time, so a mismatch between two rows far apart (a total that does not add up across the sheet) can be missed.
