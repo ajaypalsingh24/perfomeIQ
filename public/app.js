@@ -15,6 +15,7 @@ const IC = {
 };
 const NAV = [["overview","Overview"],["gate","Check a deliverable"],["checks","Checks library"],["history","Client history"],["failures","Process failures"],["guide","How it works"]];
 const PROCFIX = {
+  X11:"Totals are typed in by hand, or a SUM formula stops short when rows are added. Use one SUM that covers the whole block, and add new rows inside it rather than under it.",
   X10:"The standard lives in a strategy doc nobody opens while writing. Put what every deliverable must contain on the client's own page, so the file is read against it before it goes rather than after the client notices.",
   X8:"A banned word keeps reaching the client because the ban lives in somebody's memory or an old email. Put the list on the client's own page in the tool, so every file is read against it and nobody has to remember.",
   X9:"A rival's name travels in from a competitor sheet, a template or a reference and nobody rereads the finished file. Keep the competitor list on the client, and read the flagged line before sending rather than after.",
@@ -697,6 +698,7 @@ const XC = {
   X1:{id:"X1",name:"A keyword is given to one page only",how:"The primary keyword of this page has not already been given to another page of the same client in an earlier file.",type:"rule",origin:"Core",on:true},
   X2:{id:"X2",name:"Every page named in the file opens",how:"Each address on the client's own site returns the page itself, not a 404 and not a redirect to somewhere else.",type:"rule",origin:"Core",on:true},
   X3:{id:"X3",name:"The page can be indexed",how:"No page the file is written for is set to noindex.",type:"rule",origin:"Core",on:true},
+  X11:{id:"X11",name:"Totals add up",how:"Every row labelled Total, Subtotal or Grand total equals the sum of the rows it covers, checked by code column by column.",type:"rule",origin:"Core",on:true},
   X10:{id:"X10",name:"The deliverable holds what this client's standard asks for",how:"Everything on the client's must-contain list is somewhere in the file, looked for literally.",type:"rule",origin:"Core",on:true},
   X8:{id:"X8",name:"No word the client has banned is used",how:"None of the words on this client's words-never-to-use list appears anywhere in the file.",type:"rule",origin:"Core",on:true},
   X9:{id:"X9",name:"No competitor is named by accident",how:"No company listed as a competitor of this client is named in the file, except in a competitor analysis, where naming them is the point.",type:"rule",origin:"Core",on:true},
@@ -1175,7 +1177,7 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
-  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh)); }
+  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
     try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
@@ -1368,7 +1370,7 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), ...wordProblems(sh), ...mustProblems(sh));
+  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), ...wordProblems(sh), ...mustProblems(sh), ...totalsProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
     try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){}
     try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
@@ -1591,6 +1593,37 @@ function sheetText(sh){ const out = [];
   (sh.rows || []).slice(0, 400).forEach(r => (r.cells || []).forEach(c => {
     const v = String(c == null ? "" : c).trim(); if(v) out.push(v); }));
   return out.join("\n").slice(0, 400000); }
+// Totals that do not add up. Rows labelled Total, Subtotal or Grand total are summed again from the rows above them,
+// column by column, by code rather than by the AI, so a total far from its rows is caught however long the sheet is.
+const TOTAL_ROW = /^(grand\s+total|sub\s*-?total|total|sum|overall|net\s+total)\b/i;
+const NOT_SUMMED = /%|rate|ctr|position|\bpos\b|avg|average|mean|rank|score|\bda\b|\bdr\b|\bkd\b|difficulty|year|date|month|week|\bid\b|^no\.?$|s\.?\s?no|^sr|^#|phone|pin ?code|zip|price per|cpc|per\b/i;
+function cellNum(v){ const t = String(v==null?"":v).trim(); if(!t || /\n/.test(t) || /%$/.test(t)) return null;
+  const m = t.replace(/^[^\d\-(]*?(?=[\d\-(])/,"").replace(/[\s,]/g,"").match(/^\(?(-?\d+(?:\.\d+)?)\)?([kKmM])?$/); if(!m) return null;
+  let n = Number(m[1]); if(/^\(/.test(t)) n = -n; if(m[2]) n *= /k/i.test(m[2]) ? 1e3 : 1e6; return Number.isFinite(n) ? n : null; }
+const fmtNum = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
+function totalsIn(head, body, tab, rowOf){ const F = [], label = r => r.slice(0,3).map(c=>String(c||"").trim()).find(c => c && cellNum(c) == null) || "";
+  const isTot = body.map(r => TOTAL_ROW.test(label(r)));
+  if(!isTot.some(Boolean)) return F;
+  head.forEach((h, c) => { if(NOT_SUMMED.test(h)) return;
+    const vals = body.map(r => cellNum(r[c])); if(vals.filter((v,i)=>v!=null && !isTot[i]).length < 2) return;
+    let from = 0;
+    body.forEach((r, i) => { if(!isTot[i]) return; const grand = /^grand/i.test(label(r)), reported = vals[i];
+      const start = grand ? 0 : from, rows = []; for(let j = start; j < i; j++) if(!isTot[j] && vals[j] != null) rows.push(vals[j]);
+      if(!grand) from = i + 1;
+      if(reported == null || rows.length < 2) return;
+      const sum = rows.reduce((a,b)=>a+b,0), diff = reported - sum;
+      if(Math.abs(diff) <= Math.max(0.5, Math.abs(sum)*0.005)) return;
+      F.push({sev:"Major", tab, where:`${rowOf(i)} · ${h || "column " + (c+1)}`, check:"X11", src:"rule", done:false, kind:"other", rows:[],
+        problem:`The “${label(r)}” row says ${h ? h + " is " : ""}${fmtNum(reported)}, but the ${rows.length} rows it covers add up to ${fmtNum(sum)}. It is ${diff > 0 ? "over" : "short"} by ${fmtNum(Math.abs(diff))}.`,
+        fix:`Recalculate this total from the rows above it (a SUM formula that covers every row), or fix the row that is wrong.`}); }); });
+  return F.slice(0, 12); }
+function totalsProblems(sh){ try{
+  if(sh.kind === "book") return (sh.tabs||[]).flatMap(t => { const aoa = t.aoa || [], filled = r => r.filter(c=>String(c||"").trim()).length, top = aoa.slice(0,8), most = Math.max(0, ...top.map(filled));
+    const hi = Math.max(0, top.findIndex(r => filled(r) >= Math.max(2, most*0.6)));
+    return totalsIn(aoa[hi] || [], aoa.slice(hi+1), t.name, i => `row ${hi + i + 2}`); });
+  const src = sh.src; if(!src || src.type !== "table") return [];
+  return totalsIn(src.head || [], src.body || [], sh.name || "This file", i => `Row ${i + 2}`);
+}catch(e){ return []; } }
 function mustProblems(sh){ const items = mustList(brandOf(sh.client).must); if(!items.length) return [];
   const text = sheetText(sh); if(!text) return [];
   return items.filter(w => !wordRe(w).test(text)).slice(0, 12).map(w => ({
@@ -2206,7 +2239,7 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
-    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh));
+    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh));
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });

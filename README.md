@@ -288,6 +288,6 @@ alter table public.clients add column if not exists profile text;
 - PDF files are read in the browser with pdf.js (first 80 pages). Scanned PDFs have no text to read: open them in Google Docs, which reads the text from the images, and use that link.
 - Layouts it understands without being told: one item spread over several rows (title on the first row, more keywords under it), "Link" text with the address behind it, links to another tab of the same workbook, and a link that jumps to one heading of a long Google Doc that holds many blogs (only that blog is read).
 - A file stored in Drive (not a Google Doc or Sheet) can be loaded as the main sheet, but cannot be opened when a row links to it.
-- Rows are reviewed one batch at a time, so a mismatch between two rows far apart (a total that does not add up across the sheet) can be missed.
+- Rows are reviewed one batch at a time, so the AI can miss a mismatch between two rows far apart. Totals are the exception: every row labelled Total, Subtotal or Grand total is summed again by code from the rows it covers (check X11), in every tab, however long the sheet is.
 - No password reset screen in the local version.
 
