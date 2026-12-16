@@ -2680,6 +2680,9 @@ function render(){
   if(!S.booted){ $("#root").innerHTML = `<p style="padding:24px" class="muted">Loading...</p>`; return; }
   if(!S.user){ $("#root").innerHTML = authView(); return; }
   const r = route(), pfOpen = processFailures().filter(p => (S.proc[p.key]||"Open") !== "Fixed").length;
+  // Drawing the page again (after a box saves, a toggle, a refresh) must not move the person: same page, same
+  // scroll, same box with the cursor where it was.
+  const keep = S.drawnRoute === r ? holdPlace() : null; S.drawnRoute = r;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
     <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
@@ -2693,10 +2696,25 @@ function render(){
       <main><div class="wrap">${S.error?`<div class="banner" role="alert"><span>${esc(S.error)}</span><button type="button" data-act="dismiss">Dismiss</button></div>`:""}
         ${S.recovery?`<form id="newPassForm" class="card noprint"><h2>Set a new password</h2><div class="grid g2"><label>New password (at least 8 characters)<input id="npPass" type="password" autocomplete="new-password" required minlength="8"></label><label>Type it again<input id="npPass2" type="password" autocomplete="new-password" required minlength="8"></label></div><div class="row"><span class="small" id="npMsg" role="alert" style="color:var(--crit)"></span><button class="primary" type="submit">Save the new password</button></div></form>`:""}
         ${empty?`<div class="card"><h2 style="font-size:24px">Welcome, ${esc(S.user.name.split(/\s+/)[0])}. <span class="hi">Nothing has been checked yet.</span></h2><p class="muted">Add anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report. The tool reads it in your own format, checks it and keeps the result here.</p><div><a href="#gate"><button class="primary" type="button">Check your first file</button></a></div></div>`:V[r]()}</div></main></div></div>`;
+  if(keep) putBack(keep);
   if(S.toReport && Date.now() < S.toReport) requestAnimationFrame(() => {
     const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); });
   saveDraft();
 }
+// Where the person is on the page: the scroll of the main pane and the window, and the box that has focus.
+function boxKey(el){ if(!el || el === document.body || !el.closest || !el.closest("#root")) return "";
+  if(el.id) return "#" + CSS.escape(el.id);
+  const d = el.dataset || {}, part = (k, v) => v == null ? "" : `[data-${k}="${CSS.escape(v)}"]`;
+  return d.act ? el.tagName.toLowerCase() + part("act", d.act) + part("id", d.id) + part("client", d.client) : ""; }
+function holdPlace(){ const m = document.querySelector("main"), a = document.activeElement, key = boxKey(a);
+  let sel = null; try{ if(a && typeof a.selectionStart === "number") sel = [a.selectionStart, a.selectionEnd]; }catch(e){ /* not a text box */ }
+  const typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|file|button|submit)$/i.test(a.type || "") ? a.value : null;
+  return {main: m ? m.scrollTop : 0, x: window.scrollX, y: window.scrollY, key, sel, typing}; }
+function putBack(k){ const m = document.querySelector("main"); if(m) m.scrollTop = k.main; window.scrollTo(k.x, k.y);
+  if(!k.key) return; const el = document.querySelector(k.key); if(!el || el.disabled) return;
+  // What the person was typing and had not saved yet is theirs: the box keeps it.
+  if(k.typing != null && "value" in el && el.value !== k.typing) el.value = k.typing;
+  try{ el.focus({preventScroll:true}); if(k.sel && typeof el.setSelectionRange === "function") el.setSelectionRange(k.sel[0], k.sel[1]); }catch(e){ /* some inputs have no selection */ } }
 function route(){ const h = location.hash.replace("#","").split("?")[0]; return V[h] ? h : V.today ? "today" : "gate"; }
 // Google sends the person back with the code in the address; take it, then clean the address.
 function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
