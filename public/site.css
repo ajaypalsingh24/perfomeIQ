@@ -173,7 +173,7 @@ footer .legal{grid-column:1/-1;border-top:1px solid var(--line);padding-top:20px
   .desk{margin:20px 8px 40px}
   .three,.split{grid-template-columns:1fr}
   .chain{grid-template-columns:1fr;gap:6px}.chain li::after{display:none}
-  .bento{grid-template-columns:1fr}.bento .w2,.bento .w3,.bento .w4{grid-column:auto}
+  .bento{grid-template-columns:1fr}.bento .w2,.bento .w3,.bento .w4,.bento .w6{grid-column:auto}
   footer .wrap{grid-template-columns:1fr 1fr}
   .compare{display:block;overflow-x:auto}
 }
@@ -346,3 +346,4 @@ body.home .menu{color:#fff;border-color:rgba(255,255,255,.2)}
 body.home .brand img{border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.22)}
 .stats{border-bottom:1px solid rgba(255,255,255,.06)}
 body.home .top nav.open{background:#0b0c12;border-bottom-color:rgba(255,255,255,.1)}
+.bento .w6{grid-column:span 6}

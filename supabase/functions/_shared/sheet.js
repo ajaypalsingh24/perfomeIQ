@@ -8,7 +8,8 @@ export const ID = /^[A-Za-z0-9_-]{20,}$/;
 const allowedHost = (h) => h === "docs.google.com" || h === "drive.google.com" || h === "drive.usercontent.google.com" || h.endsWith(".googleusercontent.com");
 
 // Microsoft: SharePoint and OneDrive for work, and personal OneDrive. Their downloads land on these hosts.
-const msHost = (h) => h.endsWith(".sharepoint.com") || h === "onedrive.live.com" || h === "api.onedrive.com" || h === "1drv.ms" || h.endsWith(".files.1drv.com") || h.endsWith(".livefilestore.com") || h.endsWith(".svc.ms");
+const msHost = (h) => h.endsWith(".sharepoint.com") || h === "onedrive.live.com" || h === "api.onedrive.com" || h === "1drv.ms" || h.endsWith(".files.1drv.com") || h.endsWith(".livefilestore.com") || h.endsWith(".svc.ms")
+  || h.endsWith(".microsoftpersonalcontent.com") || h === "my.microsoftpersonalcontent.com" || h.endsWith(".storage.live.com") || h === "d.docs.live.net" || h === "onedrive.com" || h.endsWith(".onedrive.com");
 const MS_LOGIN = /^(login\.microsoftonline\.com|login\.live\.com|login\.microsoft\.com)$/;
 const NOT_SHARED_MS = "Microsoft would not hand over this file because it needs a sign-in. In SharePoint or OneDrive, open Share, choose \"Anyone with the link can view\", copy that link and try again. If your organisation does not allow anyone-links, download the file and drop it on this page.";
 const b64url = (t) => btoa(unescape(encodeURIComponent(t))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
@@ -18,7 +19,15 @@ export function msSource(u) {
     if (/^\/(?::f:|sites\/[^/]+\/(?:Shared%20Documents|Shared Documents)\/?$)/i.test(u.pathname)) return { kind: "folder" };
     const d = new URL(u.toString()); d.searchParams.set("download", "1"); return { kind: "file", ms: true, url: d.toString() };
   }
-  if (u.hostname === "1drv.ms" || u.hostname === "onedrive.live.com") return { kind: "file", ms: true, url: `https://api.onedrive.com/v1.0/shares/u!${b64url(u.toString())}/root/content` };
+  if (u.hostname === "1drv.ms" || u.hostname === "onedrive.live.com" || u.hostname === "onedrive.com" || u.hostname === "www.onedrive.com") {
+    // New personal links (onedrive.live.com/:p:/g/personal/...?redeem=...) carry the original 1drv.ms link, base64, in "redeem".
+    let short = "";
+    try { const r = u.searchParams.get("redeem"); if (r) { const t = atob(r.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - r.length % 4) % 4)); if (/^https:\/\/1drv\.ms\//.test(t)) short = t; } } catch (e) { /* not base64 */ }
+    const share = (link) => `https://api.onedrive.com/v1.0/shares/u!${b64url(link)}/root/content`;
+    const direct = (link) => { const d = new URL(link); d.searchParams.set("download", "1"); return d.toString(); };
+    const tries = [...new Set([short && share(short), share(u.toString()), short && direct(short), direct(u.toString())].filter(Boolean))];
+    return { kind: "file", ms: true, url: tries[0], alt: tries.slice(1) };
+  }
   return null;
 }
 
@@ -117,7 +126,7 @@ export async function fetchSheet(body) {
   if (src.kind === "folder") return { status: 400, body: { error: "That link is a folder. Open the file inside it, copy that file's link, and paste it here." } };
   // Try the best address first, then the other ways Google can hand over the same file.
   let g = await googleGet(src.url, { ms: Boolean(src.ms) });
-  for (const next of src.alt || []) { if (g.ok || g.status === 413) break; const again = await googleGet(next); if (again.ok || again.status === 413) g = again; }
+  for (const next of src.alt || []) { if (g.ok || g.status === 413) break; const again = await googleGet(next, { ms: Boolean(src.ms) }); if (again.ok || again.status === 413) g = again; }
   if (!g.ok) return { status: g.status, body: { error: g.error } };
   return { status: 200, body: { base64: toBase64(g.bytes), contentType: g.contentType, kind: src.kind, name: g.name || "" } };
 }

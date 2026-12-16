@@ -50,7 +50,7 @@ FOOT = f"""</main>
 <footer><div class="wrap">
   <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
     <p class="muted" style="max-width:34ch;margin:12px 0 0">Quality control, sign-off and billing for SEO agency deliverables.</p></div>
-  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
+  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#reports">Reports and GSC audit</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
   <div><h4>Learn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/security">Security</a></li><li><a href="/about">About</a></li></ul></div>
   <div><h4>Get started</h4><ul><li><a href="{DEMO}">Live demo</a></li><li><a href="{SIGNIN}">Sign in</a></li></ul></div>
   <div class="legal"><span>&copy; {datetime.date.today().year} PerformIQ</span><span>The demo uses fictional clients and numbers.</span></div>
@@ -138,6 +138,7 @@ HOME = f"""
       <div class="ui"><svg class="spark" viewBox="0 0 220 70" aria-hidden="true"><polyline fill="none" stroke="#c7cad3" stroke-width="2" points="0,30 30,26 60,28 90,22 120,24 150,20"/><polyline fill="none" stroke="#c2261d" stroke-width="2.5" points="150,20 185,44 220,52"/><circle cx="220" cy="52" r="4" fill="#c2261d"/></svg><span class="small"><b>&minus;28%</b> on the week, 4 pages carry 86% of it</span></div></div>
     <div class="card w2"><h3>Today</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p></div>
     <div class="card w2"><h3>Ask PerformIQ</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p></div>
+    <div class="card w6"><h3>Reports that argue their case</h3><p>A performance report against targets, and a full Search Console audit with the evidence, the reason and the fix for every finding. PDF with charts, or Excel.</p></div>
   </div>
 </div></section>
 
@@ -189,7 +190,7 @@ HOME = f"""
 
 PRODUCT = f"""
 <section class="pagehead"><div class="wrap">
-  <h1>Six screens that share one set of facts.</h1>
+  <h1>Six screens and two reports that share one set of facts.</h1>
   <p class="lead">Each screen answers one question, and every number on it links back to where it came from: the scope, a QC run, a billing line or Search Console.</p>
 </div></section>
 <div class="wrap">
@@ -216,6 +217,12 @@ PRODUCT = f"""
     <ul><li><b>Explainable.</b> Every point names its source, so a score can be argued with.</li><li><b>One queue per role.</b> Leadership, account managers, SEO leads and finance see their own slice of the same list.</li><li><b>Ask in plain words.</b> &ldquo;What can we bill now?&rdquo; is answered from the data, with its source.</li></ul></div>
     <div class="panel"><div class="formula">100 <span class="m">&minus;15</span> clicks down 28% on the week<br><span class="m">&minus;10</span> retainer ready 15 days, not raised<br><span class="m">&minus;10</span> 2 KPIs below target<br>= <b>65</b>, watch</div></div></div>
 
+  <div class="feature" id="reports"><div class="text"><h2>Performance report and GSC audit</h2><p class="sub">Two reports from Search Console, each as a PDF with charts and as an Excel workbook, ready to send.</p>
+    <ul><li><b>Performance report.</b> Targets against what happened for overall, branded and non-branded search; the month on month in your own seven-tab format; what moved and what to do next.</li>
+      <li><b>GSC audit.</b> Sixteen months of data and Google's URL Inspection of the top pages: CTR gaps, striking distance, cannibalisation, content decay, questions, sitemaps, indexing and canonicals.</li>
+      <li><b>Every finding argued.</b> The evidence, why it matters, what to do, the clicks it is worth and the effort, then an action plan for this week, this month and this quarter.</li></ul></div>
+    <div class="panel"><div class="rowsui"><div><span><span class="t crit" style="font-size:12px;border-radius:99px;padding:1px 9px">Critical</span> 1 top page is not indexed</span></div><div><span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">High</span> 30 queries in striking distance</span></div><div><span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Opportunity</span> 30 page-one queries win too few clicks</span></div><div><span>Search health</span><b>75 / 100</b></div></div></div></div>
+
   <div class="feature" id="share"><div class="text"><h2>Client link and team alerts</h2><p class="sub">What leaves the agency is proof, not just a file.</p>
     <ul><li><b>A quality link for the client.</b> A read-only page with the checks the file passed and who signed it, signed so it cannot be edited, valid for 90 days.</li><li><b>Alerts where the team talks.</b> Slack, Microsoft Teams or Google Chat: a blocked file, the next person's turn to sign, an invoice ready, a traffic drop.</li></ul></div>
     <div class="panel"><div class="rowsui"><div><span>Self QC, Priya Nair</span><span class="t good" style="font-size:12px;border-radius:99px;padding:1px 9px">Signed</span></div><div><span>Technical and data QC, Rohan Mehta</span><span class="t good" style="font-size:12px;border-radius:99px;padding:1px 9px">Signed</span></div><div><span>Final business QC, Meera Nair</span><span class="t good" style="font-size:12px;border-radius:99px;padding:1px 9px">Signed</span></div></div></div></div>
@@ -233,7 +240,7 @@ RULES = [("A scope version is approved", "Builds each month's plan: every file w
   ("Search Console shows a drop", "Clicks down over 20% on the week and over 10% on last year, or a top-10 page down over 30%: raises an alert with the pages behind it", "SEO lead, account manager"),
   ("The month ends", "Shows contracted vs delivered vs billed; next month's plan is built from the scope in one click", "Account manager, leadership")]
 POINTS = [("Each file overdue", "12", "Month plan"), ("Each file blocked by a critical problem", "15", "QC run"), ("A billing line ready for more than 2 days, not raised", "10", "Billing line"),
-  ("Each KPI below its target, last 28 days", "5", "Search Console"), ("An open traffic-drop alert", "15", "Search Console"), ("A repeat problem: the same check failed 3 or more times", "5", "QC history")]
+  ("Each KPI below its monthly target (overall, branded or non-branded)", "5", "Search Console"), ("An open traffic-drop alert", "15", "Search Console"), ("A repeat problem: the same check failed 3 or more times", "5", "QC history")]
 
 HOW = f"""
 <section class="pagehead"><div class="wrap">
@@ -298,7 +305,7 @@ ABOUT = f"""
 """
 
 PAGES = [("index", "PerformIQ: QC, sign-off and billing for SEO agency deliverables", "PerformIQ checks every SEO deliverable against the live site, the brief and the brand, routes it through three sign-offs and turns signed-off work into invoices.", HOME),
-  ("product", "Product: file checks, deliverables, billing and SEO pulse | PerformIQ", "Six screens that share one set of facts: file checks, a deliverables board, billing lines, the SEO pulse, client health and Today.", PRODUCT),
+  ("product", "Product: file checks, deliverables, billing, SEO pulse and reports | PerformIQ", "Six screens and two reports that share one set of facts: file checks, a deliverables board, billing, the SEO pulse, client health, Today, a performance report and a GSC audit.", PRODUCT),
   ("how-it-works", "How it works: the rules and the health score | PerformIQ", "Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored.", HOW),
   ("security", "Security | PerformIQ", "Row-level security, read-only Google access, signed client links and a named person on every decision.", SECURITY),
   ("about", "About | PerformIQ", "Why PerformIQ exists: one chain for the file, the plan and the invoice in an SEO agency.", ABOUT)]
