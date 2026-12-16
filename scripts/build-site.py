@@ -110,6 +110,14 @@ HOME = f"""
   </div>
 </div></section>
 
+<section class="tight vidhome"><div class="wrap">
+  <h2>See it in 30 seconds.</h2>
+  <p class="sub">A file checked, a month planned, work billed, search explained and the day ranked, all in one place.</p>
+  <figure class="howvid"><video class="autoplay" controls muted loop playsinline preload="none" poster="/media/teaser.jpg" width="1280" height="720" aria-label="PerformIQ teaser video, 30 seconds, with captions on screen">
+    <source src="/media/teaser.mp4" type="video/mp4"></video>
+  <figcaption>Captions on screen, no sound. <a href="/how-it-works">Watch the full 81-second walkthrough</a>.</figcaption></figure>
+</div></section>
+
 <section class="ink"><div class="wrap">
   <h2>One chain, from the signed scope to the paid invoice.</h2>
   <p class="sub">Every screen reads from the same chain, so a number on one screen is never different on another.</p>

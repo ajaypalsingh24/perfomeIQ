@@ -6,3 +6,15 @@
   try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i);
     if (/^sb-.*-auth-token$/.test(k) || k === "vakil-token") { var a = document.querySelector("[data-signin]"); if (a) a.textContent = "Open PerformIQ"; break; } } } catch (e) { /* storage blocked */ }
 })();
+
+// Play the homepage teaser when it scrolls into view, unless the visitor prefers less motion.
+(function(){
+  var v=document.querySelector("video.autoplay"); if(!v||!("IntersectionObserver" in window)) return;
+  if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var user=false, auto=false;
+  v.addEventListener("pause",function(){ if(auto) auto=false; else user=true; });
+  new IntersectionObserver(function(es){ es.forEach(function(e){
+    if(user) return;
+    if(e.isIntersecting){ v.play().catch(function(){}); } else if(!v.paused){ auto=true; v.pause(); }
+  }); },{threshold:.5}).observe(v);
+})();
