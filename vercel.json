@@ -22,5 +22,6 @@
       "source": "/s/:token",
       "destination": "/api/share?t=:token"
     }
-  ]
+  ],
+  "cleanUrls": true
 }

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works: the rules and the health score | PerformIQ</title>
+<meta name="description" content="Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored.">
+<link rel="canonical" href="https://perfomeiq.vercel.app/how-it-works">
+<meta property="og:type" content="website"><meta property="og:site_name" content="PerformIQ"><meta property="og:title" content="How it works: the rules and the health score | PerformIQ">
+<meta property="og:description" content="Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored."><meta property="og:url" content="https://perfomeiq.vercel.app/how-it-works"><meta property="og:image" content="https://perfomeiq.vercel.app/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f6f8">
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<script>
+/* Sign-in, password-reset and Google links that land on the home page belong to the app. */
+(function(){var h=location.hash;if(/access_token=|type=recovery|error_description=|^#google\?/.test(h))location.replace("/app"+location.search+h);})();
+</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "PerformIQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://perfomeiq.vercel.app/", "description": "Quality control, sign-off and billing for SEO agency deliverables."}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="PerformIQ home"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+  <nav id="nav" aria-label="Main"><a href="/product">Product</a><a href="/how-it-works" aria-current="page">How it works</a><a href="/security">Security</a><a href="/about">About</a></nav>
+  <div class="act"><a class="btn" href="/app" data-signin>Sign in</a><a class="btn primary" href="/app?demo">Try the live demo</a></div>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+</div></header>
+<main id="main">
+
+<section class="pagehead"><div class="wrap">
+  <h1>How PerformIQ connects the month.</h1>
+  <p class="lead">Nine rules do all the connecting. Each one starts from something the tool already sees, so nobody has to remember to update anything.</p>
+</div></section>
+<section class="ink tight"><div class="wrap">
+  <ol class="chain" style="margin-top:0">
+    <li><h3>Scope</h3><p>Versions, with the change shown and an approval.</p></li><li><h3>Plan</h3><p>Files, owners, deadlines, billing lines, targets.</p></li>
+    <li><h3>Check</h3><p>Live pages, data, brief, brand and design.</p></li><li><h3>Sign off</h3><p>Maker, reviewer, project owner.</p></li><li><h3>Bill</h3><p>Ready, drafted, approved, raised, paid.</p></li></ol>
+</div></section>
+<section class="tight"><div class="wrap">
+  <h2>The rules</h2>
+  <table class="ptable"><thead><tr><th>When this happens</th><th>PerformIQ does this</th><th>Who hears about it</th></tr></thead><tbody>
+  <tr><td><b>A scope version is approved</b></td><td>Builds each month's plan: every file with an owner and a deadline, every billing line, every KPI target</td><td class='muted'>Account manager</td></tr><tr><td><b>A new scope version is drafted</b></td><td>Shows the change line by line, in files and fee; applies nothing until approved</td><td class='muted'>Account manager</td></tr><tr><td><b>A file is checked</b></td><td>Finds its line in the plan and moves it to In QC, Needs fix or In sign-off</td><td class='muted'>Maker</td></tr><tr><td><b>A file is 2 days from its deadline</b></td><td>Shows it on Today as due soon</td><td class='muted'>Maker</td></tr><tr><td><b>A deadline passes with no file</b></td><td>Marks it overdue and takes 12 points off client health</td><td class='muted'>Maker, project lead</td></tr><tr><td><b>A file gets its third sign-off</b></td><td>Marks it signed off; when every file of a billing line is signed off, the line is ready</td><td class='muted'>Finance, account manager</td></tr><tr><td><b>A billing line is ready</b></td><td>Puts it on Billing with its evidence; finance drafts, approves and raises the invoice</td><td class='muted'>Finance; the AM after 3 days, the finance head after 7</td></tr><tr><td><b>Search Console shows a drop</b></td><td>Clicks down over 20% on the week and over 10% on last year, or a top-10 page down over 30%: raises an alert with the pages behind it</td><td class='muted'>SEO lead, account manager</td></tr><tr><td><b>The month ends</b></td><td>Shows contracted vs delivered vs billed; next month's plan is built from the scope in one click</td><td class='muted'>Account manager, leadership</td></tr></tbody></table>
+  <p class="small muted" style="margin-top:12px">Three limits never bend: money, scope and anything sent to a client need a person; every alert shows its source; when the AI is unsure, the point goes to a person as &ldquo;Verify&rdquo;.</p>
+</div></section>
+<section class="tight"><div class="wrap">
+  <h2>How client health is scored</h2>
+  <p class="sub">Health starts at 100 and loses fixed points for six things the tool can prove. 85 and up is healthy, 60 to 84 is watch, below 60 is at risk. It never goes below 0.</p>
+  <table class="ptable"><thead><tr><th>Signal</th><th>Points</th><th>Where it comes from</th></tr></thead><tbody>
+  <tr><td>Each file overdue</td><td class='pts'>&minus;12</td><td class='muted'>Month plan</td></tr><tr><td>Each file blocked by a critical problem</td><td class='pts'>&minus;15</td><td class='muted'>QC run</td></tr><tr><td>A billing line ready for more than 2 days, not raised</td><td class='pts'>&minus;10</td><td class='muted'>Billing line</td></tr><tr><td>Each KPI below its target, last 28 days</td><td class='pts'>&minus;5</td><td class='muted'>Search Console</td></tr><tr><td>An open traffic-drop alert</td><td class='pts'>&minus;15</td><td class='muted'>Search Console</td></tr><tr><td>A repeat problem: the same check failed 3 or more times</td><td class='pts'>&minus;5</td><td class='muted'>QC history</td></tr></tbody></table>
+  <div class="split"><div class="card"><h3>ABC Technologies: 56, at risk</h3><p>Two files overdue (&minus;24), a Reddit invoice ready for 3 days and not raised (&minus;10), two KPIs below target (&minus;10).</p></div>
+    <div class="card"><h3>Global Tech: 65, watch</h3><p>Clicks down 28% on the week (&minus;15), a retainer invoice ready for 15 days (&minus;10), two KPIs below target (&minus;10).</p></div></div>
+  <p class="small muted" style="margin-top:12px">Both examples are from the demo's fictional sample month.</p>
+</div></section>
+<section class="ink closing"><div class="wrap">
+  <h2>See a month of agency work, checked end to end.</h2>
+  <p class="lead" style="margin:16px auto 0">The demo opens a sample month with four fictional clients. It runs in your browser: no sign-up, nothing to install.</p>
+  <div class="cta"><a class="btn big" href="/app?demo" style="background:var(--mark);border-color:var(--mark)">Try the live demo</a><a class="btn big" href="/how-it-works" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)">How it works</a></div>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+    <p class="muted" style="max-width:34ch;margin:12px 0 0">Quality control, sign-off and billing for SEO agency deliverables.</p></div>
+  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
+  <div><h4>Learn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/security">Security</a></li><li><a href="/about">About</a></li></ul></div>
+  <div><h4>Get started</h4><ul><li><a href="/app?demo">Live demo</a></li><li><a href="/app">Sign in</a></li></ul></div>
+  <div class="legal"><span>&copy; 2026 PerformIQ</span><span>The demo uses fictional clients and numbers.</span></div>
+</div></footer>
+<script src="/site.js" defer></script>
+</body>
+</html>

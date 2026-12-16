@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security | PerformIQ</title>
+<meta name="description" content="Row-level security, read-only Google access, signed client links and a named person on every decision.">
+<link rel="canonical" href="https://perfomeiq.vercel.app/security">
+<meta property="og:type" content="website"><meta property="og:site_name" content="PerformIQ"><meta property="og:title" content="Security | PerformIQ">
+<meta property="og:description" content="Row-level security, read-only Google access, signed client links and a named person on every decision."><meta property="og:url" content="https://perfomeiq.vercel.app/security"><meta property="og:image" content="https://perfomeiq.vercel.app/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f6f8">
+<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+<script>
+/* Sign-in, password-reset and Google links that land on the home page belong to the app. */
+(function(){var h=location.hash;if(/access_token=|type=recovery|error_description=|^#google\?/.test(h))location.replace("/app"+location.search+h);})();
+</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "PerformIQ", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "url": "https://perfomeiq.vercel.app/", "description": "Quality control, sign-off and billing for SEO agency deliverables."}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="PerformIQ home"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+  <nav id="nav" aria-label="Main"><a href="/product">Product</a><a href="/how-it-works">How it works</a><a href="/security" aria-current="page">Security</a><a href="/about">About</a></nav>
+  <div class="act"><a class="btn" href="/app" data-signin>Sign in</a><a class="btn primary" href="/app?demo">Try the live demo</a></div>
+  <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+</div></header>
+<main id="main">
+
+<section class="pagehead"><div class="wrap">
+  <h1>Your clients' work stays yours.</h1>
+  <p class="lead">PerformIQ is built so that the team can see everything it needs and nobody else can see anything.</p>
+</div></section>
+<div class="wrap"><div class="split" style="margin-top:0">
+  <div class="card"><h3>Sign-in for everything</h3><p>Every table in the database has row-level security: only people signed in to your workspace can read or write it. Visitors who are not signed in can reach nothing.</p></div>
+  <div class="card"><h3>Read-only Google access</h3><p>Search Console is read with the read-only scope, through each person's own Google account. The tool sees only the properties that person can already open.</p></div>
+  <div class="card"><h3>Secrets stay on the server</h3><p>The AI key, the Google client secret and the database service key live in the server's environment. None of them is ever sent to a browser.</p></div>
+  <div class="card"><h3>Client links that cannot be edited</h3><p>A quality link is signed: changing a single character breaks it. It shows only a file that is ready or approved, and it expires after 90 days.</p></div>
+  <div class="card"><h3>A person on every decision</h3><p>The AI reviews and drafts. Sending to a client, changing scope and every step with money need a named person, and the name is kept with the record.</p></div>
+  <div class="card"><h3>QC history that stays</h3><p>QC runs and their sign-offs have no delete policy in the database, so the record of who checked what stays intact.</p></div>
+</div></div>
+<section class="tight"><div class="wrap prose"><h2>Pages the checker opens</h2><p>To check a deliverable, PerformIQ opens the public pages named in it. It refuses local and private network addresses, including when a public page redirects into one.</p></div></section>
+<section class="ink closing"><div class="wrap">
+  <h2>See a month of agency work, checked end to end.</h2>
+  <p class="lead" style="margin:16px auto 0">The demo opens a sample month with four fictional clients. It runs in your browser: no sign-up, nothing to install.</p>
+  <div class="cta"><a class="btn big" href="/app?demo" style="background:var(--mark);border-color:var(--mark)">Try the live demo</a><a class="btn big" href="/how-it-works" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.3)">How it works</a></div>
+</div></section>
+</main>
+<footer><div class="wrap">
+  <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+    <p class="muted" style="max-width:34ch;margin:12px 0 0">Quality control, sign-off and billing for SEO agency deliverables.</p></div>
+  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
+  <div><h4>Learn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/security">Security</a></li><li><a href="/about">About</a></li></ul></div>
+  <div><h4>Get started</h4><ul><li><a href="/app?demo">Live demo</a></li><li><a href="/app">Sign in</a></li></ul></div>
+  <div class="legal"><span>&copy; 2026 PerformIQ</span><span>The demo uses fictional clients and numbers.</span></div>
+</div></footer>
+<script src="/site.js" defer></script>
+</body>
+</html>

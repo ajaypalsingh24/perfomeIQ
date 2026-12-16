@@ -978,7 +978,7 @@ const SIGN_SAY = {L1:"The person who made the file", L2:"A second person checks 
 // Team channel alerts. Sent from the server to the client's Slack, Teams or Google Chat webhook, if one is set.
 // A failed alert never stops the work: it shows once as a note.
 function teamAlert(client, title, lines){ const url = String(brandOf(client).alert || "").trim(); if(!url || api.kind === "demo") return Promise.resolve(false);
-  return api.fn("notify", {url, title, lines, link: location.origin + "/#history"}).then(() => true, e => { toast("The team channel alert was not sent: " + e.message); return false; }); }
+  return api.fn("notify", {url, title, lines, link: location.origin + "/app#history"}).then(() => true, e => { toast("The team channel alert was not sent: " + e.message); return false; }); }
 function openLeft(){ const o = {Critical:0, Major:0, Verify:0, Minor:0}; reportItems().filter(i=>!i.done).forEach(i => { if(o[i.sev] != null) o[i.sev]++; });
   return Object.entries(o).filter(([,n])=>n).map(([k,n]) => `${n} ${k==="Verify"?"to verify":k.toLowerCase()}`).join(", "); }
 function runAlert(){ const sh = S.sheet, d = decision(); if(d.state !== "blocked") return;

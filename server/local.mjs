@@ -187,7 +187,7 @@ async function api(req, res, url) {
     const q = new URL(req.url, "http://x").searchParams;
     const out = q.get("error") ? new URLSearchParams({ error: q.get("error") })
       : new URLSearchParams({ code: q.get("code") || "", state: q.get("state") || "" });
-    res.writeHead(302, { Location: `/#google?${out}`, "Cache-Control": "no-store" });
+    res.writeHead(302, { Location: `/app#google?${out}`, "Cache-Control": "no-store" });
     return res.end();
   }
 
@@ -278,6 +278,7 @@ http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     let rel = decodeURIComponent(url.pathname);
     if (rel.endsWith("/")) rel += "index.html";
+    if (!path.extname(rel)) rel += ".html";   // clean URLs, as on Vercel: /app, /product
     const file = path.normalize(path.join(WEB, rel));
     if (!file.startsWith(WEB + path.sep)) { res.writeHead(403); return res.end("Forbidden"); }
     fs.readFile(file, (err, buf) => {

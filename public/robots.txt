@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /app
+Disallow: /api/
+Disallow: /s/
+Sitemap: https://perfomeiq.vercel.app/sitemap.xml
