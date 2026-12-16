@@ -121,6 +121,7 @@ const TABLES = {
   invoices: ["client_id", "engagement_id", "deliverable_ids", "number", "amount", "currency", "issue_date", "due_date",
              "stage", "side", "current_owner", "last_action_at", "followups_sent", "note", "seeded"],
   activity: ["invoice_id", "actor", "action", "note", "at", "seeded"],
+  ops: ["client_id", "kind", "period", "data", "updated_by", "updated_at"],
 };
 const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
@@ -243,7 +244,7 @@ async function api(req, res, url) {
       const rows = table === "runs" ? db.runs.map(({ results, ...r }) => r) : db[table]; // results are large; not needed for lists
       return send(res, 200, rows);
     }
-    if (req.method === "POST") {
+    if (req.method === "POST" && !parts[3]) {
       const b = pick(await readBody(req), TABLES[table]);
       if (table === "clients") { b.name = String(b.name || "").trim(); if (!b.name) return send(res, 400, { error: "Client name is required." }); const ex = db.clients.find((c) => c.name === b.name); if (ex) return send(res, 200, ex); }
       if (table === "checks" && db.checks.some((c) => c.code === b.code)) return send(res, 409, { error: "A check with this code already exists." });

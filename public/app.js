@@ -2673,7 +2673,7 @@ function render(){
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
     <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
-      <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}</a>`).join("")}</nav>
+      <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}${n[0]==="today"&&window.opsBadge?(k=>k?`<span class="count">${k}</span>`:"")(window.opsBadge()):""}</a>`).join("")}</nav>
       <div class="railfoot">${lookPanel()}${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
       <div class="tools">${r==="overview"&&S.clients.length?`<select id="filter" aria-label="Client filter"><option value="all">All clients</option>${S.clients.map(c=>`<option ${S.filter===c?"selected":""}>${esc(c)}</option>`).join("")}</select>`:""}
@@ -2687,7 +2687,7 @@ function render(){
     const rp = $("#report"); if(rp && rp.scrollIntoView) rp.scrollIntoView({block:"start"}); });
   saveDraft();
 }
-function route(){ const h = location.hash.replace("#","").split("?")[0]; return V[h] ? h : "gate"; }
+function route(){ const h = location.hash.replace("#","").split("?")[0]; return V[h] ? h : V.today ? "today" : "gate"; }
 // Google sends the person back with the code in the address; take it, then clean the address.
 function googleHash(){ if(!/^#google\?/.test(location.hash)) return false;
   const q = new URLSearchParams(location.hash.slice(8));
@@ -2853,7 +2853,9 @@ function lookPanel(){ const l = getLook();
 applyLook();
 
 /* ---------- boot ---------- */
-(async function boot(){ const cfg = window.VAKIL_CONFIG = window.VAKIL_CONFIG || {};
+async function boot(){ const cfg = window.VAKIL_CONFIG = window.VAKIL_CONFIG || {};
+  // ?demo opens the preview: the sample month in this browser only, never the team's workspace.
+  if(/[?&]demo\b/.test(location.search)) cfg.BACKEND = "demo";
   try{
     if(!cfg.BACKEND){ // ask the server which backend this deployment uses
       let r = null, remote = null;
@@ -2870,7 +2872,9 @@ applyLook();
     const user = await api.session();
     if(user) await enter(user); else { S.booted = true; render(); }
   }catch(e){ $("#root").innerHTML = `<p style="padding:24px">The app could not start: ${esc(e.message)}</p>`; }
-})();
+}
+// Every script on the page (the 2.0 screens in ops.js among them) is in place before the app starts.
+if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
 // The list of all findings stays open once opened, and a file can be dropped anywhere on the check page.
 document.addEventListener("toggle", ev => { const t = ev.target; if(t && t.id === "allFind") S.allOpen = t.open; else if(t && t.id === "byRow") S.rowsOpen = t.open; }, true);

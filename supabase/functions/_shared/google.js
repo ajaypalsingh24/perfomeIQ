@@ -109,3 +109,26 @@ export async function googleStats(body, cfg) {
     return { status: 200, body: out };
   } catch (e) { return fail(e.message); }
 }
+
+// Clicks by page for two periods, for the SEO pulse: which pages carry a drop. Top 50 pages of each period.
+export async function googlePages(body, cfg) {
+  const refresh = str(body?.refresh_token, 4000), site = str(body?.site, 300);
+  const spans = Array.isArray(body?.spans) ? body.spans.slice(0, 2) : [];
+  if (!refresh) return fail("Not connected to Google.");
+  if (!site || spans.length !== 2 || !spans.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x?.start) && /^\d{4}-\d{2}-\d{2}$/.test(x?.end))) return fail("Give a site and two periods as YYYY-MM-DD.");
+  try {
+    const token = await access(refresh, cfg), out = [];
+    for (const sp of spans) {
+      const r = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
+        { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ startDate: sp.start, endDate: sp.end, type: "web", dimensions: ["page"], rowLimit: 50 }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error?.message || `Search Console refused the request (${r.status}).`);
+      out.push(Object.fromEntries((d.rows || []).map((x) => [x.keys[0], Number(x.clicks) || 0])));
+    }
+    const [now, before] = out, keys = [...new Set([...Object.keys(now), ...Object.keys(before)])];
+    const pages = keys.map((u) => ({ page: u.replace(/^https?:\/\/[^/]+/, "") || "/", now: now[u] || 0, before: before[u] || 0 }))
+      .sort((a, b) => (a.now - a.before) - (b.now - b.before)).slice(0, 25);
+    return { status: 200, body: { site, pages } };
+  } catch (e) { return fail(e.message); }
+}

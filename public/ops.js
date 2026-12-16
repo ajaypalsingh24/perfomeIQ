@@ -1,0 +1,397 @@
+// PerformIQ 2.0 screens: Today, Deliverables, Billing, SEO pulse, and the scope, plan and health panels on
+// the client page. The rules live in ops-core.js; this file reads the data, runs the rules and draws.
+// Loaded after app.js, so it can use app.js's state (S), helpers (esc, plural, fmtD) and screen table (V).
+(function () {
+  "use strict";
+  const O = window.OpsCore;
+  const ROLE_KEY = "piq-role";
+  const ROLES = [["all", "Everyone"], ["lead", "Leadership"], ["am", "Account manager"], ["seo", "SEO lead"], ["finance", "Finance"]];
+  const KPI_NAME = { clicks: "Clicks", impressions: "Impressions", ctr: "CTR", position: "Average position" };
+  const kpiShow = (k, v) => v == null ? "—" : k === "ctr" ? (v * 100).toFixed(1) + "%" : k === "position" ? Number(v).toFixed(1) : Math.round(v).toLocaleString("en-IN");
+  const MISSING_SQL = "The 2.0 table is not in this workspace yet. In Supabase → SQL Editor → New query, run supabase/migrations/2026-12-16-ops.sql once, then reload.";
+
+  /* ---------- navigation ---------- */
+  const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  Object.assign(IC, {
+    today: SVG('<path d="M4 12l5 5L20 6"/><path d="M4 6h8"/>'),
+    board: SVG('<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>'),
+    billing: SVG('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>'),
+    pulse: SVG('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
+  });
+  NAV.length = 0;
+  NAV.push(["#ws", "Workspace"], ["today"], ["history"], ["board"], ["gate"], ["#biz", "Business"], ["billing"], ["pulse"], ["failures"], ["overview"], ["#setup", "Setup"], ["checks"], ["guide"]);
+  Object.assign(TITLES, { today: "Today", board: "Deliverables", billing: "Billing", pulse: "SEO pulse", overview: "QC dashboard" });
+
+  /* ---------- data ---------- */
+  const rows = () => S.opsRows || [];
+  const per = () => S.opsPer || perNow();
+  const cid = (c) => S.clientIds[c];
+  const mine = (c, kind) => rows().filter((r) => r.client_id === cid(c) && r.kind === kind);
+  const role = () => { try { return localStorage.getItem(ROLE_KEY) || "all"; } catch (e) { return "all"; } };
+
+  const _loadAll = window.loadAll;
+  window.loadAll = async function () {
+    await _loadAll();
+    try { S.opsRows = await api.list("ops"); S.opsMissing = false; }
+    catch (e) { S.opsRows = []; S.opsMissing = /ops|relation|schema|Unknown table|not find/i.test(e.message || ""); }
+    await sync();
+  };
+
+  // The scope a month is built from: the newest approved version, else the "Owed every month" box on the client.
+  // A version approved mid-month starts next month, so this month keeps billing on the version it began with.
+  function scopes(c, period) {
+    period = period || per();
+    const vs = mine(c, "scope").map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => (a.version || 0) - (b.version || 0));
+    const ok = vs.filter((v) => v.status === "approved"), latest = ok[ok.length - 1] || null;
+    const approved = ok.filter((v) => !v.effective || v.effective <= period).pop() || latest;
+    const pending = vs.filter((v) => v.status === "draft" && (!latest || v.version > latest.version)).pop() || null;
+    if (approved) return { approved, pending, all: vs };
+    const parsed = O.parseScope(brandOf(c).scope);
+    if (!parsed.length) return { approved: null, pending, all: vs };
+    return { approved: { version: 0, fromProfile: true, status: "approved", items: parsed.map((i) => ({ name: i.name, count: i.count, files: O.defaultFiles(i.name, i.count), owner: "", line: "" })), lines: [] }, pending, all: vs };
+  }
+  const runById = (id) => S.runs.find((r) => r.id === id) || null;
+  function planOf(c, period) {
+    return mine(c, "plan").filter((r) => r.period === period).map((r) => { const run = runById(r.data.run_id);
+      return Object.assign({}, r.data, { id: r.id, client: c, run, status: O.itemStatus(r.data, run, today()) }); })
+      .sort((a, b) => String(a.due).localeCompare(String(b.due)) || String(a.name).localeCompare(String(b.name)));
+  }
+  const invoiceOf = (c, period, line) => { const r = mine(c, "invoice").find((x) => x.period === period && x.data.line === line); return r ? Object.assign({ id: r.id }, r.data) : null; };
+  const latestSnap = (c) => mine(c, "snap").map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => String(a.week).localeCompare(String(b.week))).pop() || null;
+  const targetsOf = (c) => { const r = mine(c, "kpi")[0]; return r ? r.data.targets || [] : []; };
+  const repeatsOf = (c) => processFailures().filter((p) => p.client === c && (S.proc[p.key] || "Open") !== "Fixed").length;
+
+  // Everything known about one client this month, with the rules applied.
+  function model(c, period) {
+    period = period || per();
+    const sc = scopes(c, period), items = planOf(c, period), snap = latestSnap(c);
+    const lines = ((sc.approved && sc.approved.lines) || []).map((l) => { const inv = invoiceOf(c, period, l.name);
+      return Object.assign({}, l, { invoice: inv }, O.lineState(l, items, inv, period, today(), sc.approved.approved_at || "")); });
+    const fresh = snap && O.days(snap.week, today()) <= 14;
+    const kpis = O.kpiCheck(targetsOf(c), fresh ? snap : null), drop = fresh ? O.dropCheck(snap) : null;
+    const setUp = Boolean(sc.approved || items.length || snap);
+    const h = O.health({ items, lines, kpis, drop, repeats: repeatsOf(c) });
+    const m = { name: c, am: cMeta(c).account_manager || "", currency: cMeta(c).currency || "INR", period, scope: sc, items, lines, snap, kpis, drop, health: h, setUp, pendingScope: sc.pending };
+    m.actions = setUp ? O.actions(m, today()) : [];
+    return m;
+  }
+  const models = () => S.clients.map((c) => model(c));
+
+  // Writes the tool makes by itself: a checked file finds its plan line, and a line that became ready gets its
+  // invoice row with the day it became ready, so "ready for 3 days" stays true after a reload.
+  let syncing = false;
+  async function sync() {
+    if (syncing || S.opsMissing || !S.user) return; syncing = true;
+    try {
+      const period = perNow();
+      for (const c of S.clients) {
+        const items = planOf(c, period); if (!items.length) continue;
+        const linked = new Set(rows().filter((r) => r.kind === "plan" && r.data.run_id).map((r) => r.data.run_id));
+        const fresh = runsFor(c).filter((r) => String(r.date).slice(0, 7) === period && !linked.has(r.id));
+        for (const run of fresh) {
+          const open = planOf(c, period).filter((i) => !i.run_id);
+          const hit = open.find((i) => i.name.toLowerCase() === run.name.trim().toLowerCase()) || O.matchItem(open, run.name);
+          if (hit) await saveOp(hit.id, Object.assign({}, rowData(hit.id), { run_id: run.id }));
+        }
+        const m = model(c, period);
+        for (const l of m.lines) if (l.state === "ready" && !l.invoice) {
+          const ap = m.scope.approved.approved_at || "", start = ap > `${period}-01` ? ap : `${period}-01`;
+          await addOp(c, "invoice", period, { line: l.name, amount: l.amount, stage: "ready", ready_at: l.rule === "signoff" ? today() : start });
+          if (l.rule === "signoff") { logEvent(c, `${l.name} is ready to bill: every file is signed off`, "bill");
+            teamAlert(c, `${c}: ${l.name} is ready to bill`, [`${O.money(l.amount, m.currency)}, all ${l.files} files signed off.`, "Finance can draft the invoice in PerformIQ → Billing."]); }
+        }
+      }
+    } catch (e) { /* the screens still show the rules; a failed write is tried again on the next load */ }
+    syncing = false;
+  }
+  const rowData = (id) => (rows().find((r) => r.id === id) || {}).data || {};
+  async function addOp(c, kind, period, data) {
+    const row = await api.insert("ops", { client_id: cid(c), kind, period, data, updated_by: S.user ? S.user.name : "" });
+    S.opsRows = rows().concat([row]); return row;
+  }
+  async function saveOp(id, data) {
+    const r = rows().find((x) => x.id === id); if (r) r.data = data;
+    await api.update("ops", id, { data, updated_by: S.user ? S.user.name : "", updated_at: new Date().toISOString() });
+  }
+  function logEvent(c, text, type) { addOp(c, "event", null, { text, by: S.user ? S.user.name : "", at: new Date().toISOString(), type }).catch(() => {}); }
+  const guard = async (fn) => { try { await fn(); } catch (e) { toast(S.opsMissing || /ops|relation|schema/i.test(e.message) ? MISSING_SQL : "Could not save: " + e.message); } render(); };
+
+  /* ---------- small parts ---------- */
+  const STATUS = { planned: ["neutral", "Planned"], due_soon: ["warn", "Due soon"], overdue: ["crit", "Overdue"], qc: ["info", "In QC"], fix: ["warn", "Needs fix"],
+    blocked: ["crit", "Blocked"], signoff: ["info", "In sign-off"], ready: ["good", "Signed off"], sent: ["good", "Sent"] };
+  const pill = (s) => { const [t, l] = STATUS[s] || ["neutral", s]; return `<span class="pill ${t}">${l}</span>`; };
+  const BAND_TONE = { Healthy: "good", Watch: "warn", "At risk": "crit" };
+  const LEVEL = { critical: ["crit", "Now"], high: ["warn", "Today"], medium: ["info", "This week"], low: ["neutral", "Heads up"] };
+  const ringTone = (b) => ({ Healthy: "pass", Watch: "fix", "At risk": "false_flag" })[b];
+  const LINE_STATE = { not_due: ["neutral", "Not due"], ready: ["warn", "Ready to bill"], draft: ["info", "Draft, with finance"], approved: ["info", "Approved"], raised: ["good", "Raised"], paid: ["good", "Paid"] };
+  const missingBanner = () => S.opsMissing ? `<div class="banner" role="alert"><span>${esc(MISSING_SQL)}</span></div>` : "";
+  const sample = () => api.kind === "demo" ? `<span class="pill neutral" title="Fictional clients and numbers">Sample data</span>` : "";
+  const monthPicker = (id) => { const opts = [O.nextPeriod(perNow())].concat(perList());
+    return `<label class="small" style="min-width:170px">Month<select id="${id}">${opts.map((p) => `<option value="${p}" ${p === per() ? "selected" : ""}>${esc(perName(p))}</option>`).join("")}</select></label>`; };
+  const tile = (l, n, s, tone) => `<div class="card tile"${tone ? ` data-tone="${tone}"` : ""}><span class="l">${esc(l)}</span><div class="row"><span class="n">${n}</span></div><span class="small muted">${s}</span></div>`;
+  const goBtn = (to, label, client) => `<button type="button" data-act="opsGo" data-id="${esc(to)}" data-client="${esc(client || "")}">${esc(label)}</button>`;
+
+  /* ---------- Today ---------- */
+  function askAnswer(q, ms) {
+    const t = String(q || "").toLowerCase(); if (!t.trim()) return "";
+    const list = (xs) => xs.length ? `<ul class="small" style="margin:6px 0 0;padding-left:18px">${xs.map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p class="small muted">Nothing right now.</p>`;
+    const src = (s) => `<p class="small muted" style="margin-top:6px">From: ${esc(s)}</p>`;
+    if (/risk|health|worst|churn/.test(t)) return `<b>Clients at risk or on watch</b>` + list(ms.filter((m) => m.setUp && m.health.band !== "Healthy").sort((a, b) => a.health.score - b.health.score).map((m) => `<b>${esc(m.name)}</b> ${m.health.score}: ${esc(m.health.reasons.map((r) => r.text).join("; ") || "no deductions")}`)) + src("client health rules");
+    if (/bill|invoice|money|raise|revenue/.test(t)) { const r = ms.flatMap((m) => m.lines.filter((l) => l.state === "ready").map((l) => ({ m, l })));
+      return `<b>Ready to bill and not raised: ${O.money(r.reduce((s, x) => s + x.l.amount, 0))}</b>` + list(r.map((x) => `${esc(x.m.name)}, ${esc(x.l.name)}: ${O.money(x.l.amount, x.m.currency)}${x.l.readyDays ? `, ready ${x.l.readyDays} days` : ""}`)) + src("billing lines and the month plan"); }
+    if (/overdue|late|behind|missed/.test(t)) return `<b>Overdue files</b>` + list(ms.flatMap((m) => m.items.filter((i) => i.status === "overdue").map((i) => `${esc(m.name)}: ${esc(i.name)}, due ${fmtD(i.due, true)}, ${esc(i.owner || "no owner")}`))) + src("month plan");
+    if (/traffic|drop|click|seo|search/.test(t)) return `<b>Traffic alerts</b>` + list(ms.filter((m) => m.drop).map((m) => `${esc(m.name)}: clicks ${m.drop.before.toLocaleString("en-IN")} → ${m.drop.now.toLocaleString("en-IN")} (${Math.round(m.drop.wow * 100)}%), ${m.drop.pages.length} pages carry ${Math.round(m.drop.share * 100)}% of it`)) + src("Search Console snapshot");
+    if (/sign|approv|waiting/.test(t)) return `<b>Waiting for sign-off</b>` + list(ms.flatMap((m) => m.items.filter((i) => i.status === "signoff").map((i) => `${esc(m.name)}: ${esc(i.name)} (${i.run && i.run.meta ? i.run.meta.s : 0} of 3 signed)`))) + src("QC runs");
+    if (/who|owner|person|workload|busy/.test(t)) { const by = {}; ms.forEach((m) => m.items.filter((i) => !O.DONE.has(i.status)).forEach((i) => { const k = i.owner || "No owner"; by[k] = by[k] || { n: 0, late: 0 }; by[k].n++; if (i.status === "overdue" || i.status === "blocked") by[k].late++; }));
+      return `<b>Open files by person</b>` + list(Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n} open${v.late ? `, ${v.late} overdue or blocked` : ""}`)) + src("month plan"); }
+    return `<p class="small muted">Try one of the questions under the box. Answers come from this workspace's own data, never a guess.</p>`;
+  }
+  const ASK = ["Which clients are at risk?", "What can we bill now?", "What is overdue?", "Which client lost traffic?", "What is waiting for sign-off?", "Who has the most open work?"];
+
+  V.today = () => {
+    const ms = models(), on = ms.filter((m) => m.setUp), r = role();
+    const acts = O.sortActions(on.flatMap((m) => m.actions)).filter((a) => r === "all" || r === "lead" || a.roles.includes(r));
+    const risk = on.filter((m) => m.health.band === "At risk").length, overdue = on.reduce((s, m) => s + m.items.filter((i) => i.status === "overdue").length, 0);
+    const ready = on.flatMap((m) => m.lines.filter((l) => l.state === "ready")), drops = on.filter((m) => m.drop).length;
+    const first = (S.user.name || "").split(/\s+/)[0];
+    const head = acts.length ? `${plural(acts.length, "thing needs", "things need")} a person today${acts.filter((a) => a.level === "critical").length ? `, ${acts.filter((a) => a.level === "critical").length} of them now` : ""}.` : on.length ? "Nothing needs a person right now." : "No client has a scope yet.";
+    return `${missingBanner()}
+    <div class="row" style="align-items:flex-end"><div class="stack" style="gap:2px"><h2 style="font-size:26px;margin:0">Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${esc(first)}. <span class="hi">${esc(head)}</span></h2>
+      <span class="small muted">${esc(perName(perNow()))} · every item below comes from a rule, with its source ${sample()}</span></div>
+      <label class="small" style="min-width:200px">View as<select id="opsRole">${ROLES.map(([k, l]) => `<option value="${k}" ${k === r ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    <div class="grid g4">
+      ${tile("Clients at risk", risk, on.length ? `of ${plural(on.length, "client", "clients")} with a scope` : "Add a scope on the Clients page")}
+      ${tile("Files overdue", overdue, overdue ? "Past the deadline, nothing submitted" : "Nothing late")}
+      ${tile("Ready to bill, not raised", O.money(ready.reduce((s, l) => s + l.amount, 0)), ready.length ? plural(ready.length, "billing line", "billing lines") : "Nothing waiting")}
+      ${tile("Traffic alerts", drops, drops ? "Clicks down on the week and the year" : "No drop this week")}</div>
+    <div class="card"><form id="askForm" class="linkrow" onsubmit="return false"><input id="askBox" list="askList" autocomplete="off" value="${esc(S.askQ || "")}" placeholder="Ask PerformIQ: which clients are at risk?" aria-label="Ask PerformIQ">
+      <datalist id="askList">${ASK.map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button class="primary" type="button" data-act="opsAsk">Ask</button></form>
+      <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">${ASK.map((q) => `<button type="button" class="chip" data-act="opsAskChip" data-id="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+      ${S.askQ ? `<div class="answer" role="status" style="margin-top:10px">${askAnswer(S.askQ, on)}</div>` : ""}</div>
+    <div class="card"><div class="row"><h2>Action queue</h2><span class="small muted">${r === "all" || r === "lead" ? "Everyone's" : esc(ROLES.find((x) => x[0] === r)[1]) + "'s"} items, worst first</span></div>
+      ${acts.length ? `<div class="scroll"><table class="queue"><thead><tr><th>When</th><th>Client</th><th>What</th><th>Owner</th><th>Source</th><th></th></tr></thead><tbody>
+        ${acts.map((a) => `<tr><td><span class="pill ${LEVEL[a.level][0]}">${LEVEL[a.level][1]}</span></td><td><b>${esc(a.client)}</b></td><td>${esc(a.text)}</td><td class="small">${esc(a.owner || "—")}</td><td class="small muted">${esc(a.src)}</td>
+          <td>${goBtn(a.to, { board: "Open board", billing: "Open billing", pulse: "Open pulse", history: "Open client" }[a.to], a.client)}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">${on.length ? "Clear. Nothing is late, blocked, unbilled or falling." : "Put each client's monthly scope on the Clients page. Today fills itself from it."}</p>`}</div>
+    <div class="card"><div class="row"><h2>Client health</h2><span class="small muted">100, minus fixed points for what the tool can prove</span></div>
+      <div class="stack" style="gap:0">${ms.slice().sort((a, b) => (a.setUp ? a.health.score : 999) - (b.setUp ? b.health.score : 999)).map((m) => `<div class="srcrow healthrow" style="cursor:default;align-items:center">
+        ${m.setUp ? scoreRing(m.health.score, ringTone(m.health.band), 54) : `<span class="ringnone" aria-hidden="true">—</span>`}
+        <span class="what"><span class="nm"><b>${esc(m.name)}</b> ${m.setUp ? `<span class="pill ${BAND_TONE[m.health.band]}">${m.health.band}</span>` : `<span class="pill neutral">No scope yet</span>`}</span>
+          <span class="small muted">${m.setUp ? esc(m.health.reasons.map((x) => `${x.text} (${x.pts})`).join(" · ") || "No deductions") : "Add what the client is owed each month to see its health."}</span></span>
+        ${goBtn("history", "Open", m.name)}</div>`).join("")}</div></div>`;
+  };
+
+  /* ---------- Deliverables board ---------- */
+  V.board = () => {
+    const period = per(), f = S.opsClient || "all", ms = S.clients.filter((c) => f === "all" || c === f).map((c) => model(c, period));
+    const items = ms.flatMap((m) => m.items), only = S.opsOnly;
+    const shown = only ? items.filter((i) => ["overdue", "blocked", "fix", "due_soon"].includes(i.status)) : items;
+    const canBuild = ms.filter((m) => !m.items.length && m.scope.approved);
+    const col = (k) => shown.filter((i) => O.columnOf(i.status) === k);
+    const card = (i) => { const runs = runsFor(i.client).filter((r) => String(r.date).slice(0, 7) === period && !items.some((x) => x.run_id === r.id));
+      return `<div class="kcard" data-status="${i.status}"><div class="row" style="gap:6px"><b>${esc(i.name)}</b>${pill(i.status)}</div>
+        <span class="small muted">${esc(i.client)} · ${esc(i.owner || "No owner")} · due ${esc(fmtD(i.due, true))}${i.line ? ` · ${esc(i.line)}` : ""}</span>
+        ${i.run ? `<span class="small">QC: <a href="#gate" data-act="opsOpenRun" data-id="${esc(i.run.id)}">${esc(i.run.name)}</a>${i.run.meta ? ` · ${i.run.meta.s} of 3 signed` : ""}</span>` : ""}
+        <div class="row" style="justify-content:flex-start;gap:6px">
+          ${!i.run && i.status !== "sent" ? `<button type="button" data-act="opsCheck" data-id="${esc(i.id)}">Check this file</button>${runs.length ? `<select data-act="opsLink" data-id="${esc(i.id)}" aria-label="Link a checked file"><option value="">Link a checked file…</option>${runs.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("")}</select>` : ""}` : ""}
+          ${i.status === "ready" ? `<button type="button" class="primary" data-act="opsSent" data-id="${esc(i.id)}">Mark as sent</button>` : ""}
+          ${i.status === "sent" ? `<button type="button" data-act="opsUnsent" data-id="${esc(i.id)}">Undo sent</button>` : ""}</div></div>`; };
+    const n = (k) => items.filter((i) => O.columnOf(i.status) === k).length;
+    return `${missingBanner()}
+    <div class="row" style="align-items:flex-end;justify-content:flex-start;gap:14px">${monthPicker("opsPer")}
+      <label class="small" style="min-width:220px">Client<select id="opsClient"><option value="all">All clients</option>${S.clients.map((c) => `<option ${c === f ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+      <label class="small toggle"><input type="checkbox" id="opsOnly" ${only ? "checked" : ""}> Only what needs attention</label>
+      ${canBuild.length ? `<button type="button" class="primary" data-act="opsBuildAll">Build ${esc(perName(period))} plan for ${plural(canBuild.length, "client", "clients")}</button>` : ""} ${sample()}</div>
+    <p class="small muted">${items.length ? `${items.length} files planned · ${n("sent") + n("ready")} delivered (${n("sent")} sent, ${n("ready")} signed off) · ${n("todo")} not submitted (${items.filter((i) => i.status === "overdue").length} overdue) · ${n("qc")} in QC · ${plural(n("fix"), "needs", "need").replace(/^\d+ /, n("fix") + " ")} a fix · ${n("signoff")} in sign-off` : "No plan for this month yet. A plan is built from the client's approved scope."}</p>
+    <div class="kanban">${O.COLUMNS.map(([k, label]) => `<section class="kcol" aria-label="${esc(label)}"><header><b>${esc(label)}</b><span class="count">${col(k).length}</span></header>${col(k).map(card).join("") || `<p class="small muted" style="padding:8px">Nothing here</p>`}</section>`).join("")}</div>`;
+  };
+
+  /* ---------- Billing ---------- */
+  V.billing = () => {
+    const period = per(), ms = S.clients.map((c) => model(c, period)).filter((m) => m.lines.length || m.items.length);
+    const all = ms.flatMap((m) => m.lines.map((l) => ({ m, l }))), sum = (f) => all.filter(f).reduce((s, x) => s + x.l.amount, 0);
+    const raised = sum((x) => x.l.state === "raised" || x.l.state === "paid"), ready = sum((x) => x.l.state === "ready" || x.l.state === "draft" || x.l.state === "approved"), notDue = sum((x) => x.l.state === "not_due");
+    const btn = (x) => { const id = `${esc(x.m.name)}|${esc(x.l.name)}`;
+      return { ready: `<button type="button" class="primary" data-act="opsInv" data-id="${id}" data-to="draft">Draft invoice</button>`,
+        draft: `<button type="button" class="primary" data-act="opsInv" data-id="${id}" data-to="approved">Finance approves</button>`,
+        approved: `<span class="linkrow" style="gap:6px"><input data-inv-no="${id}" placeholder="Invoice no." style="width:110px" aria-label="Invoice number"><button type="button" class="primary" data-act="opsInv" data-id="${id}" data-to="raised">Mark raised</button></span>`,
+        raised: `<button type="button" data-act="opsInv" data-id="${id}" data-to="paid">Mark paid</button>` }[x.l.state] || ""; };
+    const evidence = (x) => { const files = x.m.items.filter((i) => i.line === x.l.name);
+      return `<details class="small"><summary>Evidence</summary><p class="small">Scope v${x.m.scope.approved ? x.m.scope.approved.version : "?"}${x.m.scope.approved && x.m.scope.approved.approved_by ? `, approved by ${esc(x.m.scope.approved.approved_by)}` : ""}. ${x.l.rule === "signoff" ? "Billed when every file is signed off." : "Monthly retainer, billed on the 1st."}</p>
+        ${files.length ? `<ul style="margin:4px 0;padding-left:18px">${files.map((i) => `<li>${esc(i.name)}: ${STATUS[i.status][1]}${i.run ? `, QC “${esc(i.run.name)}”${i.run.meta ? `, ${i.run.meta.s} of 3 signed` : ""}` : ""}</li>`).join("")}</ul>` : ""}
+        ${x.l.invoice && x.l.invoice.number ? `<p>Invoice ${esc(x.l.invoice.number)}${x.l.invoice.raised_at ? ` raised ${esc(fmtD(String(x.l.invoice.raised_at).slice(0, 10), true))}` : ""}.</p>` : ""}</details>`; };
+    return `${missingBanner()}
+    <div class="row" style="align-items:flex-end;justify-content:flex-start;gap:14px">${monthPicker("opsPer")} ${sample()}</div>
+    <div class="grid g4">${tile("Expected this month", O.money(raised + ready + notDue), plural(all.length, "billing line", "billing lines"))}
+      ${tile("Raised", O.money(raised), `${all.filter((x) => x.l.state === "raised" || x.l.state === "paid").length} invoices`)}
+      ${tile("Ready, not raised", O.money(ready), all.filter((x) => x.l.state === "ready").map((x) => `${esc(x.m.name.split(" ")[0])} ${esc(x.l.name)} ${x.l.readyDays}d`).join(" · ") || "Nothing waiting")}
+      ${tile("Not due yet", O.money(notDue), "Files still being made")}</div>
+    <div class="card"><h2>Billing lines, ${esc(perName(period))}</h2>
+      ${all.length ? `<div class="scroll"><table><thead><tr><th>Client</th><th>Line</th><th>Amount</th><th>Bills when</th><th>Files</th><th>State</th><th>Chase</th><th></th></tr></thead><tbody>
+      ${all.sort((a, b) => ["ready", "draft", "approved", "not_due", "raised", "paid"].indexOf(a.l.state) - ["ready", "draft", "approved", "not_due", "raised", "paid"].indexOf(b.l.state) || b.l.readyDays - a.l.readyDays).map((x) => `<tr>
+        <td><b>${esc(x.m.name)}</b></td><td>${esc(x.l.name)}${evidence(x)}</td><td class="num">${O.money(x.l.amount, x.m.currency)}</td><td class="small">${x.l.rule === "signoff" ? "All files signed off" : "Monthly"}</td>
+        <td class="small">${x.l.files ? `${x.l.done} of ${x.l.files}` : "—"}</td>
+        <td><span class="pill ${LINE_STATE[x.l.state][0]}">${LINE_STATE[x.l.state][1]}</span>${x.l.state === "ready" && x.l.readyDays ? ` <span class="small ${x.l.readyDays > 2 ? "crit-t" : "muted"}">${x.l.readyDays} days</span>` : ""}</td>
+        <td class="small">${x.l.state === "ready" ? esc(O.chaseLadder(x.l.readyDays)) : ""}</td><td>${btn(x)}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="muted">No billing lines yet. Add them to a client's scope on the Clients page: each line is a service, its fee, and whether it bills monthly or when its files are signed off.</p>`}
+      <p class="small muted" style="margin-top:8px">Money always needs a person: the tool drafts and reminds, finance approves and raises.</p></div>
+    ${ms.length ? `<div class="card"><h2>Contracted vs delivered vs billed</h2><div class="scroll"><table><thead><tr><th>Client</th><th>Files contracted</th><th>Delivered</th><th>Still open</th><th>Fee</th><th>Billed</th></tr></thead><tbody>
+      ${ms.map((m) => { const d = m.items.filter((i) => O.DONE.has(i.status)).length, fee = m.lines.reduce((s, l) => s + l.amount, 0), billed = m.lines.filter((l) => l.state === "raised" || l.state === "paid").reduce((s, l) => s + l.amount, 0);
+        return `<tr><td><b>${esc(m.name)}</b></td><td>${m.items.length}</td><td>${d}</td><td>${m.items.length - d}</td><td class="num">${O.money(fee, m.currency)}</td><td class="num">${O.money(billed, m.currency)}</td></tr>`; }).join("")}</tbody></table></div></div>` : ""}`;
+  };
+
+  /* ---------- SEO pulse ---------- */
+  V.pulse = () => {
+    const ms = models().sort((a, b) => (b.drop ? 1 : 0) - (a.drop ? 1 : 0) || a.name.localeCompare(b.name));
+    const pct = (a, b) => b ? Math.round((a / b - 1) * 100) : null, sign = (n) => n == null ? "—" : `${n > 0 ? "+" : ""}${n}%`;
+    const card = (m) => { const s = m.snap, site = brandOf(m.name).site || "", tg = targetsOf(m.name), k = m.kpis;
+      return `<div class="card"${m.drop ? ' style="border-left:4px solid var(--crit)"' : ""}><div class="row"><h2>${esc(m.name)}</h2>
+        <span class="small muted">${s ? `Week to ${esc(fmtD(s.week, true))}, pulled by ${esc(s.pulled_by || "someone")}` : "Never pulled"}</span></div>
+        ${m.drop ? `<div class="alertbox"><b>${m.drop.kind === "site" ? `Clicks down ${Math.round(-m.drop.wow * 100)}% on the week: ${m.drop.before.toLocaleString("en-IN")} → ${m.drop.now.toLocaleString("en-IN")}` : `${esc(m.drop.page.page)} lost ${Math.round((1 - m.drop.page.now / m.drop.page.before) * 100)}% of its clicks`}</b>
+          ${m.drop.yoy != null ? `<span class="small">Also ${sign(Math.round(m.drop.yoy * 100))} on the same week last year, so it is not the season.</span>` : `<span class="small">No figure for last year, so the week alone decides.</span>`}
+          ${m.drop.pages.length ? `<span class="small">${m.drop.pages.length} pages carry ${Math.round(m.drop.share * 100)}% of the drop: ${m.drop.pages.map((p) => `${esc(p.page)} (${p.before} → ${p.now})`).join(", ")}.</span>` : ""}
+          <span class="small muted">The cause is not confirmed yet. Check these pages for ranking, indexing or tracking changes first.</span></div>` : ""}
+        ${s ? `<div class="grid g4" style="margin-top:8px">${["clicks", "impressions", "ctr", "position"].map((key) => { const w = s.d7 ? s.d7[key] : null, p = s.prev7 ? s.prev7[key] : null, t = k.find((x) => x.kpi === key);
+          return `<div class="mini"><span class="small muted">${KPI_NAME[key]}, last 28 days</span><b>${kpiShow(key, s.d28 ? s.d28[key] : null)}</b>
+            <span class="small">${t ? `Target ${kpiShow(key, t.target)} ${t.ok === false ? '<span class="pill crit">Below</span>' : t.ok ? '<span class="pill good">On target</span>' : ""}` : '<span class="muted">No target</span>'}</span>
+            ${key === "clicks" || key === "impressions" ? `<span class="small muted">Week ${sign(pct(w, p))}</span>` : ""}</div>`; }).join("")}</div>` : ""}
+        <details class="small" style="margin-top:8px"><summary>Targets</summary><div class="grid g4" style="margin-top:6px">${["clicks", "impressions", "ctr", "position"].map((key) => { const t = tg.find((x) => x.kpi === key);
+          return `<label>${KPI_NAME[key]}${key === "ctr" ? " (%)" : ""}<input type="number" step="any" min="0" data-act="opsTarget" data-client="${esc(m.name)}" data-id="${key}" value="${t ? (key === "ctr" ? +(t.target * 100).toFixed(2) : t.target) : ""}" placeholder="${key === "position" ? "12" : key === "ctr" ? "2.5" : "10000"}"></label>`; }).join("")}</div>
+          <span class="small muted">Clicks and impressions over 28 days. Position is on target when it is this number or better.</span></details>
+        <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button type="button" data-act="opsPull" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>Pull from Search Console</button>
+          <span class="small muted">${site ? esc(hostOf(site)) : "No website on the client page yet"}</span><span class="small" id="pull-${esc(cid(m.name))}" role="status"></span></div></div>`; };
+    return `${missingBanner()}
+    <p class="small muted" style="max-width:80ch">Each pull reads the last 7 full days from Search Console against the 7 before and the same week last year. A drop is raised when clicks fall more than 20% on the week and more than 10% on last year, or when one of the top 10 pages loses more than 30%. ${sample()}</p>
+    ${S.google || api.kind === "demo" ? "" : `<div class="banner"><span>Connect your Google account on the Clients page to pull Search Console.</span></div>`}
+    ${ms.map(card).join("")}`;
+  };
+  async function pull(c, btn) {
+    const st = document.getElementById("pull-" + cid(c)), say = (t) => { if (st) st.textContent = t; };
+    if (!S.google || !S.google.refresh_token) return say("Connect Google on the Clients page first.");
+    const host = hostOf(brandOf(c).site || ""); if (!host) return say("Put the website on the client page first.");
+    btn.disabled = true; say("Reading Search Console…");
+    try {
+      const { sites } = await api.fn("qc", { step: "googleSites", refresh_token: S.google.refresh_token });
+      const site = gscSite(sites || [], host); if (!site) throw new Error(`Your Google account cannot open ${host} in Search Console.`);
+      const span = (a, b) => ({ start: daysAgo(a), end: daysAgo(b) }), stats = (sp) => api.fn("qc", Object.assign({ step: "googleStats", refresh_token: S.google.refresh_token, site }, sp)).then((d) => d.overall);
+      const w = span(9, 3), p = span(16, 10), y = span(373, 367), m = span(30, 3);
+      const [d7, prev7, yoy7, d28] = [await stats(w), await stats(p), await stats(y).catch(() => null), await stats(m)];
+      const pg = await api.fn("qc", { step: "googlePages", refresh_token: S.google.refresh_token, site, spans: [w, p] }).catch(() => ({ pages: [] }));
+      const data = { week: w.end, site, d7, prev7, yoy7: yoy7 && yoy7.clicks ? yoy7 : null, d28, pages: pg.pages || [], pulled_by: S.user.name };
+      const old = mine(c, "snap").find((r) => r.period === perNow());
+      if (old) await saveOp(old.id, data); else await addOp(c, "snap", perNow(), data);
+      const dr = O.dropCheck(data);
+      if (dr) { logEvent(c, `Traffic drop: clicks ${dr.before} → ${dr.now}`, "drop");
+        teamAlert(c, `${c}: clicks down ${Math.round(-dr.wow * 100)}% on the week`, [`${dr.before.toLocaleString("en-IN")} → ${dr.now.toLocaleString("en-IN")} clicks, week to ${w.end}.`, dr.pages.length ? `${dr.pages.length} pages carry ${Math.round(dr.share * 100)}% of it: ${dr.pages.map((x) => x.page).join(", ")}` : ""].filter(Boolean)); }
+      render();
+    } catch (e) { btn.disabled = false; say(e.message); }
+  }
+
+  /* ---------- the client page: health, scope and month plan ---------- */
+  const fmtItems = (s) => (s.items || []).map((i) => [`${i.name} ${i.count}`, i.owner, i.line, i.files && i.files !== O.defaultFiles(i.name, i.count) ? `${i.files} files` : ""].filter(Boolean).join(" | ")).join("\n");
+  const fmtLines = (s) => (s.lines || []).map((l) => `${l.name} | ${l.amount} | ${l.rule === "signoff" ? "on sign-off" : "monthly"}`).join("\n");
+  function readScope(work, money) {
+    const items = String(work || "").split(/\n+/).map((l) => { const [head, ...rest] = l.split("|").map((x) => x.trim()); const p = O.parseScope(head)[0]; if (!p) return null;
+      const ft = rest.find((x) => /^\d+\s*files?$/i.test(x)), other = rest.filter((x) => x && x !== ft);
+      return { name: p.name, count: p.count, files: ft ? Number(ft.match(/\d+/)[0]) : O.defaultFiles(p.name, p.count), owner: other[0] || "", line: other[1] || "", due: 25 }; }).filter(Boolean);
+    const lines = String(money || "").split(/\n+/).map((l) => { const [name, amt, rule] = l.split("|").map((x) => (x || "").trim()); const amount = Number(String(amt || "").replace(/[^\d.]/g, ""));
+      return name && amount > 0 ? { name, amount, rule: /sign/i.test(rule || "") ? "signoff" : "monthly" } : null; }).filter(Boolean);
+    return { items, lines };
+  }
+  function healthCard(c) {
+    const m = model(c, perNow());
+    if (!m.setUp) return `<div class="card"><h2>${esc(c)}: health</h2><p class="small muted">No scope yet. Put what ${esc(c)} is owed each month in the scope below, and the plan, billing and health follow from it.</p></div>`;
+    const ev = mine(c, "event").map((r) => r.data).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 6);
+    return `<div class="card"><div class="row" style="justify-content:flex-start;gap:18px;align-items:center">${scoreRing(m.health.score, ringTone(m.health.band), 104)}
+      <div class="stack" style="gap:6px;flex:1;min-width:240px"><h2 style="margin:0">${esc(c)} <span class="pill ${BAND_TONE[m.health.band]}">${m.health.band}</span> ${sample()}</h2>
+        <div class="small"><span class="mono">100</span>${m.health.reasons.map((r) => ` <span class="mono crit-t">${r.pts}</span> ${esc(r.text)}`).join(" ·")} = <b class="mono">${m.health.score}</b></div>
+        <span class="small muted">85 and up healthy, 60 to 84 watch, below 60 at risk. Each point traces to the month plan, a QC run, a billing line or Search Console.</span></div></div>
+      ${ev.length ? `<details class="small" style="margin-top:8px"><summary>Timeline</summary><ul style="margin:6px 0;padding-left:18px">${ev.map((e) => `<li>${esc(fmtD(String(e.at).slice(0, 10), true))}: ${esc(e.text)}${e.by ? ` — ${esc(e.by)}` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
+  }
+  function scopeCard(c) {
+    const sc = scopes(c, O.nextPeriod(perNow())), a = sc.approved, p = sc.pending, d = p ? O.scopeDiff(a || {}, p) : null, cur = O.money, mny = cMeta(c).currency;
+    const table = (s) => `<div class="scroll"><table><thead><tr><th>Work</th><th>Each month</th><th>Files</th><th>Owner</th><th>Billing line</th></tr></thead><tbody>${(s.items || []).map((i) => `<tr><td><b>${esc(i.name)}</b></td><td>${i.count}</td><td>${i.files || O.defaultFiles(i.name, i.count)}</td><td class="small">${esc(i.owner || "Account manager")}</td><td class="small">${esc(i.line || "—")}</td></tr>`).join("")}</tbody></table></div>
+      ${(s.lines || []).length ? `<p class="small" style="margin-top:6px">${s.lines.map((l) => `<b>${esc(l.name)}</b> ${cur(l.amount, mny)} ${l.rule === "signoff" ? "on sign-off" : "monthly"}`).join(" · ")} = <b>${cur(s.lines.reduce((t, l) => t + l.amount, 0), mny)}</b> a month</p>` : `<p class="small muted">No billing lines yet, so Billing has nothing to track for this client.</p>`}`;
+    const ed = S.opsEdit === c, base = p || a || { items: [], lines: [] };
+    return `<div class="card"><div class="row"><h2>Scope${a ? (a.fromProfile ? ", from the client profile" : ` v${a.version}, approved${a.approved_by ? ` by ${esc(a.approved_by)}` : ""}`) : ""}</h2>
+      ${ed ? "" : `<button type="button" data-act="opsEditScope" data-id="${esc(c)}">${p ? "Edit the draft" : "New version"}</button>`}</div>
+      ${a ? table(a) : `<p class="small muted">No scope yet.</p>`}
+      ${p && !ed ? `<div class="alertbox info" style="margin-top:10px"><b>Draft v${p.version} is waiting for approval</b>${p.note ? `<span class="small">${esc(p.note)}</span>` : ""}
+        <span class="small">${d.changes.map((x) => `${esc(x.name)} ${x.from} → ${x.to} (${x.to > x.from ? "+" : ""}${x.to - x.from})`).join(" · ") || "Same work"} · Fee ${cur(d.feeFrom, mny)} → ${cur(d.feeTo, mny)}</span>
+        <span class="small muted">Nothing changes until it is approved. Approved, it builds plans from ${esc(perName(O.nextPeriod(perNow())))}.</span>
+        <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="opsApprove" data-id="${esc(c)}">Approve v${p.version}</button></div></div>` : ""}
+      ${ed ? `<div class="grid g2" style="margin-top:10px"><label>Work, one per line<textarea id="scWork" rows="6" placeholder="Blogs 10 | Priya Nair | SEO retainer&#10;Backlinks 20 | Rohan Mehta | SEO retainer&#10;Reddit posts 5 | Kabir Rao | Reddit">${esc(fmtItems(base))}</textarea>
+          <span class="small muted">What, how many a month | owner | billing line. Add “| 3 files” when the count arrives in fewer files.</span></label>
+        <label>Billing lines, one per line<textarea id="scMoney" rows="6" placeholder="SEO retainer | 70000 | monthly&#10;Reddit | 30000 | on sign-off">${esc(fmtLines(base))}</textarea>
+          <span class="small muted">Name | fee | monthly, or on sign-off when it bills once its files are signed off.</span></label>
+        <label style="grid-column:1/-1">What changed, and why<input id="scNote" maxlength="300" value="${esc(p ? p.note || "" : "")}" placeholder="Client asked for 5 more blogs from next month"></label></div>
+        <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="opsSaveScope" data-id="${esc(c)}">Save as draft</button><button type="button" data-act="opsCancelScope">Cancel</button></div>` : ""}</div>`;
+  }
+  function planCard(c) {
+    const period = per(), m = model(c, period), a = m.scope.approved;
+    return `<div class="card"><div class="row"><h2>${esc(perName(period))} plan</h2>${monthPicker("opsPer")}</div>
+      ${m.items.length ? `<div class="scroll"><table><thead><tr><th>File</th><th>Owner</th><th>Due</th><th>Status</th><th>QC</th></tr></thead><tbody>${m.items.map((i) => `<tr><td><b>${esc(i.name)}</b></td><td class="small">${esc(i.owner || "—")}</td><td class="small">${esc(fmtD(i.due, true))}</td><td>${pill(i.status)}</td><td class="small">${i.run ? esc(i.run.name) : "—"}</td></tr>`).join("")}</tbody></table></div>`
+        : a ? `<p class="small muted">No plan for ${esc(perName(period))} yet.</p><button type="button" class="primary" data-act="opsBuild" data-id="${esc(c)}">Build the ${esc(perName(period))} plan from scope v${a.version}</button>` : `<p class="small muted">Approve a scope first.</p>`}</div>`;
+  }
+  const _hub = window.hubHtml;
+  // On the client page: health first, then the scope and this month's plan, then the brand.
+  window.hubHtml = (c) => (c ? missingBanner() + healthCard(c) + scopeCard(c) + planCard(c) : "") + _hub(c);
+  window.scopeHtml = () => "";
+
+  async function buildPlan(c) {
+    const period = per(), sc = scopes(c, period); if (!sc.approved || planOf(c, period).length) return;
+    const plan = O.buildPlan(sc.approved, period, cMeta(c).account_manager || "", today());
+    for (const it of plan) await addOp(c, "plan", period, it);
+    logEvent(c, `${perName(period)} plan built: ${plural(plan.length, "file", "files")} from ${sc.approved.fromProfile ? "the client profile" : "scope v" + sc.approved.version}`, "plan");
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-act]"); if (!b || !/^ops/.test(b.dataset.act)) return;
+    const a = b.dataset.act, id = b.dataset.id;
+    if (a === "opsGo") { if (b.dataset.client) { S.histClient = b.dataset.client; S.opsClient = id === "board" ? b.dataset.client : S.opsClient; } location.hash = "#" + id; return; }
+    if (a === "opsAsk") { S.askQ = ($("#askBox") || {}).value || ""; render(); return; }
+    if (a === "opsAskChip") { S.askQ = id; render(); return; }
+    if (a === "opsBuild") { b.disabled = true; return guard(() => buildPlan(id)); }
+    if (a === "opsBuildAll") { b.disabled = true; return guard(async () => { for (const c of S.clients) await buildPlan(c); }); }
+    if (a === "opsSent") return guard(async () => { const d = rowData(id); await saveOp(id, Object.assign({}, d, { status: "sent", sent_at: today(), sent_by: S.user.name }));
+      const c = (rows().find((r) => r.id === id) || {}).client_id; const name = S.clients.find((x) => cid(x) === c); if (name) logEvent(name, `${d.name} sent to the client`, "sent"); await sync(); });
+    if (a === "opsUnsent") return guard(() => saveOp(id, Object.assign({}, rowData(id), { status: "planned", sent_at: "" })));
+    if (a === "opsCheck") { const d = rowData(id), r = rows().find((x) => x.id === id), c = S.clients.find((x) => cid(x) === r.client_id);
+      S.sheet = blankSheet(); S.sheet.client = c; S.sheet.name = d.name; location.hash = "#gate"; return; }
+    if (a === "opsOpenRun") { ev.preventDefault(); openRun(id, null).then(() => { location.hash = "#gate"; }); return; }
+    if (a === "opsInv") return guard(async () => { const [c, line] = id.split("|"), period = per(), m = model(c, period), l = m.lines.find((x) => x.name === line); if (!l) return;
+      const to = b.dataset.to, no = (document.querySelector(`[data-inv-no="${CSS.escape(id)}"]`) || {}).value || "";
+      if (to === "raised" && !no.trim()) { toast("Type the invoice number first."); return; }
+      const data = Object.assign({ line, amount: l.amount, ready_at: today() }, l.invoice || {}, { stage: to, [to + "_at"]: today(), [to + "_by"]: S.user.name }, to === "raised" ? { number: no.trim() } : {});
+      if (l.invoice) await saveOp(l.invoice.id, data); else await addOp(c, "invoice", period, data);
+      logEvent(c, { draft: `Invoice for ${line} drafted`, approved: `Invoice for ${line} approved by finance`, raised: `Invoice ${no.trim()} raised for ${line}`, paid: `Invoice for ${line} paid` }[to], "bill"); });
+    if (a === "opsEditScope") { S.opsEdit = id; render(); return; }
+    if (a === "opsCancelScope") { S.opsEdit = null; render(); return; }
+    if (a === "opsSaveScope") return guard(async () => { const s = readScope($("#scWork").value, $("#scMoney").value), sc = scopes(id);
+      if (!s.items.length) { toast("Write at least one line of work, like “Blogs 10”."); return; }
+      const data = Object.assign({ version: Math.max(0, ...sc.all.map((v) => v.version || 0)) + (sc.pending ? 0 : 1) || 1, status: "draft", note: $("#scNote").value.trim() }, s);
+      if (sc.pending) await saveOp(sc.pending.id, Object.assign({}, sc.pending, data, { version: sc.pending.version })); else await addOp(id, "scope", null, data);
+      S.opsEdit = null; logEvent(id, `Scope v${sc.pending ? sc.pending.version : data.version} drafted`, "scope"); });
+    if (a === "opsApprove") return guard(async () => { const p = scopes(id).pending; if (!p) return; const fromNow = !planOf(id, perNow()).length;
+      await saveOp(p.id, Object.assign({}, rowData(p.id), { status: "approved", approved_by: S.user.name, approved_at: today(), effective: fromNow ? perNow() : O.nextPeriod(perNow()) }));
+      logEvent(id, `Scope v${p.version} approved`, "scope"); });
+    if (a === "opsPull") { pull(id, b); return; }
+  });
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.id === "opsPer") { S.opsPer = t.value; render(); }
+    else if (t.id === "opsClient") { S.opsClient = t.value; render(); }
+    else if (t.id === "opsOnly") { S.opsOnly = t.checked; render(); }
+    else if (t.id === "opsRole") { try { localStorage.setItem(ROLE_KEY, t.value); } catch (e) { /* ignore */ } render(); }
+    else if (t.dataset && t.dataset.act === "opsLink" && t.value) guard(() => saveOp(t.dataset.id, Object.assign({}, rowData(t.dataset.id), { run_id: t.value })));
+    else if (t.dataset && t.dataset.act === "opsTarget") { const c = t.dataset.client, key = t.dataset.id, raw = t.value.trim(), v = raw === "" ? null : Number(raw) / (key === "ctr" ? 100 : 1);
+      guard(async () => { const r = mine(c, "kpi")[0], tg = (r ? r.data.targets || [] : []).filter((x) => x.kpi !== key).concat(v == null || isNaN(v) ? [] : [{ kpi: key, target: v }]);
+        if (r) await saveOp(r.id, { targets: tg }); else await addOp(c, "kpi", null, { targets: tg }); }); }
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target && ev.target.id === "askBox") { ev.preventDefault(); S.askQ = ev.target.value; render(); } });
+  window.addEventListener("hashchange", () => { if (/^#(today|board|billing)/.test(location.hash)) sync().then(() => { if (S.user) render(); }); });
+
+  window.opsBadge = () => { try { return models().filter((m) => m.setUp).flatMap((m) => m.actions).filter((a) => a.level === "critical").length; } catch (e) { return 0; } };
+  window.PerformIQOps = { model, models, scopes, sync, readScope };
+})();

@@ -546,3 +546,28 @@ a.btnlike:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 /* Repeat problems, by person */
 .person .num.big{font:650 24px var(--display);letter-spacing:-.03em}
 .person h2{margin:0}
+
+/* ---------- PerformIQ 2.0: Today, board, billing, pulse ---------- */
+.kanban{display:grid;grid-template-columns:repeat(6,minmax(210px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px;align-items:start}
+.kcol{background:var(--surface-2);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.kcol>header{display:flex;align-items:center;justify-content:space-between;padding:4px 6px;font-size:13.5px}
+.kcol>header .count{font-size:12px;font-weight:600;color:var(--muted);background:var(--surface);border-radius:99px;padding:0 8px}
+.kcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.kcard[data-status="overdue"],.kcard[data-status="blocked"]{border-left:3px solid var(--crit)}
+.kcard[data-status="fix"],.kcard[data-status="due_soon"]{border-left:3px solid var(--warn)}
+.kcard select,.kcard button{font-size:12.5px;padding:4px 9px}
+.kcard .row{flex-wrap:wrap}
+.chip{border-radius:99px;font-size:12.5px;padding:4px 11px;background:var(--surface-2);border:1px solid var(--line)}
+.answer{border-left:3px solid var(--accent);padding:6px 0 6px 12px}
+.alertbox{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--crit-soft);color:var(--ink)}
+.alertbox.info{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.mini{display:flex;flex-direction:column;gap:2px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.mini b{font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.crit-t{color:var(--crit)}
+.healthrow{gap:14px}
+.ringnone{width:54px;height:54px;display:inline-grid;place-items:center;border-radius:50%;border:2px dashed var(--line);color:var(--muted);flex:none}
+.toggle{display:inline-flex;align-items:center;gap:6px;flex-direction:row}
+.toggle input{width:auto}
+table.queue td{vertical-align:middle}
+@media (max-width:900px){.kanban{grid-template-columns:repeat(6,82vw)}}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}

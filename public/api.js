@@ -121,9 +121,11 @@
     "/blog/udaipur-lake-view-stays": { f: { C3: "Three broken images can be re-uploaded. Deleting the post is out of proportion." }, o: "Why delete a page when the images can be replaced?", e: "List the three broken image URLs. Recommend re-uploading them." },
   };
   function demo() {
-    const KEY = "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
+    const KEY = window.OpsDemo ? "performiq-preview-v3" : "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
     let db = null;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
+    if (!db && window.OpsDemo) { db = window.OpsDemo.seed(uid, now);
+      db.checks = DEMO_CHECKS.map(([code, name, how, type]) => ({ id: uid(), code, name, how, type, origin: "Core", active: true, created_at: now() })); }
     if (!db) {
       db = { user: null, clients: [], checks: [], runs: [], process_status: [] };
       db.checks = DEMO_CHECKS.map(([code, name, how, type]) => ({ id: uid(), code, name, how, type, origin: "Core", active: true, created_at: now() }));
@@ -171,9 +173,9 @@
       async signIn() { db.user = { id: "preview", email: "meera@preview.example", name: "Meera Nair", role: "SEO Lead" }; save(); return db.user; },
       async signOut() { db.user = null; save(); },
       async aiOn() { await ready; return Boolean(sampleFn); },
-      async list(t) { return JSON.parse(JSON.stringify(db[t])); },
+      async list(t) { return JSON.parse(JSON.stringify(db[t] || [])); },
       async getRun(id) { const r = db.runs.find((x) => x.id === id); return r ? Object.assign({}, r, { results: details.get(id) || null }) : null; },
-      async insert(t, o) { if (t === "clients") { const ex = db.clients.find((c) => c.name === o.name); if (ex) return ex; } const row = Object.assign({ id: uid(), created_at: now() }, o); if (t === "runs") { details.set(row.id, o.results || null); delete row.results; } db[t].push(row); save(); return row; },
+      async insert(t, o) { if (t === "clients") { const ex = db.clients.find((c) => c.name === o.name); if (ex) return ex; } db[t] = db[t] || []; const row = Object.assign({ id: uid(), created_at: now() }, o); if (t === "runs") { details.set(row.id, o.results || null); delete row.results; } db[t].push(row); save(); return row; },
       async update(t, id, o) { const r = db[t].find((x) => x.id === id); if (r) { const c = Object.assign({}, o); if (t === "runs" && c.results) details.set(id, c.results); delete c.results; Object.assign(r, c); save(); } return r; },
       async upsert(t, o) { db[t] = db[t] || []; const k = o.user_id ? "user_id" : "id";
         let r = db[t].find((x) => x[k] === o[k]); if (!r) db[t].push(r = Object.assign({}, o)); else Object.assign(r, o); save(); return r; },
