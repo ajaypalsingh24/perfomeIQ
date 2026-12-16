@@ -174,7 +174,7 @@
       ${tile("Clients at risk", risk, on.length ? `of ${plural(on.length, "client", "clients")} with a scope` : "Add a scope on the Clients page")}
       ${tile("Files overdue", overdue, overdue ? "Past the deadline, nothing submitted" : "Nothing late")}
       ${tile("Ready to bill, not raised", O.money(ready.reduce((s, l) => s + l.amount, 0)), ready.length ? plural(ready.length, "billing line", "billing lines") : "Nothing waiting")}
-      ${tile("Traffic alerts", drops, drops ? "Clicks down on the week and the year" : "No drop this week")}</div>
+      ${tile("Traffic alerts", drops, drops ? on.filter((m) => m.drop).map((m) => m.drop.kind === "site" ? `${esc(m.name)}: site clicks down` : `${esc(m.name)}: one top page down`).join(" \u00b7 ") : "No drop this week")}</div>
     <div class="card"><form id="askForm" class="linkrow" onsubmit="return false"><input id="askBox" list="askList" autocomplete="off" value="${esc(S.askQ || "")}" placeholder="Ask PerformIQ: which clients are at risk?" aria-label="Ask PerformIQ">
       <datalist id="askList">${ASK.map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button class="primary" type="button" data-act="opsAsk">Ask</button></form>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">${ASK.map((q) => `<button type="button" class="chip" data-act="opsAskChip" data-id="${esc(q)}">${esc(q)}</button>`).join("")}</div>
