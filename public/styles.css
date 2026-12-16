@@ -593,3 +593,23 @@ table.svc tr:not(.on) td:first-child{opacity:1}
 table.svc input:not([type=checkbox]),table.svc select{padding:6px 9px;font-size:14px}
 table.svc input[type=checkbox]{width:18px;height:18px}
 .audit{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px}
+
+/* phone layout for the app */
+@media (max-width:760px){
+  .rail{position:sticky;top:0;z-index:20;margin:0;flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px 8px;border-radius:0;border:0;border-bottom:1px solid var(--line);background:var(--bg);overflow:visible}
+  .rail nav{flex-direction:row;overflow-x:auto;gap:4px;margin:0 -12px;padding:0 12px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .rail nav::-webkit-scrollbar{display:none}
+  .rail nav .navsec{display:none}
+  .rail nav a{flex:0 0 auto;padding:8px 12px;font-size:14px;border-radius:999px}
+  .top{padding:14px 14px 6px;gap:8px}
+  .top h1{font-size:22px}
+  .top .tools{gap:6px}
+  .top .tools button{padding:7px 12px;font-size:13px}
+  main .wrap{padding-left:12px;padding-right:12px}
+  table.kpigrid,.kpigrid{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .card{padding:16px}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)} .app>*,.col{min-width:0}
+  .rail,.rail nav{min-width:0;max-width:100%}
+}
