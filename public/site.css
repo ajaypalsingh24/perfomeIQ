@@ -347,3 +347,8 @@ body.home .brand img{border-radius:9px;box-shadow:0 0 0 1px rgba(255,255,255,.22
 .stats{border-bottom:1px solid rgba(255,255,255,.06)}
 body.home .top nav.open{background:#0b0c12;border-bottom-color:rgba(255,255,255,.1)}
 .bento .w6{grid-column:span 6}
+
+section.tight.vidsec{padding-top:0}
+.howvid{margin:0;max-width:1040px}
+.howvid video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:16px;background:#16161a;box-shadow:0 24px 60px -24px rgba(0,0,0,.45)}
+.howvid figcaption{margin-top:12px;font-size:14px;color:var(--muted,#6b6b76);max-width:70ch}

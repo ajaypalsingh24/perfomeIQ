@@ -247,6 +247,11 @@ HOW = f"""
   <h1>How PerformIQ connects the month.</h1>
   <p class="lead">Nine rules do all the connecting. Each one starts from something the tool already sees, so nobody has to remember to update anything.</p>
 </div></section>
+<section class="tight vidsec"><div class="wrap">
+  <figure class="howvid"><video controls muted playsinline preload="none" poster="/media/how-it-works.jpg" width="1280" height="720" aria-label="PerformIQ walkthrough video, 81 seconds, with captions on screen">
+    <source src="/media/how-it-works.mp4" type="video/mp4"></video>
+  <figcaption>Watch the whole month in 81 seconds: scope, plan, file check, billing, targets, insights, the GSC audit and the Today list. Captions on screen, no sound.</figcaption></figure>
+</div></section>
 <section class="ink tight"><div class="wrap">
   <ol class="chain" style="margin-top:0">
     <li><h3>Scope</h3><p>Versions, with the change shown and an approval.</p></li><li><h3>Plan</h3><p>Files, owners, deadlines, billing lines, targets.</p></li>
