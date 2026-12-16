@@ -35,7 +35,7 @@ def head(slug, title, desc):
 </script>
 <script type="application/ld+json">{json.dumps(ld)}</script>
 </head>
-<body>
+<body class="{'home' if slug == 'index' else ''}">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="/" aria-label="PerformIQ home"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
@@ -71,29 +71,31 @@ CTA = f"""<section class="ink closing"><div class="wrap">
 </div></section>"""
 
 HOME = f"""
-<section class="hero"><div class="wrap grid">
-  <div>
-    <span class="eyebrow"><b>New</b> Month-on-month Search Console analysis, in your own format</span>
-    <h1>Nothing leaves your agency unchecked, unsigned or unbilled.</h1>
+<section class="hero2"><div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="gridlines" aria-hidden="true"></div>
+  <div class="wrap h2in">
+    <a class="eyebrow dark" href="/product#pulse"><b>New</b> Month-on-month Search Console analysis, in your own format <span aria-hidden="true">&rsaquo;</span></a>
+    <h1>Nothing leaves your agency <span class="grad">unchecked, unsigned or unbilled.</span></h1>
     <p class="lead">PerformIQ checks every SEO deliverable against the live site, the brief and the brand. It routes the file through three sign-offs and turns signed-off work into invoices, with every client's health on one screen.</p>
-    <div class="cta"><a class="btn primary big" href="{DEMO}">Try the live demo</a><a class="btn big" href="/how-it-works">See how it works</a></div>
-    <p class="note">The demo is a sample month with fictional clients. It runs in your browser.</p>
-    <div class="facts"><div><b>12</b><span>deliverable types it knows</span></div><div><b>3</b><span>sign-offs before a file goes out</span></div><div><b>6</b><span>signals behind client health</span></div><div><b>0</b><span>invoices sent without a person</span></div></div>
+    <div class="cta"><a class="btn glow big" href="{DEMO}">Try the live demo</a><a class="btn ghost big" href="/how-it-works">See how it works</a></div>
+    <p class="note">A sample month with fictional clients. Runs in your browser, no sign-up.</p>
   </div>
-  <div class="desk" aria-label="A keyword report with two problems marked by PerformIQ">
-    <div class="sheet"><div class="bar"><i></i><i></i><i></i><span>Global Tech, KPI report, December</span></div>
-      <table><thead><tr><th>Page</th><th>Clicks</th><th>Impressions</th><th>Position</th></tr></thead><tbody>
-        <tr><td>/blog/cloud-migration-guide</td><td class="n">500</td><td class="n">19,400</td><td class="n">8.1</td></tr>
-        <tr class="hit"><td>/services/managed-it</td><td class="n">450</td><td class="n">16,100</td><td class="n">6.4</td></tr>
-        <tr><td>/blog/zero-trust-checklist</td><td class="n">300</td><td class="n">12,800</td><td class="n">11.2</td></tr>
-        <tr><td>/pricing</td><td class="n">233</td><td class="n">7,900</td><td class="n">9.7</td></tr>
-        <tr class="hit"><td><b>Total</b></td><td class="n"><b>1,493</b></td><td class="n">56,200</td><td class="n">&nbsp;</td></tr>
-      </tbody></table></div>
-    <div class="stamp s1"><span class="t crit">Critical</span><b>The total is 10 out.</b><span class="muted">The rows add up to 1,483 clicks, not 1,493. Checked by code, column by column.</span></div>
-    <div class="stamp s2"><span class="t warn">Major</span><b>/services/managed-it redirects.</b><span class="muted">It goes to /it-services. Report the final address.</span></div>
-    <div class="verdict">{ring(56, "#ff6b5e")}<div><b>Fix these, then send.</b><br><span>2 problems caught before the client saw them</span></div></div>
+  <div class="wrap stage" aria-label="The PerformIQ Today screen with a QC finding, a billing line and a traffic alert">
+    <div class="window"><div class="wbar"><i></i><i></i><i></i><span>perfomeiq.vercel.app/app#today</span></div>
+      <div class="wbody"><aside class="wnav"><b class="wlogo"><img src="/brand/mark.svg" alt="" width="18" height="18">PerformIQ</b><span class="on">Today</span><span>Clients</span><span>Deliverables</span><span>Check a file</span><span>Billing</span><span>SEO pulse</span></aside>
+        <div class="wmain"><div class="whead">Good morning, Meera. <mark>8 things need a person today.</mark></div>
+          <div class="wtiles"><div class="dark"><small>Clients at risk</small><b>1</b></div><div><small>Files overdue</small><b>2</b></div><div><small>Ready to bill</small><b>&#8377;1,10,000</b></div><div><small>Traffic alerts</small><b>1</b></div></div>
+          <div class="wq"><div><em class="r">Now</em><b>ABC Technologies</b><span>Blogs 2 of 6 is 4 days overdue</span></div><div><em class="r">Now</em><b>Global Tech</b><span>Clicks fell 28% week on week</span></div><div><em class="r">Now</em><b>XYZ Solutions</b><span>Guest post 1 blocked by a critical problem</span></div><div><em class="y">Today</em><b>ABC Technologies</b><span>Reddit (&#8377;30,000) is ready to bill</span></div></div>
+          <div class="wh"><div>{ring(56, "#ff6b5e")}<span>ABC Technologies<br><small>At risk</small></span></div><div>{ring(65, "#ffb020")}<span>Global Tech<br><small>Watch</small></span></div><div>{ring(80, "#ffb020")}<span>XYZ Solutions<br><small>Watch</small></span></div><div>{ring(95, "#2fd07a")}<span>Northwind Retail<br><small>Healthy</small></span></div></div></div></div></div>
+    <div class="float f1"><span class="t crit">Critical</span><b>The total is 10 out.</b><span>Rows add up to 1,483 clicks, not 1,493.</span></div>
+    <div class="float f2"><span class="t good">Ready to bill</span><b>&#8377;30,000, Reddit</b><span>All 5 posts signed off. Finance has the evidence.</span></div>
+    <div class="float f3"><span class="t warn">SEO pulse</span><b>Clicks &minus;28% on the week</b><span>4 pages carry 86% of the drop.</span></div>
   </div>
-</div></section>
+  <div class="marquee" aria-hidden="true"><div>{"".join(f"<span>{x}</span>" for x in ["Totals add up","Every page opens","Canonical points at itself","Figures match Search Console","No banned words","No competitor named by accident","Schema is valid","Design and branding look right","A keyword is given to one page only","The page can be indexed","Nothing is missing from the brief"]*2)}</div></div>
+</section>
+
+<section class="tight stats"><div class="wrap"><div class="statrow">
+  <div><b>12</b><span>kinds of SEO deliverable, each with its own tests</span></div><div><b>3</b><span>sign-offs before a file reaches the client</span></div>
+  <div><b>6</b><span>provable signals behind every client's health</span></div><div><b>0</b><span>invoices or emails sent without a person</span></div></div></div></section>
 
 <section class="tight" style="padding-top:24px"><div class="wrap">
   <h2>Three ways an agency month goes wrong.</h2>
