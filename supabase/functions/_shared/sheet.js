@@ -7,6 +7,21 @@ const MAX_BYTES = 3_300_000; // the reply is sent as text, which makes it a thir
 export const ID = /^[A-Za-z0-9_-]{20,}$/;
 const allowedHost = (h) => h === "docs.google.com" || h === "drive.google.com" || h === "drive.usercontent.google.com" || h.endsWith(".googleusercontent.com");
 
+// Microsoft: SharePoint and OneDrive for work, and personal OneDrive. Their downloads land on these hosts.
+const msHost = (h) => h.endsWith(".sharepoint.com") || h === "onedrive.live.com" || h === "api.onedrive.com" || h === "1drv.ms" || h.endsWith(".files.1drv.com") || h.endsWith(".livefilestore.com") || h.endsWith(".svc.ms");
+const MS_LOGIN = /^(login\.microsoftonline\.com|login\.live\.com|login\.microsoft\.com)$/;
+const NOT_SHARED_MS = "Microsoft would not hand over this file because it needs a sign-in. In SharePoint or OneDrive, open Share, choose \"Anyone with the link can view\", copy that link and try again. If your organisation does not allow anyone-links, download the file and drop it on this page.";
+const b64url = (t) => btoa(unescape(encodeURIComponent(t))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+// A SharePoint or OneDrive sharing link, turned into the address that hands over the file itself.
+export function msSource(u) {
+  if (u.hostname.endsWith(".sharepoint.com")) {
+    if (/^\/(?::f:|sites\/[^/]+\/(?:Shared%20Documents|Shared Documents)\/?$)/i.test(u.pathname)) return { kind: "folder" };
+    const d = new URL(u.toString()); d.searchParams.set("download", "1"); return { kind: "file", ms: true, url: d.toString() };
+  }
+  if (u.hostname === "1drv.ms" || u.hostname === "onedrive.live.com") return { kind: "file", ms: true, url: `https://api.onedrive.com/v1.0/shares/u!${b64url(u.toString())}/root/content` };
+  return null;
+}
+
 const NOT_SHARED = "Google would not hand over this file because it is not shared by link. In Google, open Share, set General access to \"Anyone with the link\" as Viewer, then try again. Or download the file and drop it on this page.";
 
 // Turns a link a person copied from the browser into the address Google serves the file from.
@@ -14,6 +29,7 @@ export function sheetSource(raw, format) {
   let u;
   try { u = new URL(String(raw ?? "").trim()); } catch { return null; }
   if (u.protocol !== "https:") return null;
+  const ms = msSource(u); if (ms) return ms;
   if (u.hostname === "docs.google.com") {
     // A Word or PowerPoint file uploaded to Drive and opened in Docs or Slides, or a plain /file/ link.
     const f = u.pathname.match(/^\/(?:document|presentation|file)\/(?:u\/\d+\/)?d\/([^/]+)/);
@@ -56,8 +72,9 @@ function toBase64(bytes) {
 // Downloads one file from Google, following only redirects that stay on Google's own hosts.
 // Returns { ok: true, bytes, contentType } or { ok: false, status, error }.
 // html: true is for exports that are web pages by design (a Google Doc exported as HTML).
-export async function googleGet(start, { html = false } = {}) {
+export async function googleGet(start, { html = false, ms = false } = {}) {
   let url = start;
+  const who = ms ? "Microsoft" : "Google", okHost = ms ? msHost : allowedHost, wall = ms ? NOT_SHARED_MS : NOT_SHARED;
   try {
     for (let hop = 0; hop < 6; hop++) {
       const ctl = new AbortController();
@@ -68,26 +85,26 @@ export async function googleGet(start, { html = false } = {}) {
       if (r.status >= 300 && r.status < 400) {
         const loc = r.headers.get("location");
         try { await r.body?.cancel(); } catch { /* ignore */ }
-        if (!loc) return { ok: false, status: 502, error: "Google sent a redirect with no address." };
+        if (!loc) return { ok: false, status: 502, error: `${who} sent a redirect with no address.` };
         const next = new URL(loc, url);
-        if (next.hostname === "accounts.google.com") return { ok: false, status: 403, error: NOT_SHARED };
-        if (next.protocol !== "https:" || !allowedHost(next.hostname)) return { ok: false, status: 502, error: "Google sent the download somewhere unexpected, so it was not followed." };
+        if (next.hostname === "accounts.google.com" || MS_LOGIN.test(next.hostname) || /\/_layouts\/15\/(Authenticate|AccessDenied)/i.test(next.pathname)) return { ok: false, status: 403, error: wall };
+        if (next.protocol !== "https:" || !okHost(next.hostname)) return { ok: false, status: 502, error: `${who} sent the download somewhere unexpected, so it was not followed.` };
         url = next.toString();
         continue;
       }
-      if (r.status === 401 || r.status === 403) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 403, error: NOT_SHARED }; }
-      if (r.status === 404) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 404, error: "Google could not find that file. Check the link." }; }
-      if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 502, error: `Google returned an error (${r.status}). Try again in a minute.` }; }
+      if (r.status === 401 || r.status === 403) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 403, error: wall }; }
+      if (r.status === 404) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 404, error: `${who} could not find that file. Check the link.` }; }
+      if (!r.ok) { try { await r.body?.cancel(); } catch { /* ignore */ } return { ok: false, status: 502, error: `${who} returned an error (${r.status}). Try again in a minute.` }; }
       const contentType = r.headers.get("content-type") ?? "";
       const bytes = new Uint8Array(await r.arrayBuffer());
       if (bytes.length > MAX_BYTES) return { ok: false, status: 413, error: "That file is larger than 3 MB, which is too big to open by link. Download it and drop it on this page instead." };
       // A web page instead of a file means a sign-in wall or a warning page.
-      if (!html && /text\/html/i.test(contentType)) return { ok: false, status: 403, error: NOT_SHARED };
+      if (!html && /text\/html/i.test(contentType)) return { ok: false, status: 403, error: wall };
       return { ok: true, bytes, contentType, name: fileName(r.headers.get("content-disposition")) };
     }
-    return { ok: false, status: 502, error: "Google redirected too many times." };
+    return { ok: false, status: 502, error: `${who} redirected too many times.` };
   } catch (e) {
-    return { ok: false, status: 502, error: e && e.name === "AbortError" ? "Google took too long to answer. Try again." : "Could not reach Google: " + ((e && e.message) || "unknown error") };
+    return { ok: false, status: 502, error: e && e.name === "AbortError" ? `${who} took too long to answer. Try again.` : `Could not reach ${who}: ` + ((e && e.message) || "unknown error") };
   }
 }
 
@@ -96,10 +113,10 @@ export async function googleGet(start, { html = false } = {}) {
 // format "xlsx" asks Google Sheets for an Excel copy, which keeps the links behind linked text and chips.
 export async function fetchSheet(body) {
   const src = sheetSource(body?.url, body?.format);
-  if (!src) return { status: 400, body: { error: "That is not a Google Sheets or Google Drive file link. Copy the link from the browser's address bar while the sheet is open." } };
-  if (src.kind === "folder") return { status: 400, body: { error: "That link is a Drive folder. Open the file inside it, copy that file's link, and paste it here." } };
+  if (!src) return { status: 400, body: { error: "That is not a Google Sheets, Google Drive, SharePoint or OneDrive file link. Copy the link from Share, or from the browser's address bar while the file is open." } };
+  if (src.kind === "folder") return { status: 400, body: { error: "That link is a folder. Open the file inside it, copy that file's link, and paste it here." } };
   // Try the best address first, then the other ways Google can hand over the same file.
-  let g = await googleGet(src.url);
+  let g = await googleGet(src.url, { ms: Boolean(src.ms) });
   for (const next of src.alt || []) { if (g.ok || g.status === 413) break; const again = await googleGet(next); if (again.ok || again.status === 413) g = again; }
   if (!g.ok) return { status: g.status, body: { error: g.error } };
   return { status: 200, body: { base64: toBase64(g.bytes), contentType: g.contentType, kind: src.kind, name: g.name || "" } };

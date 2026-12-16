@@ -462,7 +462,7 @@ V.gate = () => { const sh = S.sheet, n = sh.rows.length, act = S.checks.filter(c
     <div class="grid g2"><label>Client<input id="impClient" data-sheet="client" value="${esc(sh.client)}" list="clientList" placeholder="Client name, for example goSTOPS" autocomplete="off"><datalist id="clientList">${S.clients.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></label>
       <label>File name<input id="impName" data-sheet="name" value="${esc(sh.name)}" placeholder="Blog content, December"></label></div>
     <p class="small" id="clientHint" ${nearClient(sh.client)?"":"hidden"}>${clientHint(sh.client)}</p>
-    <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Docs, Slides or Drive link" aria-label="Link to the file" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
+    <form id="linkForm" class="linkrow"><input id="impLink" type="url" inputmode="url" autocomplete="off" placeholder="Paste a Google Sheets, Docs, Slides, Drive, SharePoint or OneDrive link" aria-label="Link to the file" value="${esc(sh.link||"")}"><button class="primary" type="submit" id="linkBtn">Open it</button></form>
     <label class="drop" id="dropZone"><span><b>Or drop a file here</b>, or <u>choose one</u> from your computer</span><small>Excel, Word, PowerPoint, PDF, CSV or text</small><input class="vh" type="file" id="impFile" accept=".csv,.tsv,.xlsx,.xls,.docx,.pptx,.txt,.md,.doc,.ppt,.pdf"></label>
     <p class="small muted" id="impStatus" role="status">A Google file must be shared as “Anyone with the link can view”, and so must the documents it links to.</p>
     <div class="row" style="justify-content:flex-start;gap:16px"><button type="button" class="link" data-act="togglePaste">${S.showPaste?"Hide the paste box":"Paste text or rows instead"}</button><button type="button" class="link" data-act="loadSample">Try a sample</button><a href="#guide" class="small">How it works</a></div>
@@ -645,13 +645,21 @@ const ACCOUNT_FIELDS = [
   {k:"currency", label:"Currency", ph:"INR"}];
 // The standard usually already exists, as a strategy doc nobody opens while writing. This pulls its
 // words in rather than asking anyone to retype them, using the same reader the Check a file page uses.
+// A Word, PowerPoint, Excel or PDF file on SharePoint or OneDrive, read in the browser the same way a dropped file is.
+async function msText(url){ const x = await api.fn("fetch-sheet", {url}), bin = atob(x.base64), bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const o = await anyDoc(bytes, x.name || ""); if(o && o.text) return {text:o.text};
+  if(window.XLSX){ try{ const wb = XLSX.read(bytes, {type:"array"});
+    return {text: wb.SheetNames.map(n => n + "\n" + XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n\n")}; }catch(e){ /* not a workbook */ } }
+  throw new Error("This file could not be read. Download it and drop it on the Check a file page instead."); }
 async function briefLoad(btn){ const client = S.histClient, el = $("#briefLink"), url = el ? el.value.trim() : "";
   if(!client) return;
-  if(!/^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(url))
-    return setStatus("#hubStatus", "Paste the link to a Google Doc or Slides file. It must be shared as \u201cAnyone with the link can view\u201d.");
+  const MS = /^https:\/\/([a-z0-9-]+\.sharepoint\.com|1drv\.ms|onedrive\.live\.com)\//i.test(url);
+  if(!MS && !/^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(url))
+    return setStatus("#hubStatus", "Paste the link to a Google Doc or Slides file, or a Word, PowerPoint, Excel or PDF file on SharePoint or OneDrive. It must be shared as \u201cAnyone with the link can view\u201d.");
   if(btn){ btn.disabled = true; btn.textContent = "Reading\u2026"; }
   setStatus("#hubStatus", "Reading the document.");
-  try{ const d = await api.fn("qc", {step:"read", url});
+  try{ const d = MS ? await msText(url) : await api.fn("qc", {step:"read", url});
     const text = String((d && d.text) || "").trim();
     if(!text) throw new Error("Nothing could be read from that document.");
     const cut = text.length > 4000;
@@ -702,7 +710,7 @@ function hubHtml(c){ if(!c) return "";
     <div class="grid g2" style="margin-top:10px">${BRAND_FIELDS.map(f => field(f, b[f.k] || "", "brandSet")).join("")}</div>
     <form id="briefForm" class="linkrow" style="margin-top:4px" onsubmit="return false">
       <input id="briefLink" type="url" inputmode="url" autocomplete="off" value="${esc(b.briefLink||"")}"
-        placeholder="Or paste the strategy doc's link and read it in" aria-label="Link to the standard">
+        placeholder="Or paste the strategy doc's link: Google Docs, Slides, SharePoint or OneDrive" aria-label="Link to the standard">
       <button type="button" data-act="briefLoad">Load it</button></form>
     <p class="small muted">The document has to be shared as “Anyone with the link can view”. Its words are copied in here, so later edits to the document do not follow.</p>
     <h3 style="margin:16px 0 0">The account</h3>
@@ -1123,7 +1131,7 @@ V.guide = () => `
   <div class="card"><h2 style="font-size:24px">Before a file goes to the client, PerformIQ <span class="hi">checks it the way the client would.</span></h2>
     <p class="muted" style="max-width:70ch">Give it anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report, a tracker with many tabs. You do not say what it is and you do not need a template. The tool reads the file in your own layout, opens the documents and pages it links to, and tells you what a strict client would catch.</p></div>
   <div class="grid g3">
-    <div class="card"><span class="stepn">1</span><h3>Add the file</h3><p>On <a href="#gate">Check a file</a>, type the client name. Paste a Google link, or drop an Excel, Word or PowerPoint file. The tool tells you what it understood the file to be.</p></div>
+    <div class="card"><span class="stepn">1</span><h3>Add the file</h3><p>On <a href="#gate">Check a file</a>, type the client name. Paste a Google, SharePoint or OneDrive link, or drop an Excel, Word, PowerPoint or PDF file. The tool tells you what it understood the file to be.</p></div>
     <div class="card"><span class="stepn">2</span><h3>Run the QC</h3><p>Fixed rules check lengths, links, spelling, leftover text and the brand name. An AI reviewer then reads the work the way a strict client would, using everything saved about that client.</p></div>
     <div class="card"><span class="stepn">3</span><h3>Read the decision</h3><p>The top of the report says Blocked, Needs revision or Ready for sign-off, with a score and a count of problems. “Fix these first” lists the five most serious.</p></div>
     <div class="card"><span class="stepn">4</span><h3>Fix and check again</h3><p>Correct the file yourself, or download the corrected copy the tool builds. Mark problems resolved, or run the QC again. The report shows how the count changed from check to check.</p></div>
@@ -2585,7 +2593,7 @@ async function importLink(){ const input = $("#impLink"), btn = $("#linkBtn"), l
   btn.disabled = true; btn.textContent = "Opening..."; setStatus("#impStatus","Opening the link.");
   const toBytes = b64 => { const bin = atob(b64), out = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
   try{
-    if(!/^https:\/\/(docs\.google\.com\/spreadsheets\/|drive\.google\.com\/)/i.test(link)){ // a Google Doc, Slides file or web page
+    if(!/^https:\/\/(docs\.google\.com\/spreadsheets\/|drive\.google\.com\/|[a-z0-9-]+\.sharepoint\.com\/|1drv\.ms\/|onedrive\.live\.com\/)/i.test(link)){ // a Google Doc, Slides file or web page
       const gfile = (link.match(/^https:\/\/docs\.google\.com\/(?:document|presentation)\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/)||[])[1], uploaded = gfile && /[?&]rtpof=true/.test(link);
       // A Word or PowerPoint file that was uploaded to Drive: take the file itself, so the logo and font checks can run.
       const asFile = async () => { const x = await api.fn("fetch-sheet",{url:link}), o = await anyDoc(toBytes(x.base64), ""); if(!o) throw new Error("This file could not be read. Download it and drop it on this page instead."); setAny(o, {link}); if(!S.sheet.name && x.name) S.sheet.name = niceName(x.name); afterImport(); toast("File opened."); };
