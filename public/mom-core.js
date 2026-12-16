@@ -104,6 +104,8 @@
     if (ci != null && cc != null && ci > 20 && cc < -20) say("note", `Impressions ${sg(ci)} but CTR ${sg(cc)}: the site is showing for many more searches it does not win clicks on yet. That is new visibility, not lost demand.`);
     if (br && br[1].clicks) { const b = br[0].clicks - br[1].clicks, n = nb[0].clicks - nb[1].clicks;
       say(b < 0 ? "down" : "up", `Branded clicks ${sg(p(br[0].clicks, br[1].clicks))} (${b > 0 ? "+" : ""}${f(b)}); non-branded ${sg(p(nb[0].clicks, nb[1].clicks))} (${n > 0 ? "+" : ""}${f(n)}).${b < 0 && n > 0 ? " The fall is in branded search, which follows demand for the brand more than SEO work." : ""}`); }
+    const hidden = o[0].clicks - (br ? br[0].clicks : 0) - nb[0].clicks;
+    if (br && br[0].clicks && hidden > o[0].clicks * 0.05) say("note", `${f(hidden)} clicks (${Math.round(hidden / o[0].clicks * 100)}%) came from searches Google hides for privacy. They are in the overall figure but in neither branded nor non-branded, so those two do not add up to the total.`);
     const lost = m.pages.filter((r) => dClicks(r) < 0), top = lost.slice(0, 5), topLost = -top.reduce((s, r) => s + dClicks(r), 0), allLost = -lost.reduce((s, r) => s + dClicks(r), 0);
     const share = allLost ? Math.round(topLost / allLost * 100) : 0;
     if (top.length) say("down", `${share >= 100 ? `All the lost clicks are on ${top.length === 1 ? "one page" : top.length + " pages"}` : `${top.length} pages carry ${share}% of the clicks pages lost`}: ${top.map((r) => `${r.key.replace(/^https?:\/\/[^/]+/, "") || "/"} (${f(dClicks(r))})`).join(", ")}.`);

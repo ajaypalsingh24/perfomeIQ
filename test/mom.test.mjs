@@ -59,6 +59,8 @@ const ins = M.insights(m).map((x) => x.text);
 assert.ok(ins[0].startsWith("Clicks fell 1.7% month on month: 46,744 → 45,969 (-775)"), ins[0]);
 assert.ok(ins.some((t) => /Impressions \+91\.6% but CTR -48\.6%/.test(t)), "visibility up, CTR down is explained");
 assert.ok(ins.some((t) => /Branded clicks -4.2% \(-1,759\); non-branded \+19.9% \(\+984\)\. The fall is in branded search/.test(t)));
+assert.ok(!ins.some((t) => /hides for privacy/.test(t)), "branded + non-branded is the whole here");
+assert.ok(M.insights(Object.assign({}, m, { totals: Object.assign({}, m.totals, { branded: [row("", 26129, 0, 0, 0), row("", 29468, 0, 0, 0)], nonBranded: [row("", 6243, 0, 0, 0), row("", 5347, 0, 0, 0)] }) })).some((t) => /13,597 clicks \(30%\) came from searches Google hides/.test(t.text)));
 assert.ok(ins.some((t) => /Ranking slipped on \/stay\/home \(8\.8 → 10\.5\)/.test(t)));
 assert.ok(ins.some((t) => /Blog wins: \/blog\/best-winter-destinations-in-india\/ \(\+580\), \/blog\/snowfall-vaishno-devi-winter-guide\/ \(\+545\)/.test(t)));
 
