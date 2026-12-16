@@ -580,3 +580,11 @@ table.kpigrid input{min-width:90px}
 ul.insights{margin:4px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
 ul.insights li{padding:8px 12px;border-radius:10px;background:var(--surface-2);font-size:14px;border-left:3px solid var(--line)}
 ul.insights li.down{border-left-color:var(--crit)} ul.insights li.up{border-left-color:var(--good)} ul.insights li.note{border-left-color:var(--accent)}
+.scopeform{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+.importbox{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2)}
+.btn-like{display:inline-flex;align-items:center;cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:8px 14px;font-weight:600;font-size:14px;background:var(--surface)}
+table.svc td,table.svc th{padding:6px 8px;vertical-align:middle}
+table.svc tr:not(.on) td{opacity:.55}
+table.svc tr:not(.on) td:first-child{opacity:1}
+table.svc input:not([type=checkbox]),table.svc select{padding:6px 9px;font-size:14px}
+table.svc input[type=checkbox]{width:18px;height:18px}

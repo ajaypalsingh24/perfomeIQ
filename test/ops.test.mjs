@@ -97,3 +97,18 @@ assert.equal(acts[0].level, "critical"); assert.equal(acts[1].owner, "Account ma
 assert.equal(O.money(110000), "₹1,10,000");
 
 console.log("ops: all rules pass");
+
+// Reading a scope-of-work file: a table with quantities and fees, and a text SOW.
+assert.equal(O.serviceOf("Off-page link building"), "Backlinks"); assert.equal(O.serviceOf("Reddit Thread"), "Reddit threads"); assert.equal(O.serviceOf("GMB posting"), "Local SEO");
+const sow = O.scopeFromTable([["Gostop SOW, December"], [], ["S.No", "Deliverable", "Quantity per month", "Owner", "Fee (INR)"],
+  ["1", "Content Strategies", "7", "Priya Nair", ""], ["2", "Blog content creation", "7", "Priya Nair", "35,000"], ["3", "Backlinks", "30", "Rohan", "20,000"],
+  ["4", "Guest Post", "5", "Rohan", "15,000"], ["5", "Reddit Thread", "5", "Kabir", "10,000"], ["", "Total", "", "", "80,000"]]);
+assert.deepEqual(sow.items.map((i) => [i.name, i.count, i.owner]), [["Content strategies", 7, "Priya Nair"], ["Blogs", 7, "Priya Nair"], ["Backlinks", 30, "Rohan"], ["Guest posts", 5, "Rohan"], ["Reddit threads", 5, "Kabir"]]);
+assert.deepEqual(sow.lines.map((l) => [l.name, l.amount, l.rule]), [["Blogs", 35000, "signoff"], ["Backlinks", 20000, "monthly"], ["Guest posts", 15000, "signoff"], ["Reddit threads", 10000, "signoff"]]);
+const oneFee = O.scopeFromTable([["Service", "No. of deliverables"], ["Blogs", "10"], ["Technical SEO audit", "1"], ["Total fee", "₹70,000"]]);
+assert.deepEqual(oneFee.items.map((i) => [i.name, i.count]), [["Blogs", 10], ["Technical audit", 1]]);
+const txt = O.scopeFromText("Scope of work\nBlogs - 10 per month\nBacklinks: 20 links\nReddit threads x 5\nOur fee: Rs. 70,000 per month plus GST\nContract from 2026");
+assert.deepEqual(txt.items.map((i) => [i.name, i.count, i.line]), [["Blogs", 10, "Retainer"], ["Backlinks", 20, "Retainer"], ["Reddit threads", 5, "Retainer"]]);
+assert.deepEqual(txt.lines, [{ name: "Retainer", amount: 70000, rule: "monthly" }]);
+assert.equal(O.amountOf("1.2 lakh"), 120000); assert.equal(O.amountOf("$2k"), 2000);
+console.log("scope import: all rules pass");

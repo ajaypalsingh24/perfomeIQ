@@ -407,12 +407,74 @@
         <span class="small">${d.changes.map((x) => `${esc(x.name)} ${x.from} → ${x.to} (${x.to > x.from ? "+" : ""}${x.to - x.from})`).join(" · ") || "Same work"} · Fee ${cur(d.feeFrom, mny)} → ${cur(d.feeTo, mny)}</span>
         <span class="small muted">Nothing changes until it is approved. Approved, it applies from ${esc(perName(planOf(c, perNow()).length ? O.nextPeriod(perNow()) : perNow()))}${planOf(c, perNow()).length ? `, because ${esc(perName(perNow()))} already has its plan` : ""}.</span>
         <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="opsApprove" data-id="${esc(c)}">Approve v${p.version}</button></div></div>` : ""}
-      ${ed ? `<div class="grid g2" style="margin-top:10px"><label>Work, one per line<textarea id="scWork" rows="6" placeholder="Blogs 10 | Priya Nair | SEO retainer&#10;Backlinks 20 | Rohan Mehta | SEO retainer&#10;Reddit posts 5 | Kabir Rao | Reddit">${esc(fmtItems(base))}</textarea>
-          <span class="small muted">What, how many a month | owner | billing line. Add “| 3 files” when the count arrives in fewer files.</span></label>
-        <label>Billing lines, one per line<textarea id="scMoney" rows="6" placeholder="SEO retainer | 70000 | monthly&#10;Reddit | 30000 | on sign-off">${esc(fmtLines(base))}</textarea>
-          <span class="small muted">Name | fee | monthly, or on sign-off when it bills once its files are signed off.</span></label>
-        <label style="grid-column:1/-1">What changed, and why<input id="scNote" maxlength="300" value="${esc(p ? p.note || "" : "")}" placeholder="Client asked for 5 more blogs from next month"></label></div>
-        <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="opsSaveScope" data-id="${esc(c)}">Save as draft</button><button type="button" data-act="opsCancelScope">Cancel</button></div>` : ""}</div>`;
+      ${ed ? scopeForm(c) : ""}</div>`;
+  }
+  // The scope editor: a tick-list of the usual services, each with how many a month, in how many files, who owns it
+  // and which billing line it bills to; then the billing lines. It can be filled from a scope-of-work file or link.
+  function formFrom(c) {
+    const sc = scopes(c, O.nextPeriod(perNow())), base = sc.pending || sc.approved || { items: [], lines: [] };
+    const items = (base.items || []).map((i) => ({ on: true, name: i.name, count: i.count, files: i.files || O.defaultFiles(i.name, i.count), owner: i.owner || "", line: i.line || "" }));
+    O.SERVICES.forEach(([n]) => { if (!items.some((i) => i.name.toLowerCase() === n.toLowerCase())) items.push({ on: false, name: n, count: "", files: "", owner: "", line: "" }); });
+    return { client: c, items, lines: (base.lines || []).map((l) => Object.assign({}, l)), note: sc.pending ? sc.pending.note || "" : "" };
+  }
+  // A scope-of-work file is the whole scope: what it does not list is unticked, and its fees replace the billing lines.
+  function fillForm(f, got, from) {
+    if (got.items.length) f.items.forEach((i) => { i.on = false; });
+    if (got.lines.length) f.lines = [];
+    got.items.forEach((g) => { const x = f.items.find((i) => i.name.toLowerCase() === g.name.toLowerCase());
+      if (x) Object.assign(x, { on: true, count: g.count, files: g.files, owner: g.owner || x.owner, line: g.line || x.line }); else f.items.unshift(Object.assign({ on: true }, g)); });
+    got.lines.forEach((g) => { const x = f.lines.find((l) => l.name.toLowerCase() === g.name.toLowerCase()); if (x) Object.assign(x, g); else f.lines.push(Object.assign({}, g)); });
+    if (!f.note) f.note = `From ${from}`;
+    return got.items.length;
+  }
+  function scopeForm(c) {
+    if (!S.scopeForm || S.scopeForm.client !== c) S.scopeForm = formFrom(c);
+    const f = S.scopeForm, ln = f.lines.map((l) => l.name).filter(Boolean), on = f.items.filter((i) => i.on).length;
+    const inp = (k, i, field, v, attrs) => `<input data-act="scf" data-k="${k}" data-i="${i}" data-f="${field}" value="${esc(v == null ? "" : v)}" ${attrs || ""}>`;
+    return `<div class="scopeform">
+      <div class="importbox"><b>Fill it from the scope of work</b>
+        <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><label class="btn-like">Choose a file<input type="file" id="scImportFile" accept=".xlsx,.xls,.csv,.docx,.pptx,.pdf" hidden></label>
+          <span class="linkrow" style="flex:1;min-width:300px;gap:6px"><input id="scImportLink" type="url" placeholder="Or paste a Google Sheets, Docs, Drive, SharePoint or OneDrive link" aria-label="Link to the scope of work"><button type="button" data-act="scfImport">Read it</button></span></div>
+        <span class="small muted">Excel, CSV, Word, PowerPoint or PDF. The services, counts, owners and fees it finds are ticked below for you to check. Nothing is saved until you press Save as draft.</span>
+        <span class="small" id="scImportStatus" role="status"></span></div>
+      <h3 style="margin:14px 0 6px">Services each month <span class="small muted" style="font-weight:400">${on} ticked</span></h3>
+      <div class="scroll"><table class="svc"><thead><tr><th></th><th>Service</th><th>Each month</th><th>Files</th><th>Owner</th><th>Billing line</th></tr></thead><tbody>
+      ${f.items.map((it, i) => `<tr class="${it.on ? "on" : ""}"><td><input type="checkbox" data-act="scf" data-k="items" data-i="${i}" data-f="on" ${it.on ? "checked" : ""} aria-label="${esc(it.name)}"></td>
+        <td>${it.custom ? inp("items", i, "name", it.name, 'placeholder="Service name"') : `<b>${esc(it.name)}</b>`}</td>
+        <td>${inp("items", i, "count", it.count, 'type="number" min="1" max="999" style="width:84px"')}</td>
+        <td>${inp("items", i, "files", it.files, `type="number" min="1" max="31" style="width:74px" placeholder="${it.count ? O.defaultFiles(it.name, Number(it.count)) : ""}"`)}</td>
+        <td>${inp("items", i, "owner", it.owner, 'placeholder="Account manager"')}</td>
+        <td><select data-act="scf" data-k="items" data-i="${i}" data-f="line"><option value="">\u2014</option>${ln.map((n) => `<option ${n === it.line ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
+      <button type="button" class="link" data-act="scfAddItem">+ Add another service</button>
+      <h3 style="margin:14px 0 6px">Billing lines</h3>
+      <div class="scroll"><table class="svc"><thead><tr><th>Name</th><th>Fee</th><th>Bills when</th><th></th></tr></thead><tbody>
+      ${f.lines.map((l, i) => `<tr class="on"><td>${inp("lines", i, "name", l.name, 'placeholder="SEO retainer"')}</td><td>${inp("lines", i, "amount", l.amount, 'type="number" min="0" style="width:120px" placeholder="70000"')}</td>
+        <td><select data-act="scf" data-k="lines" data-i="${i}" data-f="rule"><option value="monthly" ${l.rule !== "signoff" ? "selected" : ""}>Every month</option><option value="signoff" ${l.rule === "signoff" ? "selected" : ""}>When its files are signed off</option></select></td>
+        <td><button type="button" class="link" data-act="scfDelLine" data-i="${i}">Remove</button></td></tr>`).join("") || `<tr><td colspan="4" class="small muted">No billing lines yet.</td></tr>`}</tbody></table></div>
+      <button type="button" class="link" data-act="scfAddLine">+ Add a billing line</button>
+      <label style="margin-top:12px">What changed, and why<input data-act="scf" data-k="note" value="${esc(f.note)}" maxlength="300" placeholder="Client asked for 5 more blogs from next month"></label>
+      <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px"><button type="button" class="primary" data-act="opsSaveScope" data-id="${esc(c)}">Save as draft</button><button type="button" data-act="opsCancelScope">Cancel</button></div></div>`;
+  }
+  async function importScope(file, link) {
+    const st = document.getElementById("scImportStatus"), say = (t) => { if (st) st.textContent = t; }, f = S.scopeForm; if (!f) return;
+    say("Reading\u2026");
+    try {
+      let bytes = null, text = "", name = file ? file.name : link;
+      if (file) bytes = new Uint8Array(await file.arrayBuffer());
+      else if (/^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(link) && !/rtpof=true/.test(link)) text = (await api.fn("qc", { step: "read", url: link })).text || "";
+      else { const x = await api.fn("fetch-sheet", { url: link, format: /spreadsheets/.test(link) ? "xlsx" : undefined }), bin = atob(x.base64); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        if (/csv|text\/plain/i.test(x.contentType || "")) { text = new TextDecoder().decode(bytes); bytes = null; } name = x.name || name; }
+      let got = { items: [], lines: [] };
+      if (bytes && /\.csv$/i.test(name)) { text = new TextDecoder().decode(bytes); bytes = null; }
+      if (bytes) { const doc = /\.(xlsx|xls)$/i.test(name) ? null : await anyDoc(bytes, "").catch(() => null);
+        if (doc && doc.text) got = O.scopeFromText(doc.text);
+        else { const wb = XLSX.read(bytes, { type: "array" });
+          for (const n of wb.SheetNames) { const g = O.scopeFromTable(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" })); if (g.items.length > got.items.length) got = g; } } }
+      else if (text) got = /,|\t/.test(text.split("\n")[0] || "") ? O.scopeFromTable(textToAoa(text)) : O.scopeFromText(text);
+      const n = fillForm(f, got, String(name || "the file").replace(/^.*[\\/]/, "").slice(0, 80));
+      render();
+      toast(n ? `${plural(n, "service", "services")} and ${plural(got.lines.length, "billing line", "billing lines")} filled in. Check them, then save.` : "No services with a monthly number were found in that file. Tick them below instead.");
+    } catch (e) { say(e.message); }
   }
   function planCard(c) {
     const period = per(), m = model(c, period), a = m.scope.approved;
@@ -434,7 +496,7 @@
 
   /* ---------- events ---------- */
   document.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-act]"); if (!b || !/^ops/.test(b.dataset.act)) return;
+    const b = ev.target.closest("[data-act]"); if (!b || !/^(ops|scf)/.test(b.dataset.act)) return;
     const a = b.dataset.act, id = b.dataset.id;
     if (a === "opsGo") { if (b.dataset.client) { S.histClient = b.dataset.client; S.opsClient = id === "board" ? b.dataset.client : S.opsClient; } location.hash = "#" + id; return; }
     if (a === "opsAsk") { S.askQ = ($("#askBox") || {}).value || ""; render(); return; }
@@ -453,12 +515,21 @@
       const data = Object.assign({ line, amount: l.amount, ready_at: today() }, l.invoice || {}, { stage: to, [to + "_at"]: today(), [to + "_by"]: S.user.name }, to === "raised" ? { number: no.trim() } : {});
       if (l.invoice) await saveOp(l.invoice.id, data); else await addOp(c, "invoice", period, data);
       logEvent(c, { draft: `Invoice for ${line} drafted`, approved: `Invoice for ${line} approved by finance`, raised: `Invoice ${no.trim()} raised for ${line}`, paid: `Invoice for ${line} paid` }[to], "bill"); });
-    if (a === "opsEditScope") { S.opsEdit = id; render(); return; }
-    if (a === "opsCancelScope") { S.opsEdit = null; render(); return; }
-    if (a === "opsSaveScope") return guard(async () => { const s = readScope($("#scWork").value, $("#scMoney").value), sc = scopes(id);
-      if (!s.items.length) { toast("Write at least one line of work, like “Blogs 10”."); return; }
-      const data = Object.assign({ version: Math.max(0, ...sc.all.map((v) => v.version || 0)) + (sc.pending ? 0 : 1) || 1, status: "draft", note: $("#scNote").value.trim() }, s);
+    if (a === "opsEditScope") { S.opsEdit = id; S.scopeForm = null; render(); return; }
+    if (a === "opsCancelScope") { S.opsEdit = null; S.scopeForm = null; render(); return; }
+    if (a === "scfAddItem") { S.scopeForm.items.push({ on: true, custom: true, name: "", count: "", files: "", owner: "", line: "" }); render(); return; }
+    if (a === "scfAddLine") { S.scopeForm.lines.push({ name: "", amount: "", rule: "monthly" }); render(); return; }
+    if (a === "scfDelLine") { const l = S.scopeForm.lines.splice(Number(b.dataset.i), 1)[0]; S.scopeForm.items.forEach((i) => { if (l && i.line === l.name) i.line = ""; }); render(); return; }
+    if (a === "scfImport") { const v = ($("#scImportLink") || {}).value || ""; if (!/^https:\/\//.test(v.trim())) { toast("Paste the link first."); return; } importScope(null, v.trim()); return; }
+    if (a === "opsSaveScope") return guard(async () => { const f = S.scopeForm, sc = scopes(id);
+      const items = f.items.filter((i) => i.on && Number(i.count) > 0 && String(i.name).trim()).map((i) => ({ name: String(i.name).trim().slice(0, 60), count: Math.round(Number(i.count)),
+        files: Math.max(1, Math.min(31, Number(i.files) || O.defaultFiles(i.name, Number(i.count)))), owner: String(i.owner || "").trim(), line: i.line || "", due: 25 }));
+      const lines = f.lines.filter((l) => String(l.name || "").trim() && Number(l.amount) > 0).map((l) => ({ name: String(l.name).trim().slice(0, 60), amount: Number(l.amount), rule: l.rule === "signoff" ? "signoff" : "monthly" }));
+      if (!items.length) { toast("Tick at least one service and say how many a month."); return; }
+      const s = { items, lines };
+      const data = Object.assign({ version: Math.max(0, ...sc.all.map((v) => v.version || 0)) + (sc.pending ? 0 : 1) || 1, status: "draft", note: String(f.note || "").trim() }, s);
       if (sc.pending) await saveOp(sc.pending.id, Object.assign({}, sc.pending, data, { version: sc.pending.version })); else await addOp(id, "scope", null, data);
+      S.scopeForm = null;
       S.opsEdit = null; logEvent(id, `Scope v${sc.pending ? sc.pending.version : data.version} drafted`, "scope"); });
     if (a === "opsApprove") return guard(async () => { const p = scopes(id).pending; if (!p) return; const fromNow = !planOf(id, perNow()).length;
       await saveOp(p.id, Object.assign({}, rowData(p.id), { status: "approved", approved_by: S.user.name, approved_at: today(), effective: fromNow ? perNow() : O.nextPeriod(perNow()) }));
@@ -479,6 +550,18 @@
       guard(async () => { const r = mine(c, "kpi")[0], tg = (r ? r.data.targets || [] : []).filter((x) => x.kpi !== key).concat(v == null || isNaN(v) ? [] : [{ kpi: key, target: v }]);
         if (r) await saveOp(r.id, { targets: tg }); else await addOp(c, "kpi", null, { targets: tg }); }); }
   });
+  // The scope form keeps what is typed without drawing the page again; a tick, a choice or a renamed line redraws it.
+  const scf = (t, redraw) => { const f = S.scopeForm; if (!f || !t.dataset || t.dataset.act !== "scf") return;
+    const k = t.dataset.k, fld = t.dataset.f, v = t.type === "checkbox" ? t.checked : t.value;
+    if (k === "note") { f.note = v; return; }
+    const row = f[k][Number(t.dataset.i)]; if (!row) return; const old = row[fld]; row[fld] = v;
+    if (k === "items" && (fld === "count" || fld === "owner") && v !== "" && !row.on) { row.on = true; redraw = true; }
+    if (k === "lines" && fld === "name") f.items.forEach((i) => { if (i.line && i.line === old) i.line = v; });
+    if (redraw) renderSoon(); };   // never inside a redraw: a box losing focus while the page is replaced fires change
+  document.addEventListener("input", (ev) => scf(ev.target, false));
+  document.addEventListener("change", (ev) => { const t = ev.target;
+    if (t.id === "scImportFile" && t.files && t.files[0]) { importScope(t.files[0], ""); return; }
+    if (t.dataset && t.dataset.act === "scf") scf(t, t.type === "checkbox" || t.tagName === "SELECT" || (t.dataset.k === "lines" && t.dataset.f === "name")); });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target && ev.target.id === "askBox") { ev.preventDefault(); S.askQ = ev.target.value; render(); } });
   window.addEventListener("hashchange", () => { if (/^#(today|board|billing)/.test(location.hash)) sync().then(() => { if (S.user) render(); }); });
 

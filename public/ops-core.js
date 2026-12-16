@@ -185,6 +185,55 @@
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const fmtDay = (d) => `${Number(String(d).slice(8, 10))} ${MON[Number(String(d).slice(5, 7)) - 1]}`;
 
-  root.OpsCore = { POINTS, DROP, band, parseScope, defaultFiles, buildPlan, runStage, itemStatus, COLUMNS, columnOf, DONE, matchItem,
+  // The usual monthly SEO services, for the scope tick-list and for reading a scope-of-work file. Each name has the
+  // ways people write it; the first one that matches a line names the service.
+  const SERVICES = [
+    ["Blogs", /\bblogs?\b|blog posts?|articles?\b/i], ["Content strategies", /content strateg|blog strateg|content brief|content outline/i],
+    ["Content creation", /content creation|content writing|copywriting|web ?copy|page content/i], ["Backlinks", /back ?links?|link building|off.?page links?/i],
+    ["Guest posts", /guest ?posts?|guest blog/i], ["Reddit threads", /reddit/i], ["Quora answers", /quora/i], ["Comments", /\bcomments?\b|blog comment/i],
+    ["Technical audit", /technical (seo )?audit|site audit|tech(nical)? seo/i], ["On-page optimisation", /on.?page|page optimi[sz]/i], ["Meta tags", /meta (tags?|titles?|descriptions?)/i],
+    ["Keyword research", /keyword (research|mapping)/i], ["Local SEO", /local seo|google (my )?business|gmb|gbp/i], ["Press releases", /press release|\bpr\b/i],
+    ["Social bookmarking", /social bookmark/i], ["Infographics", /infographic/i], ["Videos", /\bvideos?\b|youtube/i], ["Schema markup", /schema|structured data/i],
+    ["Monthly report", /monthly report|seo report|kpi report|performance report|reporting/i]];
+  const serviceOf = (t) => { const s = String(t || ""); const hit = SERVICES.find(([, re]) => re.test(s)); return hit ? hit[0] : ""; };
+  const amountOf = (t) => { const m = String(t || "").replace(/,/g, "").match(/(?:\u20b9|rs\.?|inr|\$|usd)?\s*(\d+(?:\.\d+)?)\s*(k|l|lakh|lac)?\b/i); if (!m) return null;
+    let n = Number(m[1]); if (/^k$/i.test(m[2] || "")) n *= 1e3; if (/^(l|lakh|lac)$/i.test(m[2] || "")) n *= 1e5; return n > 0 ? n : null; };
+  // A scope-of-work table: one row per service with a quantity, and maybe an owner and a fee. Every sheet is tried.
+  function scopeFromTable(aoa) {
+    const rows = (aoa || []).map((r) => (r || []).map((c) => String(c == null ? "" : c).trim()));
+    let head = -1, col = {};
+    for (let y = 0; y < Math.min(15, rows.length); y++) { const h = rows[y].map((c) => c.toLowerCase());
+      const name = h.findIndex((c) => /deliverable|service|activit|task|scope|particular|item|description|work/.test(c));
+      const qty = h.findIndex((c) => /qty|quantity|count|no\.? of|number|volume|per month|monthly|units?|\bnos?\b/.test(c) && !/fee|price|cost|amount|rate/.test(c) && !/^(s\.?\s?no\.?|sr\.?( no\.?)?|sl\.?( no\.?)?|#)$/.test(c));
+      if (name >= 0 && qty >= 0) { head = y; col = { name, qty, owner: h.findIndex((c) => /owner|assign|responsib|resource/.test(c)), fee: h.findIndex((c) => /fee|price|cost|amount|rate|budget|inr|usd|\u20b9/.test(c)) }; break; } }
+    const items = [], lines = [];
+    if (head < 0) return scopeFromText(rows.map((r) => r.filter(Boolean).join(" ")).join("\n"));
+    rows.slice(head + 1).forEach((r) => { const raw = r[col.name] || "", n = Number(String(r[col.qty] || "").replace(/[^\d.]/g, ""));
+      if (!raw || /^(total|grand total|sub ?total)/i.test(raw) || !(n > 0)) return;
+      const name = serviceOf(raw) || raw.replace(/\s+/g, " ").slice(0, 60), fee = col.fee >= 0 ? amountOf(r[col.fee]) : null;
+      if (items.some((i) => i.name === name)) { items.find((i) => i.name === name).count += Math.round(n); return; }
+      items.push({ name, count: Math.round(n), files: defaultFiles(name, Math.round(n)), owner: col.owner >= 0 ? r[col.owner] || "" : "", line: fee ? name : "" });
+      if (fee) lines.push({ name, amount: fee, rule: /blog|guest|reddit|press|content creation|video|infographic/i.test(name) ? "signoff" : "monthly" }); });
+    const total = rows.slice(head + 1).find((r) => /^(total|grand total)/i.test(r[col.name] || "") && col.fee >= 0 && amountOf(r[col.fee]));
+    if (!lines.length && total) lines.push({ name: "Retainer", amount: amountOf(total[col.fee]), rule: "monthly" });
+    if (lines.length === 1 && lines[0].name === "Retainer") items.forEach((i) => { i.line = "Retainer"; });
+    return { items, lines };
+  }
+  // A scope written as text (a Word or PDF SOW): "Blogs - 10 per month", "Backlinks: 20", and a fee like "Rs 70,000 per month".
+  function scopeFromText(text) {
+    const items = [], seen = new Set();
+    String(text || "").split(/\n+/).forEach((l) => { const t = l.trim(); if (t.length < 3 || t.length > 200) return;
+      const name = serviceOf(t); if (!name || seen.has(name)) return;
+      const m = t.replace(/,/g, "").match(/(\d{1,4})\s*(?:nos?\.?|x|\/|per|a|each|every|monthly|posts?|links?|blogs?|threads?|articles?|\b)/i) || t.match(/(\d{1,4})/);
+      const n = m ? Number(m[1]) : 0; if (!(n > 0) || n > 2000 || /20\d\d/.test(m[1])) return;
+      seen.add(name); items.push({ name, count: n, files: defaultFiles(name, n), owner: "", line: "" }); });
+    const feeLine = String(text || "").split(/\n+/).find((l) => /(fee|retainer|price|cost|amount|investment|budget)/i.test(l) && /(\u20b9|rs\.?|inr|\$|usd|\d{4,})/i.test(l));
+    const fee = feeLine ? amountOf(feeLine.replace(/.*?(fee|retainer|price|cost|amount|investment|budget)/i, "")) : null;
+    const lines = fee && fee >= 1000 ? [{ name: "Retainer", amount: fee, rule: "monthly" }] : [];
+    if (lines.length) items.forEach((i) => { i.line = "Retainer"; });
+    return { items, lines };
+  }
+
+  root.OpsCore = { SERVICES, serviceOf, scopeFromTable, scopeFromText, amountOf, POINTS, DROP, band, parseScope, defaultFiles, buildPlan, runStage, itemStatus, COLUMNS, columnOf, DONE, matchItem,
     lineState, chaseLadder, dropCheck, kpiCheck, SCOPES, KPIS, splitKey, health, scopeDiff, actions, sortActions, money, fmtDay, days, addDays, iso, lastDay, nextPeriod };
 })(typeof window !== "undefined" ? window : globalThis);
