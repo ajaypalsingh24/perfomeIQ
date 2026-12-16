@@ -50,7 +50,7 @@ FOOT = f"""</main>
 <footer><div class="wrap">
   <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span class="wm">GARUD</span></a>
     <p class="muted" style="max-width:34ch;margin:12px 0 0">Quality control, sign-off and billing for SEO agency deliverables.</p></div>
-  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#reports">Reports and GSC audit</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
+  <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#reports">Reports and GSC audit</a></li><li><a href="/product#intel">Upsell and Risk Intelligence</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
   <div><h4>Learn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/security">Security</a></li><li><a href="/about">About</a></li></ul></div>
   <div><h4>Get started</h4><ul><li><a href="{DEMO}">Live demo</a></li><li><a href="{SIGNIN}">Sign in</a></li></ul></div>
   <div class="legal"><span>&copy; {datetime.date.today().year} GARUD</span><span>The demo uses fictional clients and numbers.</span></div>
@@ -83,9 +83,9 @@ HOME = f"""
     <div class="window"><div class="wbar"><i></i><i></i><i></i><span>perfomeiq.vercel.app/app#today</span></div>
       <div class="wbody"><aside class="wnav"><b class="wlogo"><img src="/brand/mark.svg" alt="" width="18" height="18">GARUD</b><span class="on">Command Centre</span><span>Clients</span><span>Deliverables</span><span>GARUD Shield</span><span>Billing</span><span>SEO pulse</span></aside>
         <div class="wmain"><div class="whead">Good morning, Meera. <mark>8 things need a person today.</mark></div>
-          <div class="wtiles"><div class="dark"><small>Clients at risk</small><b>1</b></div><div><small>Files overdue</small><b>2</b></div><div><small>Ready to bill</small><b>&#8377;1,10,000</b></div><div><small>Traffic alerts</small><b>1</b></div></div>
+          <div class="wtiles"><div class="dark"><small>Clients at risk</small><b>2</b></div><div><small>Files overdue</small><b>2</b></div><div><small>Ready to bill</small><b>&#8377;1,10,000</b></div><div><small>Traffic alerts</small><b>1</b></div></div>
           <div class="wq"><div><em class="r">Now</em><b>ABC Technologies</b><span>Blogs 2 of 6 is 4 days overdue</span></div><div><em class="r">Now</em><b>Global Tech</b><span>Clicks fell 28% week on week</span></div><div><em class="r">Now</em><b>XYZ Solutions</b><span>Guest post 1 blocked by a critical problem</span></div><div><em class="y">Today</em><b>ABC Technologies</b><span>Reddit (&#8377;30,000) is ready to bill</span></div></div>
-          <div class="wh"><div>{ring(56, "#ff6b5e")}<span>ABC Technologies<br><small>At risk</small></span></div><div>{ring(65, "#ffb020")}<span>Global Tech<br><small>Watch</small></span></div><div>{ring(80, "#ffb020")}<span>XYZ Solutions<br><small>Watch</small></span></div><div>{ring(95, "#2fd07a")}<span>Northwind Retail<br><small>Healthy</small></span></div></div></div></div></div>
+          <div class="wh"><div>{ring(48, "#ff6b5e")}<span>ABC Technologies<br><small>Critical</small></span></div><div>{ring(57, "#ff6b5e")}<span>Global Tech<br><small>High Risk</small></span></div><div>{ring(75, "#ffb020")}<span>XYZ Solutions<br><small>Attention</small></span></div><div>{ring(95, "#2fd07a")}<span>Northwind Retail<br><small>Healthy</small></span></div></div></div></div></div>
     <div class="float f1"><span class="t crit">Critical</span><b>The total is 10 out.</b><span>Rows add up to 1,483 clicks, not 1,493.</span></div>
     <div class="float f2"><span class="t good">Ready to bill</span><b>&#8377;30,000, Reddit</b><span>All 5 posts signed off. Finance has the evidence.</span></div>
     <div class="float f3"><span class="t warn">SEO pulse</span><b>Clicks &minus;28% on the week</b><span>4 pages carry 86% of the drop.</span></div>
@@ -132,12 +132,12 @@ HOME = f"""
 </div></section>
 
 <section><div class="wrap">
-  <h2>Everything an account needs, on six screens.</h2>
+  <h2>Everything an account needs, in one place.</h2>
   <div class="bento">
     <div class="card w4"><h3>File checks that know the deliverable</h3><p>Technical audits, keyword research, meta tags, content strategies, KPI reports, trackers and more: twelve kinds, each with its own tests, plus checks on any file.</p>
       <div class="ui chips"><span class="chip">Totals add up</span><span class="chip">Every page opens</span><span class="chip">Canonical points at itself</span><span class="chip">Figures match Search Console</span><span class="chip">No banned words</span><span class="chip">No competitor named</span><span class="chip">Schema is valid</span><span class="chip">Design and branding look right</span></div></div>
     <div class="card w2"><h3>Client health</h3><p>100, minus fixed points for what can be proven.</p>
-      <div class="ui formula">100 <span class="m">&minus;24</span> 2 files overdue<br><span class="m">&minus;10</span> invoice ready 3 days<br><span class="m">&minus;10</span> 2 KPIs below target<br>= <b>56</b>, at risk</div></div>
+      <div class="ui formula">100 <span class="m">&minus;24</span> 2 files overdue<br><span class="m">&minus;10</span> invoice ready 3 days<br><span class="m">&minus;10</span> 2 KPIs below target<br><span class="m">&minus;8</span> a complaint in a client email<br>= <b>48</b>, Critical</div></div>
     <div class="card w3"><h3>Deliverables board</h3><p>Every file this month, from not submitted to sent. A checked file finds its own card.</p>
       <div class="ui cols"><div><b>Not submitted</b><i class="r">Blogs 2 of 6</i><i>Backlinks (25)</i></div><div><b>In QC</b><i>On-page report</i></div><div><b>Sign-off</b><i>Blogs 3 of 4</i></div><div><b>Sent</b><i>Technical audit</i><i>Reddit posts</i></div></div></div>
     <div class="card w3"><h3>Billing that follows the work</h3><p>Monthly retainers and pay-on-delivery lines, each with its evidence.</p>
@@ -147,6 +147,8 @@ HOME = f"""
     <div class="card w2"><h3>GARUD Command Centre</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p></div>
     <div class="card w2"><h3>GARUD Intelligence</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p></div>
     <div class="card w6"><h3>Reports that argue their case</h3><p>A performance report against targets, and a full Search Console audit with the evidence, the reason and the fix for every finding. PDF with charts, or Excel.</p></div>
+    <div class="card w3"><h3>Upsell Intelligence</h3><p>Finds what each client could buy next from the scope, the GSC audit, MoM demand and client emails, with the evidence, the value from your rate card and a pipeline from review to won.</p></div>
+    <div class="card w3"><h3>Risk Intelligence</h3><p>One health score per client, from Healthy to Critical, with the reason and evidence for every point, and recovery plans with owners and deadlines.</p></div>
   </div>
 </div></section>
 
@@ -198,7 +200,7 @@ HOME = f"""
 
 PRODUCT = f"""
 <section class="pagehead"><div class="wrap">
-  <h1>Six screens and two reports that share one set of facts.</h1>
+  <h1>Every screen, report and insight shares one set of facts.</h1>
   <p class="lead">Each screen answers one question, and every number on it links back to where it came from: the scope, a QC run, a billing line or Search Console.</p>
 </div></section>
 <div class="wrap">
@@ -223,13 +225,20 @@ PRODUCT = f"""
 
   <div class="feature" id="health"><div class="text"><h2>Client health and the Command Centre</h2><p class="sub">Health is 100 minus fixed points for six things the tool can prove. The Command Centre lists every action those rules raise, worst first.</p>
     <ul><li><b>Explainable.</b> Every point names its source, so a score can be argued with.</li><li><b>One queue per role.</b> Leadership, account managers, SEO leads and finance see their own slice of the same list.</li><li><b>Ask in plain words.</b> &ldquo;What can we bill now?&rdquo; is answered from the data, with its source.</li></ul></div>
-    <div class="panel"><div class="formula">100 <span class="m">&minus;15</span> clicks down 28% on the week<br><span class="m">&minus;10</span> retainer ready 15 days, not raised<br><span class="m">&minus;10</span> 2 KPIs below target<br>= <b>65</b>, watch</div></div></div>
+    <div class="panel"><div class="formula">100 <span class="m">&minus;15</span> clicks down 28% on the week<br><span class="m">&minus;10</span> retainer ready 15 days, not raised<br><span class="m">&minus;10</span> 2 KPIs below target<br>= <b>57</b>, High Risk</div></div></div>
 
   <div class="feature" id="reports"><div class="text"><h2>Performance report and GSC audit</h2><p class="sub">Two reports from Search Console, each as a PDF with charts and as an Excel workbook, ready to send.</p>
     <ul><li><b>Performance report.</b> Targets against what happened for overall, branded and non-branded search; the month on month in your own seven-tab format; what moved and what to do next.</li>
       <li><b>GSC audit.</b> Sixteen months of data and Google's URL Inspection of the top pages: CTR gaps, striking distance, cannibalisation, content decay, questions, sitemaps, indexing and canonicals.</li>
       <li><b>Every finding argued.</b> The evidence, why it matters, what to do, the clicks it is worth and the effort, then an action plan for this week, this month and this quarter.</li></ul></div>
     <div class="panel"><div class="rowsui"><div><span><span class="t crit" style="font-size:12px;border-radius:99px;padding:1px 9px">Critical</span> 1 top page is not indexed</span></div><div><span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">High</span> 30 queries in striking distance</span></div><div><span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Opportunity</span> 30 page-one queries win too few clicks</span></div><div><span>Search health</span><b>75 / 100</b></div></div></div></div>
+
+  <div class="feature" id="intel"><div class="text"><h2>Upsell and Risk Intelligence</h2><p class="sub">Which clients could buy more, which might leave, and the evidence for both. People decide; GARUD keeps the record.</p>
+    <ul><li><b>Upsell Intelligence.</b> Spots content, technical SEO, link building, Reddit and other services a client does not have yet, from striking-distance queries, decaying pages, indexing problems, new demand, competitor notes and what the client asked for in an email. Each comes with the reason, the evidence, a monthly value from your rate card, a priority and the next step.</li>
+      <li><b>A pipeline, not a list.</b> Identified, AM review, proposal, negotiation, won or lost with a reason. A won deal becomes a draft scope that still needs approval; GARUD never sends a proposal or changes a scope by itself.</li>
+      <li><b>Risk Intelligence.</b> One project health score per client: Healthy, Attention, High Risk or Critical, from missed and late files, blocked work, billing and payments, KPI misses, traffic drops, repeat problems and complaints in client emails. Every point shows its evidence, the owner and the fix.</li>
+      <li><b>Recovery plans.</b> Drafted from the reasons, one action each with an owner and a deadline. Overdue actions reach the Command Centre; risk alerts stay inside the team.</li></ul></div>
+    <div class="panel"><div class="rowsui"><div><span><span class="t crit" style="font-size:12px;border-radius:99px;padding:1px 9px">Critical</span> ABC Technologies, 48</span><b>no plan yet</b></div><div><span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">High Risk</span> Global Tech, 57</span><b>plan 2 of 3</b></div><div><span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Upsell</span> Northwind: Backlinks</span><b>&#8377;40,000 / mo</b></div><div><span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Upsell</span> ABC: Technical audit, asked by email</span><b>&#8377;35,000 / mo</b></div></div></div></div>
 
   <div class="feature" id="share"><div class="text"><h2>Client link and team alerts</h2><p class="sub">What leaves the agency is proof, not just a file.</p>
     <ul><li><b>A quality link for the client.</b> A read-only page with the checks the file passed and who signed it, signed so it cannot be edited, valid for 90 days.</li><li><b>Alerts where the team talks.</b> Slack, Microsoft Teams or Google Chat: a blocked file, the next person's turn to sign, an invoice ready, a traffic drop.</li></ul></div>
@@ -248,7 +257,10 @@ RULES = [("A scope version is approved", "Builds each month's plan: every file w
   ("Search Console shows a drop", "Clicks down over 20% on the week and over 10% on last year, or a top-10 page down over 30%: raises an alert with the pages behind it", "SEO lead, account manager"),
   ("The month ends", "Shows contracted vs delivered vs billed; next month's plan is built from the scope in one click", "Account manager, leadership")]
 POINTS = [("Each file overdue", "12", "Month plan"), ("Each file blocked by a critical problem", "15", "QC run"), ("A billing line ready for more than 2 days, not raised", "10", "Billing line"),
-  ("Each KPI below its monthly target (overall, branded or non-branded)", "5", "Search Console"), ("An open traffic-drop alert", "15", "Search Console"), ("A repeat problem: the same check failed 3 or more times", "5", "QC history")]
+  ("Each KPI below its monthly target (overall, branded or non-branded)", "5", "Search Console"), ("An open traffic-drop alert", "15", "Search Console"), ("A repeat problem: the same check failed 3 or more times", "5", "QC history"),
+  ("Each file blocked for more than 3 days (on top of the block)", "5", "QC run"), ("Each file delivered after its deadline, up to 3", "3", "Month plan"),
+  ("An invoice unpaid past the client's payment terms", "8", "Billing"), ("Clicks or non-branded clicks down 10% or more month on month", "8", "Search Console MoM"),
+  ("Each complaint in a client email or call note in the last 60 days, up to 2", "8", "Client notes"), ("The client talks about leaving, pausing or another agency", "20", "Client notes")]
 
 HOW = f"""
 <section class="pagehead"><div class="wrap">
@@ -273,11 +285,11 @@ HOW = f"""
 </div></section>
 <section class="tight"><div class="wrap">
   <h2>How client health is scored</h2>
-  <p class="sub">Health starts at 100 and loses fixed points for six things the tool can prove. 85 and up is healthy, 60 to 84 is watch, below 60 is at risk. It never goes below 0.</p>
+  <p class="sub">Every client gets one project health score. It starts at 100 and loses fixed points for things the tool can prove. 85 and up is Healthy, 70 to 84 Attention, 50 to 69 High Risk, below 50 Critical. It never goes below 0, and every point links to the record it came from.</p>
   <table class="ptable"><thead><tr><th>Signal</th><th>Points</th><th>Where it comes from</th></tr></thead><tbody>
   {"".join(f"<tr><td>{a}</td><td class='pts'>&minus;{b}</td><td class='muted'>{c}</td></tr>" for a, b, c in POINTS)}</tbody></table>
-  <div class="split"><div class="card"><h3>ABC Technologies: 56, at risk</h3><p>Two files overdue (&minus;24), a Reddit invoice ready for 3 days and not raised (&minus;10), two KPIs below target (&minus;10).</p></div>
-    <div class="card"><h3>Global Tech: 65, watch</h3><p>Clicks down 28% on the week (&minus;15), a retainer invoice ready for 15 days (&minus;10), two KPIs below target (&minus;10).</p></div></div>
+  <div class="split"><div class="card"><h3>ABC Technologies: 48, Critical</h3><p>Two files overdue (&minus;24), a Reddit invoice ready and not raised (&minus;10), two KPIs below target (&minus;10), and an email saying the client is not happy that blogs are late again (&minus;8).</p></div>
+    <div class="card"><h3>Global Tech: 57, High Risk</h3><p>Clicks down 28% on the week (&minus;15), a retainer invoice ready for 15 days (&minus;10), two KPIs below target (&minus;10), non-branded clicks down month on month (&minus;8). A recovery plan is in progress.</p></div></div>
   <p class="small muted" style="margin-top:12px">Both examples are from the demo's fictional sample month.</p>
 </div></section>
 {CTA}
@@ -325,7 +337,7 @@ ABOUT = f"""
 """
 
 PAGES = [("index", "GARUD: See everything. Miss nothing. Agency intelligence and operations for SEO teams", "GARUD checks every SEO deliverable against the live site, the brief and the brand, routes it through three sign-offs and turns signed-off work into invoices.", HOME),
-  ("product", "Product: file checks, deliverables, billing, SEO pulse and reports | GARUD", "Six screens and two reports that share one set of facts: file checks, a deliverables board, billing, the SEO pulse, client health, the Command Centre, a performance report and a GSC audit.", PRODUCT),
+  ("product", "Product: file checks, deliverables, billing, SEO pulse and reports | GARUD", "Every screen, report and insight shares one set of facts: file checks, upsell and risk intelligence, a deliverables board, billing, the SEO pulse, client health, the Command Centre, a performance report and a GSC audit.", PRODUCT),
   ("how-it-works", "How it works: the rules and the health score | GARUD", "Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored.", HOW),
   ("security", "Security | GARUD", "Row-level security, read-only Google access, signed client links and a named person on every decision.", SECURITY),
   ("about", "About | GARUD", "Why GARUD exists: one chain for the file, the plan and the invoice in an SEO agency.", ABOUT)]
