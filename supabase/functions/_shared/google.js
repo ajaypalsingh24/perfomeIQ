@@ -101,8 +101,9 @@ export async function googleStats(body, cfg) {
     const out = { site, start, end, overall: await ask(token, {}) };
     // Branded and non-branded, the way the team splits them, so the two halves can be checked against the whole.
     if (brand.length) {
-      const g = (op) => ({ dimensionFilterGroups: [{ groupType: op === "includingRegex" ? "or" : "and",
-        filters: brand.map((w) => ({ dimension: "query", operator: op, expression: w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") })) }] });
+      // Search Console takes only "and" groups, so the brand terms go in one case-insensitive pattern.
+      const re = "(?i)(" + brand.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")";
+      const g = (op) => ({ dimensionFilterGroups: [{ filters: [{ dimension: "query", operator: op, expression: re }] }] });
       out.branded = await ask(token, g("includingRegex"));
       out.nonBranded = await ask(token, g("excludingRegex"));
     }

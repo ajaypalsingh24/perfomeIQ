@@ -95,3 +95,11 @@ let sent = null; globalThis.fetch = async (u, o) => { sent = JSON.parse(o.body);
 assert.equal((await sendReport({ to: "a@b.com", subject: "x", file: "A" }, { RESEND_API_KEY: "k", MAIL_FROM: "R <r@x.com>" })).body.id, "m1");
 assert.equal(sent.from, "R <r@x.com>"); assert.equal(sent.attachments[0].content, "A");
 console.log("Mail tests passed.");
+
+// Search Console takes only "and" filter groups: the branded split is one case-insensitive pattern.
+{ const { googleStats } = await import("../supabase/functions/_shared/google.js"); const bodies = [];
+  globalThis.fetch = async (u, o) => { if (/oauth2/.test(u)) return new Response(JSON.stringify({ access_token: "t" }), { status: 200 }); bodies.push(JSON.parse(o.body)); return new Response(JSON.stringify({ rows: [{ clicks: 1, impressions: 2, ctr: 0.5, position: 1 }] }), { status: 200 }); };
+  const r = await googleStats({ refresh_token: "r", site: "x", start: "2026-11-01", end: "2026-11-30", brand: ["gostops", "go stops"] }, {});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(bodies.filter((b) => b.dimensionFilterGroups).every((b) => !b.dimensionFilterGroups[0].groupType && b.dimensionFilterGroups[0].filters.length === 1 && b.dimensionFilterGroups[0].filters[0].expression === "(?i)(gostops|go stops)")); }
+console.log("Branded filter test passed.");
