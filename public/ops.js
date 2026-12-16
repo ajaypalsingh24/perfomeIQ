@@ -152,7 +152,8 @@
     const ms = models(), on = ms.filter((m) => m.setUp), r = role();
     const acts = O.sortActions(on.flatMap((m) => m.actions)).filter((a) => r === "all" || r === "lead" || a.roles.includes(r));
     const risk = on.filter((m) => m.health.band === "At risk").length, overdue = on.reduce((s, m) => s + m.items.filter((i) => i.status === "overdue").length, 0);
-    const ready = on.flatMap((m) => m.lines.filter((l) => l.state === "ready")), drops = on.filter((m) => m.drop).length;
+    // Same count as Billing's "Ready, not raised": ready, drafted or approved, but not raised yet.
+    const ready = on.flatMap((m) => m.lines.filter((l) => l.state === "ready" || l.state === "draft" || l.state === "approved")), drops = on.filter((m) => m.drop).length;
     const first = (S.user.name || "").split(/\s+/)[0];
     const head = acts.length ? `${plural(acts.length, "thing needs", "things need")} a person today${acts.filter((a) => a.level === "critical").length ? `, ${acts.filter((a) => a.level === "critical").length} of them now` : ""}.` : on.length ? "Nothing needs a person right now." : "No client has a scope yet.";
     return `${missingBanner()}
@@ -318,7 +319,7 @@
       ${a ? table(a) : `<p class="small muted">No scope yet.</p>`}
       ${p && !ed ? `<div class="alertbox info" style="margin-top:10px"><b>Draft v${p.version} is waiting for approval</b>${p.note ? `<span class="small">${esc(p.note)}</span>` : ""}
         <span class="small">${d.changes.map((x) => `${esc(x.name)} ${x.from} → ${x.to} (${x.to > x.from ? "+" : ""}${x.to - x.from})`).join(" · ") || "Same work"} · Fee ${cur(d.feeFrom, mny)} → ${cur(d.feeTo, mny)}</span>
-        <span class="small muted">Nothing changes until it is approved. Approved, it builds plans from ${esc(perName(O.nextPeriod(perNow())))}.</span>
+        <span class="small muted">Nothing changes until it is approved. Approved, it applies from ${esc(perName(planOf(c, perNow()).length ? O.nextPeriod(perNow()) : perNow()))}${planOf(c, perNow()).length ? `, because ${esc(perName(perNow()))} already has its plan` : ""}.</span>
         <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="opsApprove" data-id="${esc(c)}">Approve v${p.version}</button></div></div>` : ""}
       ${ed ? `<div class="grid g2" style="margin-top:10px"><label>Work, one per line<textarea id="scWork" rows="6" placeholder="Blogs 10 | Priya Nair | SEO retainer&#10;Backlinks 20 | Rohan Mehta | SEO retainer&#10;Reddit posts 5 | Kabir Rao | Reddit">${esc(fmtItems(base))}</textarea>
           <span class="small muted">What, how many a month | owner | billing line. Add “| 3 files” when the count arrives in fewer files.</span></label>
