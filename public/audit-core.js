@@ -49,12 +49,17 @@
     queries.forEach((q) => { q.branded = brand(q.key); });
     const bestPage = {}; raw.queryPage.forEach((r) => { const q = r.keys[0]; if (!bestPage[q] || r.impressions > bestPage[q].impressions) bestPage[q] = { page: r.keys[1], impressions: r.impressions }; });
 
+    // The site's own CTR at each position, from its non-branded queries: the fair yardstick, because a travel or
+    // local query whose results are full of maps and boxes never gets the industry's CTR. Industry figures fill gaps.
+    const own = {}; queries.filter((q) => !q.branded && q.impressions >= 200 && q.position >= 1 && q.position <= 20).forEach((q) => { const b = Math.min(20, Math.round(q.position)); (own[b] = own[b] || []).push(q.ctr); });
+    const med = (xs) => { const v = xs.slice().sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+    const target = (pos) => { const b = Math.min(20, Math.max(1, Math.round(pos))), xs = own[b]; return xs && xs.length >= 5 ? Math.min(expected(pos), med(xs)) : expected(pos) * 0.6; };
     // Opportunities and problems, each a list of rows with its own logic.
-    const ctrGaps = queries.filter((q) => !q.branded && q.position > 0 && q.position <= 10 && q.impressions >= 200 && q.ctr < expected(q.position) * 0.6)
-      .map((q) => Object.assign(q, { expectedCtr: expected(q.position), gain: Math.round(q.impressions * (expected(q.position) * 0.8 - q.ctr) / 3), page: (bestPage[q.key] || {}).page || "" }))
+    const ctrGaps = queries.filter((q) => !q.branded && q.position > 0 && q.position <= 10 && q.impressions >= 200 && q.ctr < target(q.position) * 0.6)
+      .map((q) => Object.assign(q, { expectedCtr: target(q.position), gain: Math.round(q.impressions * (target(q.position) - q.ctr) / 3), page: (bestPage[q.key] || {}).page || "" }))
       .filter((q) => q.gain > 0).sort((a, b) => b.gain - a.gain).slice(0, 30);
     const striking = queries.filter((q) => !q.branded && q.position >= 8 && q.position <= 20 && q.impressions >= 150)
-      .map((q) => Object.assign({}, q, { gain: Math.round(Math.max(0, q.impressions * expected(5) - q.clicks) / 3), page: (bestPage[q.key] || {}).page || "" }))
+      .map((q) => Object.assign({}, q, { gain: Math.round(Math.max(0, q.impressions * target(5) - q.clicks) / 3), page: (bestPage[q.key] || {}).page || "" }))
       .sort((a, b) => b.gain - a.gain).slice(0, 30);
     const byQ = {}; raw.queryPage.forEach((r) => { if (brand(r.keys[0])) return; (byQ[r.keys[0]] = byQ[r.keys[0]] || []).push(r); });
     const cannibal = Object.entries(byQ).map(([q, rs]) => { const tot = rs.reduce((s, r) => s + r.impressions, 0), ps = rs.filter((r) => r.impressions >= Math.max(20, tot * 0.1) && r.position <= 40).sort((a, b) => b.impressions - a.impressions);
@@ -92,7 +97,7 @@
     const ctrGain = ctrGaps.reduce((s, q) => s + q.gain, 0);
     if (ctrGaps.length) add({ sev: ctrGain > cur.clicks / 30 ? "High" : "Medium", kind: "opportunity", area: "CTR", title: `${ctrGaps.length} queries rank on page one but win too few clicks`,
       evidence: ctrGaps.slice(0, 3).map((q) => `“${q.key}” position ${q.position.toFixed(1)}, CTR ${pc(q.ctr, 2)} against about ${pc(q.expectedCtr, 1)} expected`).join("; ") + ".",
-      why: "At these positions a result normally earns several times more clicks. The ranking is there; the title and description are not winning the click, or a rich result is taking it.",
+      why: "At these positions this site's other pages earn far more clicks. The ranking is there; the title and description are not winning the click, or a rich result is taking it.",
       action: "Rewrite the title and meta description of each page for its main query: lead with the answer, add a number or year, and match the searcher's intent. Add FAQ or review schema where it fits.", impact: ctrGain, effort: "Low" });
     const strGain = striking.reduce((s, q) => s + q.gain, 0);
     if (striking.length) add({ sev: "High", kind: "opportunity", area: "Rankings", title: `${striking.length} queries are in striking distance (positions 8 to 20)`,

@@ -35,7 +35,12 @@ assert.equal(t(/Clicks down/).sev, "Critical"); assert.match(t(/Clicks down/).ti
 assert.ok(t(/Impressions \+67% while CTR/), "visibility up, CTR down");
 assert.ok(t(/of clicks are branded/), "branded dependency");
 assert.ok(t(/Mobile does worse/), "mobile gap");
-assert.deepEqual(a.ctrGaps.map((q) => q.key), ["goa hostel", "places to visit in december in india", "how to reach kasol"], "page one with too few clicks, biggest gain first"); assert.ok(a.ctrGaps.every((q) => !/gostops/.test(q.key)), "branded queries are left out");
+assert.deepEqual(a.ctrGaps.map((q) => q.key).sort(), ["goa hostel", "how to reach kasol", "places to visit in december in india"], "page one with too few clicks");
+assert.ok(a.ctrGaps.every((q, i, xs) => !i || xs[i - 1].gain >= q.gain), "biggest gain first");
+// On a site where page-one CTR is low across the board (maps and boxes above every result), its own curve is the yardstick.
+{ const qs = Array.from({ length: 8 }, (_, i) => r(`destination ${i}`, 30, 10000, 5.2)); const low = A.analyse(Object.assign({}, raw, { queriesCur: qs.concat([r("destination x", 10, 10000, 5.1)]), queriesPrev: [] }), [], { today: "2026-12-16" });
+  assert.deepEqual(low.ctrGaps.map((q) => q.key), ["destination x"], "only the query far below the site's own 0.3% at position 5");
+  assert.equal(low.ctrGaps[0].expectedCtr, 0.003); } assert.ok(a.ctrGaps.every((q) => !/gostops/.test(q.key)), "branded queries are left out");
 assert.deepEqual(a.striking.map((q) => q.key).slice(0, 2), ["hostels in goa", "how to reach kasol"]);
 assert.equal(a.cannibal[0].query, "hostels in goa"); assert.equal(a.cannibal[0].pages.length, 2);
 assert.equal(a.decay[0].key, "https://gostops.com/blog/old-guide"); assert.equal(a.decay[0].lost, 310);

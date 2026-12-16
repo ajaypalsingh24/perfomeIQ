@@ -146,7 +146,7 @@
       h2("Sitemaps"), (a.sitemaps || []).length ? table(["Sitemap", "Last read", "URLs", "Errors", "Warnings"], a.sitemaps.map((s) => [s.path, s.lastDownloaded.slice(0, 10), s.submitted, s.errors, s.warnings]), ["*", 56, 40, 36, 44]) : p("No sitemap is submitted.", { color: C.crit }),
       h1("How this audit works"),
       { ul: ["Periods: the last 90 days of final data against the 90 days before; the same 90 days last year where 16 months are available; the last three full months for decay.",
-        "CTR gaps: non-branded queries on page one with at least 200 impressions and a CTR under 60% of what that position usually earns. Expected CTR is a blend of published studies, a yardstick rather than a promise.",
+        "CTR gaps: non-branded queries on page one with at least 200 impressions and a CTR under 60% of what this site usually earns at that position (its own median, from its non-branded queries; a blend of published CTR studies, lowered, where the site has too few queries at a position).",
         "Striking distance: non-branded queries at positions 8 to 20 with at least 150 impressions; the gain assumes a move into the top five.",
         "Cannibalisation: a non-branded query where two or more pages each take at least 10% of its impressions within 15 positions of each other.",
         "Content decay: pages that lost clicks in each of the last three months and ended at 70% or less of where they started.",
