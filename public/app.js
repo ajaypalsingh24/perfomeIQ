@@ -2394,7 +2394,7 @@ const PDF_NO = /[֐-᳿⺀-퟿豈-﫿]/;
 function pdfDoc(){ const sh = S.sheet, d = decision(), items = reportItems(), open = items.filter(i=>!i.done), done = items.filter(i=>i.done), run = S.runs.find(r=>r.id===sh.runId), ap = sh.approvals||{}, qs = sh.questions||[], b = sh.brief;
   const seen = [sh.client, sh.name].concat(items.flatMap(i=>[i.group,i.where,i.problem,i.fix]), qs.flatMap(q=>[q.question,q.about,q.why,q.answer,q.fix]), b ? [b.state,b.pattern,b.prevent] : []).join(" ");
   if(PDF_NO.test(seen)) return null;
-  const T = pdfT, C = {ink:"#101233",muted:"#5c6184",line:"#dfe3f0",soft:"#f1f3fa",navy:"#0f1130",blue:"#3447ff",blueSoft:"#e7eaff",crit:"#c2261d",critSoft:"#fde4e1",warn:"#9a5b00",warnSoft:"#fdecc8",good:"#137a4b",goodSoft:"#dcf5e8"};
+  const T = pdfT, C = {ink:"#101233",muted:"#5c6184",line:"#dfe3f0",soft:"#f1f3fa",navy:"#0f1130",blue:"#cc0000",blueSoft:"#fde8e8",crit:"#c2261d",critSoft:"#fde4e1",warn:"#9a5b00",warnSoft:"#fdecc8",good:"#137a4b",goodSoft:"#dcf5e8"};
   const tone = {crit:[C.crit,C.critSoft],warn:[C.warn,C.warnSoft],good:[C.good,C.goodSoft]}[d.tone], sevTone = s => s==="Critical" ? [C.crit,C.critSoft] : s==="Major" ? [C.warn,C.warnSoft] : s==="Verify" ? [C.blue,C.blueSoft] : [C.muted,C.soft];
   const sevSay = s => s==="Verify" ? "To verify" : s, nth = checkNo(sh), date = fmtD(run ? run.date : today());
   const h2 = (t, top) => ({text:t, fontSize:12.5, bold:true, headlineLevel:1, margin:[0, top == null ? 18 : top, 0, 7]});
@@ -2867,8 +2867,10 @@ document.addEventListener("change", ev => { const t = ev.target;
 
 /* ---------- look: light/dark and the accent colour, kept per browser ---------- */
 const LOOK_KEY = "piq-look";
-const ACCENTS = [["iris","Iris"],["blue","Blue"],["emerald","Emerald"],["rose","Rose"],["amber","Amber"],["graphite","Graphite"]];
-function getLook(){ try{ return Object.assign({mode:"system",accent:"iris"}, JSON.parse(localStorage.getItem(LOOK_KEY)||"{}")); }catch(e){ return {mode:"system",accent:"iris"}; } }
+const ACCENTS = [["red","PerformIQ red"],["iris","Iris"],["blue","Blue"],["emerald","Emerald"],["rose","Rose"],["amber","Amber"],["graphite","Graphite"]];
+// Red is the brand. Someone who had the old default (iris) moves to red once; a colour picked after that stays.
+function getLook(){ try{ const l = Object.assign({mode:"system",accent:"red"}, JSON.parse(localStorage.getItem(LOOK_KEY)||"{}"));
+  if(!l.v2){ if(l.accent === "iris") l.accent = "red"; l.v2 = 1; try{ localStorage.setItem(LOOK_KEY, JSON.stringify(l)); }catch(e){} } return l; }catch(e){ return {mode:"system",accent:"red"}; } }
 function applyLook(){ const l = getLook(), r = document.documentElement;
   if(l.mode === "system") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", l.mode);
   r.setAttribute("data-accent", l.accent); }

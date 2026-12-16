@@ -4,8 +4,8 @@
    Chart colours and pass/fix/fail colours are separate from the accent and never reuse it. */
 :root{
   --bg:#f5f6f8; --surface:#ffffff; --surface-2:#f0f1f4; --ink:#14161d; --muted:#5f6573; --line:#e4e6eb; --hover:#eceef2;
-  --accent:#4a3aff; --accent-ink:#ffffff; --mark:#ffe066; --violet:#4a3aff; --ring-track:#e4e6eb;
-  --nav-on:#ffffff; --nav-on-ink:#14161d; --nav-on-icon:#4a3aff; --rail:transparent;
+  --accent:#cc0000; --accent-ink:#ffffff; --mark:#ffe066; --violet:#cc0000; --ring-track:#e4e6eb;
+  --nav-on:#ffffff; --nav-on-ink:#14161d; --nav-on-icon:var(--accent); --rail:transparent;
   --good:#0f7a4a; --good-soft:#dff4e8; --warn:#9a5800; --warn-soft:#fdefd0; --crit:#c8261c; --crit-soft:#fde5e2;
   --s1:#3b6fe0; --s2:#ef6a2c; --s3:#06a487; --s4:#e0a100; --s5:#e46c9e; --s6:#2f8f2a; --s7:#7a5ce6; --s8:#e2484a;
   --grid:#e7e9ee; --shadow:0 1px 2px rgba(20,22,29,.04),0 1px 0 rgba(20,22,29,.02);
@@ -19,8 +19,8 @@
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#0d0f14; --surface:#151821; --surface-2:#1c202b; --ink:#eef0f5; --muted:#9aa1b2; --line:#262b38; --hover:#1c202b;
-    --accent:#8b80ff; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#a59cff; --ring-track:#2a2f3d;
-    --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:#a59cff;
+    --accent:#ff5a5a; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#ff7a7a; --ring-track:#2a2f3d;
+    --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:var(--accent);
     --good:#5fd394; --good-soft:#13301f; --warn:#f0b455; --warn-soft:#352711; --crit:#ff8a80; --crit-soft:#3b1a18;
     --s1:#5b8ff0; --s2:#f0814a; --s3:#22c3a2; --s4:#e6b23a; --s5:#ec85b0; --s6:#4fb349; --s7:#9b84f2; --s8:#f06a6b;
     --grid:#232733; --shadow:none; --lift:0 16px 40px -16px rgba(0,0,0,.6); color-scheme:dark;
@@ -28,8 +28,8 @@
 }
 :root[data-theme="dark"]{
   --bg:#0d0f14; --surface:#151821; --surface-2:#1c202b; --ink:#eef0f5; --muted:#9aa1b2; --line:#262b38; --hover:#1c202b;
-  --accent:#8b80ff; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#a59cff; --ring-track:#2a2f3d;
-  --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:#a59cff;
+  --accent:#ff5a5a; --accent-ink:#0d0f14; --mark:rgba(255,224,102,.32); --violet:#ff7a7a; --ring-track:#2a2f3d;
+  --nav-on:#1c202b; --nav-on-ink:#eef0f5; --nav-on-icon:var(--accent);
   --good:#5fd394; --good-soft:#13301f; --warn:#f0b455; --warn-soft:#352711; --crit:#ff8a80; --crit-soft:#3b1a18;
   --s1:#5b8ff0; --s2:#f0814a; --s3:#22c3a2; --s4:#e6b23a; --s5:#ec85b0; --s6:#4fb349; --s7:#9b84f2; --s8:#f06a6b;
   --grid:#232733; --shadow:none; --lift:0 16px 40px -16px rgba(0,0,0,.6); color-scheme:dark;
@@ -364,7 +364,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--hover) 70%,transparent)}
 @media (min-width:901px){.login{grid-template-columns:1.1fr 1fr}}
 .pitch{border-radius:24px;margin:12px;
   background:
-    radial-gradient(70% 55% at 0% 0%,rgba(74,58,255,.55),transparent 65%),
+    radial-gradient(70% 55% at 0% 0%,rgba(204,0,0,.55),transparent 65%),
     radial-gradient(1px 1px at 1px 1px,rgba(255,255,255,.16) 1px,transparent 0) 0 0/22px 22px,
     #14161d}
 .pitch .logo i{background:#f3f4f7;color:#14161d}
@@ -465,7 +465,7 @@ label.row{flex-direction:row;font-size:14px;color:var(--ink);cursor:pointer}
 .logo i{background:#14161d;color:#ffe066}
 .avatar{background:#14161d;color:#ffe066}
 .top{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-.pitch .logo b{color:#b3abff}
+.pitch .logo b{color:#ff5a5a}
 .pitch h1 em{color:inherit}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .logo i{background:#ffe066;color:#14161d}:root:not([data-theme="light"]) .avatar{background:var(--surface-2);color:var(--violet)}}
 :root[data-theme="dark"] .logo i{background:#ffe066;color:#14161d}
@@ -498,6 +498,7 @@ details.look[open]>summary::after{transform:rotate(-135deg)}
 .sw:hover{border-color:var(--surface);transform:scale(1.08)}
 .sw.on{box-shadow:0 0 0 2px var(--ink)}
 details.look>summary .sw{width:14px;height:14px;border-width:0;box-shadow:none}
+.sw[data-c="red"]{background:#cc0000}
 .sw[data-c="iris"]{background:#4a3aff}
 .sw[data-c="blue"]{background:#1f6feb}
 .sw[data-c="emerald"]{background:#0a8a5f}
@@ -506,17 +507,20 @@ details.look>summary .sw{width:14px;height:14px;border-width:0;box-shadow:none}
 .sw[data-c="graphite"]{background:#14161d}
 
 /* accent colours: light, then dark (chosen, or set by the system) */
+:root[data-accent="iris"]{--accent:#4a3aff;--violet:#4a3aff}
 :root[data-accent="blue"]{--accent:#1f6feb;--violet:#1f6feb}
 :root[data-accent="emerald"]{--accent:#0a8a5f;--violet:#0a8a5f}
 :root[data-accent="rose"]{--accent:#d6336c;--violet:#d6336c}
 :root[data-accent="amber"]{--accent:#b45309;--violet:#b45309}
 :root[data-accent="graphite"]{--accent:#14161d;--violet:#14161d}
+:root[data-theme="dark"][data-accent="iris"]{--accent:#8b80ff;--violet:#a59cff}
 :root[data-theme="dark"][data-accent="blue"]{--accent:#6aa4ff;--violet:#6aa4ff}
 :root[data-theme="dark"][data-accent="emerald"]{--accent:#3fcf96;--violet:#3fcf96}
 :root[data-theme="dark"][data-accent="rose"]{--accent:#ff7aa8;--violet:#ff7aa8}
 :root[data-theme="dark"][data-accent="amber"]{--accent:#f5a524;--violet:#f5a524}
 :root[data-theme="dark"][data-accent="graphite"]{--accent:#e6e8ee;--violet:#e6e8ee}
 @media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"])[data-accent="iris"]{--accent:#8b80ff;--violet:#a59cff}
   :root:not([data-theme="light"])[data-accent="blue"]{--accent:#6aa4ff;--violet:#6aa4ff}
   :root:not([data-theme="light"])[data-accent="emerald"]{--accent:#3fcf96;--violet:#3fcf96}
   :root:not([data-theme="light"])[data-accent="rose"]{--accent:#ff7aa8;--violet:#ff7aa8}
@@ -588,3 +592,4 @@ table.svc tr:not(.on) td{opacity:.55}
 table.svc tr:not(.on) td:first-child{opacity:1}
 table.svc input:not([type=checkbox]),table.svc select{padding:6px 9px;font-size:14px}
 table.svc input[type=checkbox]{width:18px;height:18px}
+.audit{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px}

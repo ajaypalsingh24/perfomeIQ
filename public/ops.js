@@ -57,7 +57,7 @@
       .sort((a, b) => String(a.due).localeCompare(String(b.due)) || String(a.name).localeCompare(String(b.name)));
   }
   const invoiceOf = (c, period, line) => { const r = mine(c, "invoice").find((x) => x.period === period && x.data.line === line); return r ? Object.assign({ id: r.id }, r.data) : null; };
-  const latestSnap = (c) => mine(c, "snap").filter((r) => r.data.type !== "mom").map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => String(a.week).localeCompare(String(b.week))).pop() || null;
+  const latestSnap = (c) => mine(c, "snap").filter((r) => !r.data.type).map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => String(a.week).localeCompare(String(b.week))).pop() || null;
   // The newest month-on-month pull, with the rules applied. Stored raw, so page-type rules can change afterwards.
   const momRow = (c) => mine(c, "snap").filter((r) => r.data.type === "mom").sort((a, b) => String(a.data.months[0].end).localeCompare(String(b.data.months[0].end))).pop() || null;
   const momOf = (c) => { const r = momRow(c); if (!r || !window.MomCore) return null;
@@ -282,9 +282,10 @@
           <div><b>Non-branded queries that grew</b><ol class="small">${mo.nbQueries.filter((r) => r.clicks[0] > r.clicks[1]).slice(0, 8).map((r) => `<li>${esc(r.key)} <b class="good-t">+${(r.clicks[0] - r.clicks[1]).toLocaleString("en-IN")}</b></li>`).join("")}</ol></div></div></details>` : `<p class="small muted">Reads last month and the month before from Search Console: totals for overall, branded and non-branded search, every page and query, and the non-branded pages and queries. Then writes the analysis in your MoM format.</p>`}
       <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap">
         <button type="button" data-act="opsMom" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>${mo ? "Pull again" : "Pull month on month"}</button>
-        ${mo ? `<button type="button" class="primary" data-act="opsMomXlsx" data-id="${esc(m.name)}">Download Excel</button>
+        ${mo ? `<button type="button" class="primary" data-act="repPerfPdf" data-id="${esc(m.name)}">Performance report (PDF)</button><button type="button" data-act="opsMomXlsx" data-id="${esc(m.name)}">Performance report (Excel)</button>
           <span class="linkrow" style="gap:6px;flex:1;min-width:280px"><input data-mom-to="${id}" value="${esc(to)}" placeholder="client@brand.com, am@agency.com" aria-label="Send the report to"><button type="button" data-act="opsMomMail" data-id="${esc(m.name)}">Email report</button></span>` : ""}
         <span class="small" id="mom-${id}" role="status"></span></div>
+      ${window.Reports ? Reports.panel(m) : ""}
       ${brandTerms(m.name).length ? "" : `<p class="small crit-t">No brand terms on the client page, so every search counts as non-branded. Add them under the brand before pulling.</p>`}</div>`;
   }
   V.pulse = () => {
@@ -324,7 +325,7 @@
       const d7 = (await stats(w)).overall, prev7 = (await stats(p)).overall, yoy7 = await stats(y).then((d) => d.overall).catch(() => null), m28 = await stats(m, terms);
       const pg = await api.fn("qc", { step: "googlePages", refresh_token: S.google.refresh_token, site, spans: [w, p] }).catch(() => ({ pages: [] }));
       const data = { week: w.end, site, d7, prev7, yoy7: yoy7 && yoy7.clicks ? yoy7 : null, d28: m28.overall, d28b: m28.branded || null, d28n: m28.nonBranded || null, pages: pg.pages || [], pulled_by: S.user.name };
-      const old = mine(c, "snap").find((r) => r.period === perNow() && r.data.type !== "mom");
+      const old = mine(c, "snap").find((r) => r.period === perNow() && !r.data.type);
       if (old) await saveOp(old.id, data); else await addOp(c, "snap", perNow(), data);
       const dr = O.dropCheck(data);
       if (dr) { logEvent(c, dr.kind === "site" ? `Traffic drop: clicks ${dr.before} → ${dr.now} on the week` : `${dr.page.page} lost ${dr.page.before - dr.page.now} clicks on the week`, "drop");
@@ -350,7 +351,12 @@
     } catch (e) { btn.disabled = false; say(e.message); }
   }
   function momBook(c) {
-    const mo = momOf(c), tabs = MomCore.sheets(mo), wb = XLSX.utils.book_new();
+    const mo = momOf(c), tabs = MomCore.sheets(mo), wb = XLSX.utils.book_new(), km = model(c).kpis;
+    // First tab: targets against what happened, for each half of search.
+    const tv = [["Targets vs actual", mo.curLabel], [], ["Scope", "Metric", "Target", "Actual", "Last month", "Change", "Status"]];
+    O.SCOPES.forEach((sc) => O.KPIS.forEach((k) => { const v = mo.totals[sc][0][k], b = mo.totals[sc][1][k], t = km.find((x) => x.scope === sc && x.kpi === k);
+      tv.push([SCOPE_NAME[sc], KPI_NAME[k], t ? kpiShow(k, t.target) : "", kpiShow(k, v), kpiShow(k, b), k === "position" ? `${(b - v) > 0 ? "+" : ""}${(b - v).toFixed(1)} places` : b ? `${((v - b) / b * 100).toFixed(1)}%` : "", t ? (t.ok ? "On target" : t.ok === false ? "Below target" : "") : "No target"]); }));
+    const tws = XLSX.utils.aoa_to_sheet(tv); tws["!cols"] = [{ wch: 14 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }]; XLSX.utils.book_append_sheet(wb, tws, "Targets vs actual");
     Object.entries(tabs).forEach(([name, aoa]) => { const ws = XLSX.utils.aoa_to_sheet(aoa);
       ws["!cols"] = [{ wch: name === "Summary" ? 34 : 60 }, { wch: 16 }].concat(Array(13).fill({ wch: 13 })); XLSX.utils.book_append_sheet(wb, ws, name); });
     return { wb, name: `${c} MoM Analysis - ${mo.curLabel.replace(/\s+\d{2}$/, "")}.xlsx`.replace(/[^\w .()-]/g, ""), mo };
@@ -566,5 +572,5 @@
   window.addEventListener("hashchange", () => { if (/^#(today|board|billing)/.test(location.hash)) sync().then(() => { if (S.user) render(); }); });
 
   window.opsBadge = () => { try { return models().filter((m) => m.setUp).flatMap((m) => m.actions).filter((a) => a.level === "critical").length; } catch (e) { return 0; } };
-  window.PerformIQOps = { model, models, scopes, sync, readScope };
+  window.PerformIQOps = { model, models, scopes, sync, readScope, momOf, targetsOf, mine, addOp, saveOp, logEvent, siteFor, momBook, kpiShow, KPI_NAME };
 })();

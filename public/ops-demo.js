@@ -64,6 +64,7 @@
       op(client, "snap", P, { week: ago(3), site: c.site, d7: ratio(now7), prev7: ratio(prev7), yoy7: ratio(yoy7), d28: c.d28, pulled_by: "Sample",
         pages: (c.pages || []).map(([page, before, nowv]) => ({ page, before, now: nowv })) });
       if (c.mom && root.MomCore) op(client, "snap", P, momSample(c.site));
+      if (c.mom && root.AuditCore) op(client, "snap", P, { type: "audit", at: new Date().toISOString(), by: "Sample", site: c.site, audit: auditSample(c.site) });
       op(client, "event", null, { text: `Scope v${c.draft ? 3 : 1} approved`, by: c.am, at: prevMonth(2), type: "scope" });
       // History for the client page and the repeat-problem count: three old checks for XYZ fail the same way.
       [3, 2, 1].forEach((k) => { const r = run(client, `Blogs QC, ${new Date(prevMonth(k)).toLocaleString("en", { month: "long" })}`, prevMonth(k), "ready", c.am);
@@ -71,6 +72,30 @@
     });
     db.process_status = [];
     return db;
+    // A GSC audit for Global Tech, from a fictional 16 months of Search Console.
+    function auditSample(site) {
+      const A = root.AuditCore, Pd = A.periods(T), r = (keys, c, i, pos) => ({ keys: [].concat(keys), clicks: c, impressions: i, ctr: i ? c / i : 0, position: pos }), u = (x) => site + x;
+      const days = []; for (let t = Date.parse(Pd.trend.start); t <= Date.parse(Pd.trend.end); t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
+      const wave = (d, i) => 1 + 0.12 * Math.sin(i / 30);
+      const trend = days.map((d, i) => r(d, Math.round((d >= Pd.cur.start ? 395 : 450) * wave(d, i)), Math.round((d >= Pd.cur.start ? 17500 : 14200) * wave(d, i)), d >= Pd.cur.start ? 11.2 : 10.4));
+      const brandTrend = days.map((d) => r(d, d >= Pd.cur.start ? 128 : 136, 2000, 2.1));
+      const raw = { site, periods: Pd, terms: ["global tech", "globaltech"], trend, brandTrend,
+        devCur: [r("MOBILE", 20200, 1150000, 12.6), r("DESKTOP", 14900, 420000, 8.4), r("TABLET", 450, 30000, 11)], devPrev: [r("MOBILE", 23800, 900000, 11.5), r("DESKTOP", 16300, 360000, 8.2), r("TABLET", 400, 25000, 10.8)],
+        country: [r("ind", 21000, 900000, 10.8), r("usa", 6900, 380000, 12.4), r("gbr", 2400, 120000, 11.9), r("are", 1600, 60000, 9.8), r("sgp", 1100, 40000, 10.1)], appearance: [],
+        pagesCur: [r(u("/"), 9300, 123000, 2.1), r(u("/blog/cloud-migration-guide"), 5700, 360000, 9.4), r(u("/services/managed-it"), 4800, 264000, 7.9), r(u("/blog/zero-trust-checklist"), 3600, 183000, 8.8), r(u("/pricing"), 2700, 36000, 3.2), r(u("/blog/soc2-guide"), 1950, 162000, 6.1), r(u("/blog/ai-helpdesk-tools"), 1260, 141000, 7.4), r(u("/blog/old-vpn-review"), 30, 52000, 23)],
+        pagesPrev: [r(u("/"), 9900, 120000, 2.0), r(u("/blog/cloud-migration-guide"), 8100, 354000, 6.9), r(u("/services/managed-it"), 7050, 258000, 5.6), r(u("/blog/zero-trust-checklist"), 4350, 156000, 8.1), r(u("/pricing"), 3000, 35400, 3.1), r(u("/blog/soc2-guide"), 900, 93000, 8.2), r(u("/blog/ai-helpdesk-tools"), 270, 27000, 11.6), r(u("/blog/old-vpn-review"), 900, 60000, 9)],
+        queriesCur: [r("global tech", 6300, 29400, 1.1), r("globaltech", 2700, 12300, 1.2), r("managed it services", 1800, 156000, 8.4), r("cloud migration checklist", 1500, 114000, 9.1), r("soc 2 compliance guide", 780, 63000, 5.8), r("ai helpdesk tools", 570, 48000, 6.9), r("it support company near me", 140, 42000, 4.6), r("how to migrate to the cloud", 90, 21000, 9.6), r("what is zero trust security", 60, 15000, 11.4), r("best vpn for business", 0, 9000, 24)],
+        queriesPrev: [r("global tech", 6600, 29700, 1.1), r("globaltech", 2850, 12000, 1.1), r("managed it services", 2700, 150000, 6.2), r("cloud migration checklist", 2340, 108000, 7.0), r("soc 2 compliance guide", 240, 27000, 9.4), r("ai helpdesk tools", 60, 9000, 12.8), r("best vpn for business", 420, 10000, 7.5)],
+        queryPage: [r(["managed it services", u("/services/managed-it")], 1200, 96000, 7.9), r(["managed it services", u("/blog/what-is-managed-it")], 500, 52000, 10.2), r(["cloud migration checklist", u("/blog/cloud-migration-guide")], 1500, 114000, 9.1), r(["how to migrate to the cloud", u("/blog/cloud-migration-guide")], 90, 21000, 9.6)],
+        months: [[r(u("/blog/old-vpn-review"), 420, 26000, 8.5), r(u("/blog/cloud-migration-guide"), 2600, 120000, 7.2)], [r(u("/blog/old-vpn-review"), 160, 20000, 14), r(u("/blog/cloud-migration-guide"), 2000, 118000, 8.4)], [r(u("/blog/old-vpn-review"), 20, 15000, 22), r(u("/blog/cloud-migration-guide"), 1700, 120000, 9.4)]],
+        sitemaps: [{ path: site + "/sitemap_index.xml", lastSubmitted: "2026-03-02T00:00:00Z", lastDownloaded: back(41), isPending: false, isIndex: true, warnings: 4, errors: 0, submitted: 412 }] };
+      const ins = [{ url: u("/"), verdict: "PASS", coverage: "Submitted and indexed", googleCanonical: u("/"), userCanonical: u("/"), lastCrawl: back(2), robots: "ALLOWED", rich: "PASS", richIssues: [] },
+        { url: u("/blog/cloud-migration-guide"), verdict: "PASS", coverage: "Submitted and indexed", googleCanonical: u("/blog/cloud-migration-guide"), userCanonical: u("/blog/cloud-migration-guide"), lastCrawl: back(75), robots: "ALLOWED", rich: "FAIL", richIssues: ["FAQ: Missing field \"acceptedAnswer\""] },
+        { url: u("/services/managed-it"), verdict: "PASS", coverage: "Submitted and indexed", googleCanonical: u("/managed-it-services"), userCanonical: u("/services/managed-it"), lastCrawl: back(9), robots: "ALLOWED", richIssues: [] },
+        { url: u("/blog/old-vpn-review"), verdict: "NEUTRAL", coverage: "Crawled - currently not indexed", googleCanonical: "", userCanonical: u("/blog/old-vpn-review"), lastCrawl: back(98), robots: "ALLOWED", richIssues: [] }];
+      const a = A.analyse(raw, ins, { today: T }); return Object.assign({}, a, { pages: a.pages.slice(0, 300), queries: a.queries.slice(0, 300) });
+    }
+    function back(n) { return new Date(Date.now() - n * 864e5).toISOString(); }
     // A month-on-month pull for Global Tech: clicks down 12%, non-branded carrying the fall, two blog wins.
     function momSample(site) {
       const mm = root.MomCore.months(T), r = (key, c, i, pos) => ({ key, clicks: c, impressions: i, ctr: i ? c / i : 0, position: pos });
