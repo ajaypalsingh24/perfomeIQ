@@ -121,7 +121,7 @@
     "/blog/udaipur-lake-view-stays": { f: { C3: "Three broken images can be re-uploaded. Deleting the post is out of proportion." }, o: "Why delete a page when the images can be replaced?", e: "List the three broken image URLs. Recommend re-uploading them." },
   };
   function demo() {
-    const KEY = window.OpsDemo ? "performiq-preview-v5" : "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
+    const KEY = window.OpsDemo ? "performiq-preview-v7" : "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
     let db = null;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
     if (!db && window.OpsDemo) { db = window.OpsDemo.seed(uid, now);

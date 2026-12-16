@@ -618,3 +618,26 @@ table.svc input[type=checkbox]{width:18px;height:18px}
 .logo i{background:url(/brand/mark.svg) center/cover no-repeat!important;color:transparent!important;box-shadow:none!important}
 .logo i::after{display:none!important}
 .logo .wm{font-weight:750;letter-spacing:.06em}
+
+/* Upsell and Risk Intelligence */
+.intelcards .card{margin:0}
+.intelrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.intelrow:first-of-type{border-top:0}
+.intelrow .what{display:flex;flex-direction:column;gap:2px;min-width:0}
+.evlist{margin:0;padding-left:16px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.evlist a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.evlist a:hover{text-decoration-color:currentColor}
+.risktable td{vertical-align:top}.risktable td:first-child{white-space:nowrap}
+.recform,.recplan{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2,#f6f7f9);display:flex;flex-direction:column;gap:10px}
+.recplan .bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.recplan .bar i{display:block;height:100%;background:var(--good,#1f8f4e)}
+.recplan tr.isdone td{color:var(--muted)}.recplan tr.isdone td:nth-child(2){text-decoration:line-through}
+.recplan input:not([type=checkbox]){min-width:0;width:auto;padding:6px 8px}
+.upboard .kcard{gap:6px}.oppcard[data-pri="High"]{border-color:color-mix(in srgb,var(--crit,#c00) 35%,var(--line))}
+.oppcard input[data-lost]{width:100%;padding:6px 8px}
+.notebox{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed var(--line);border-radius:14px}
+.notebox textarea{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.notes{gap:0;margin-top:10px}.noteitem{padding:10px 0;border-top:1px solid var(--line)}.noteitem p{margin:4px 0 0;white-space:pre-wrap}
+.intelnote{margin:0}
+.intelrow .nm{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.intelrow .pill{align-self:center;flex:0 0 auto}
+.intelrow>.pill{min-width:64px;text-align:center}

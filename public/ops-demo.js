@@ -57,7 +57,7 @@
           const due = s === "o" ? at(day - 2 - i) : s === "p" ? at(Math.max(day + 4, 22)) : at(spread);
           let rid = null; const runState = s === "s" ? "ready" : (s === "o" || s === "p") ? null : s;
           if (runState) rid = run(client, fileName, at(Math.min(day, Number(due.slice(8)))), runState, owner).id;
-          op(client, "plan", P, { key: `${name}#${i}`, group: name, name: fileName, owner, due, line, status: s === "s" ? "sent" : "planned", run_id: rid, sent_at: s === "s" ? at(day - 1) : "" }); } });
+          op(client, "plan", P, { key: `${name}#${i}`, group: name, name: fileName, owner, due, line, status: s === "s" ? "sent" : "planned", run_id: rid, sent_at: s === "s" ? (due < at(day - 1) ? due : at(day - 1)) : "" }); } });
       Object.entries(c.invoices).forEach(([line, inv]) => { const l = c.lines.find((x) => x[0] === line); op(client, "invoice", P, Object.assign({ line, amount: l[1] }, inv)); });
       op(client, "kpi", null, { targets: c.targets.map(([kpi, target]) => ({ kpi, target })) });
       const [now7, prev7, yoy7] = c.d7, ratio = (x) => ({ clicks: x, impressions: Math.round(x * 38), ctr: 0.026, position: c.d28.position });
@@ -70,6 +70,24 @@
       [3, 2, 1].forEach((k) => { const r = run(client, `Blogs QC, ${new Date(prevMonth(k)).toLocaleString("en", { month: "long" })}`, prevMonth(k), "ready", c.am);
         r.fails = Object.assign({}, c.repeat ? { [c.repeat]: 2 } : {}, META.ready); });
     });
+    // Upsell and Risk Intelligence: notes, a rate card, one opportunity already in proposal and one recovery plan.
+    const cl = (n) => db.clients.find((x) => x.name === n), fwd = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), stamp = (n) => new Date(Date.now() - n * 864e5).toISOString();
+    op(cl("ABC Technologies"), "event", null, { type: "note", source: "email", at: ago(4), by: "Rohan Mehta",
+      text: "Hi Rohan, we are not happy that the blogs are late again this month. Please share a revised timeline by Friday. Also, could you also look at technical SEO? Our developers say several product pages are not getting indexed." });
+    op(cl("Northwind Retail"), "event", null, { type: "note", source: "competitor", at: ago(9), by: "Priya Nair",
+      text: "ShopEase, their main competitor, is all over Reddit threads in the home decor category. They have also grown their backlinks fast this year and now outrank Northwind on three money keywords." });
+    op(cl("Global Tech"), "event", null, { type: "note", source: "call", at: ago(6), by: "Meera Nair",
+      text: "Monthly call with Anita. She asked why clicks fell last month and wants the recovery plan before the next review. Happy with the blog quality." });
+    op(cl("ABC Technologies"), "event", null, { type: "ratecard", by: "Ajaypal Singh Rathore", at: stamp(20), rates: { "Blogs": 24000, "Content strategies": 20000, "Content creation": 30000, "Backlinks": 40000,
+      "Guest posts": 45000, "Reddit threads": 30000, "Quora answers": 15000, "Technical audit": 35000, "On-page optimisation": 25000, "Meta tags": 10000, "Keyword research": 15000,
+      "Local SEO": 20000, "Schema markup": 15000, "Monthly report": 10000 } });
+    op(cl("Northwind Retail"), "event", null, { type: "upsell", key: "Northwind Retail|Backlinks", client: "Northwind Retail", service: "Backlinks", stage: "proposal", value: 40000, priority: "High",
+      reason: "Backlinks is not in the scope, and a competitor is doing it.", ev: [], at: stamp(8), by: "Priya Nair",
+      history: [{ from: "identified", to: "review", by: "Priya Nair", at: stamp(7) }, { from: "review", to: "proposal", by: "Priya Nair", at: stamp(2) }] });
+    op(cl("Global Tech"), "event", null, { type: "recovery", title: "Win back non-branded clicks", status: "open", by: "Meera Nair", at: stamp(5), band: "High Risk", score: 57,
+      actions: [{ id: "a1", text: "Walk Anita through the month-on-month insights and the plan", owner: "Meera Nair", due: ago(2), done: true, done_by: "Meera Nair", done_at: stamp(3) },
+        { id: "a2", text: "Refresh /blog/cloud-migration-guide and /services/managed-it", owner: "Priya Nair", due: fwd(5), done: false },
+        { id: "a3", text: "Check indexing and canonicals on the pages that lost clicks", owner: "Rohan Mehta", due: ago(1), done: false }] });
     db.process_status = [];
     return db;
     // A GSC audit for Global Tech, from a fictional 16 months of Search Console.

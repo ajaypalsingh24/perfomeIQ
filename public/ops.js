@@ -78,7 +78,10 @@
     const setUp = Boolean(sc.approved || items.length || snap);
     const h = O.health({ items, lines, kpis, drop, repeats: repeatsOf(c) });
     const m = { name: c, am: cMeta(c).account_manager || "", currency: cMeta(c).currency || "INR", period, scope: sc, items, lines, snap, kpis, kpiFrom: mom ? mom.curLabel : fresh ? "last 28 days" : "", drop, mom, health: h, setUp: setUp || Boolean(mom), pendingScope: sc.pending };
+    // Risk Intelligence (ops-intel.js) turns the 2.0 health into the one project health score, with more signals and four bands.
+    m.baseHealth = h; if (window.GarudIntel) m.health = window.GarudIntel.riskOf(m);
     m.actions = m.setUp ? O.actions(m, today()) : [];
+    if (m.setUp && window.GarudIntel) m.actions.push(...window.GarudIntel.actionsOf(m));
     if (mom) { const o = mom.totals.overall, nb = mom.totals.nonBranded, ch = (x) => (x[1].clicks ? (x[0].clicks - x[1].clicks) / x[1].clicks : 0);
       if (ch(o) <= -0.1 || ch(nb) <= -0.1) m.actions.push({ client: c, level: ch(o) <= -0.2 || ch(nb) <= -0.2 ? "high" : "medium", kind: "mom",
         text: `${mom.curLabel}: ${ch(o) <= -0.1 ? `clicks ${Math.round(ch(o) * 100)}%` : `non-branded clicks ${Math.round(ch(nb) * 100)}%`} month on month. ${MomCore.insights(mom).find((x) => x.tone === "down" && /pages carry/.test(x.text))?.text || ""}`.trim(),
@@ -130,9 +133,9 @@
   const STATUS = { planned: ["neutral", "Planned"], due_soon: ["warn", "Due soon"], overdue: ["crit", "Overdue"], qc: ["info", "In QC"], fix: ["warn", "Needs fix"],
     blocked: ["crit", "Blocked"], signoff: ["info", "In sign-off"], ready: ["good", "Signed off"], sent: ["good", "Sent"] };
   const pill = (s) => { const [t, l] = STATUS[s] || ["neutral", s]; return `<span class="pill ${t}">${l}</span>`; };
-  const BAND_TONE = { Healthy: "good", Watch: "warn", "At risk": "crit" };
+  const BAND_TONE = { Healthy: "good", Attention: "warn", "High Risk": "crit", Critical: "crit", Watch: "warn", "At risk": "crit" };
   const LEVEL = { critical: ["crit", "Now"], high: ["warn", "Today"], medium: ["info", "This week"], low: ["neutral", "Heads up"] };
-  const ringTone = (b) => ({ Healthy: "pass", Watch: "fix", "At risk": "false_flag" })[b];
+  const ringTone = (b) => ({ Healthy: "pass", Attention: "fix", "High Risk": "false_flag", Critical: "false_flag", Watch: "fix", "At risk": "false_flag" })[b];
   const LINE_STATE = { not_due: ["neutral", "Not due"], ready: ["warn", "Ready to bill"], draft: ["info", "Draft, with finance"], approved: ["info", "Approved"], raised: ["good", "Raised"], paid: ["good", "Paid"] };
   const missingBanner = () => S.opsMissing ? `<div class="banner" role="alert"><span>${esc(MISSING_SQL)}</span></div>` : "";
   const sample = () => api.kind === "demo" ? `<span class="pill neutral" title="Fictional clients and numbers">Sample data</span>` : "";
@@ -146,6 +149,8 @@
     const t = String(q || "").toLowerCase(); if (!t.trim()) return "";
     const list = (xs) => xs.length ? `<ul class="small" style="margin:6px 0 0;padding-left:18px">${xs.map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p class="small muted">Nothing right now.</p>`;
     const src = (s) => `<p class="small muted" style="margin-top:6px">From: ${esc(s)}</p>`;
+    if (/upsell|opportunit|propos|sell|grow|more work/.test(t) && window.GarudIntel) { const os = window.GarudIntel.allOpps().filter((o) => ["identified", "review", "proposal", "negotiation"].includes(o.stage)).slice(0, 8);
+      return `<b>Upsell opportunities</b>` + list(os.map((o) => `<b>${esc(o.client)}</b>: ${esc(o.service)}${o.value ? `, ${O.money(o.value)} a month` : ""} (${esc(o.priority)}). ${esc(o.reason)}`)) + src("Upsell Intelligence: scope, GSC audit, MoM and client notes"); }
     if (/risk|health|worst|churn/.test(t)) return `<b>Clients at risk or on watch</b>` + list(ms.filter((m) => m.setUp && m.health.band !== "Healthy").sort((a, b) => a.health.score - b.health.score).map((m) => `<b>${esc(m.name)}</b> ${m.health.score}: ${esc(m.health.reasons.map((r) => r.text).join("; ") || "no deductions")}`)) + src("client health rules");
     if (/bill|invoice|money|raise|revenue/.test(t)) { const r = ms.flatMap((m) => m.lines.filter((l) => l.state === "ready").map((l) => ({ m, l })));
       return `<b>Ready to bill and not raised: ${O.money(r.reduce((s, x) => s + x.l.amount, 0))}</b>` + list(r.map((x) => `${esc(x.m.name)}, ${esc(x.l.name)}: ${O.money(x.l.amount, x.m.currency)}${x.l.readyDays ? `, ready ${x.l.readyDays} days` : ""}`)) + src("billing lines and the month plan"); }
@@ -156,12 +161,12 @@
       return `<b>Open files by person</b>` + list(Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n} open${v.late ? `, ${v.late} overdue or blocked` : ""}`)) + src("month plan"); }
     return `<p class="small muted">Try one of the questions under the box. Answers come from this workspace's own data, never a guess.</p>`;
   }
-  const ASK = ["Which clients are at risk?", "What can we bill now?", "What is overdue?", "Which client lost traffic?", "What is waiting for sign-off?", "Who has the most open work?"];
+  const ASK = ["Which clients are at risk?", "Where can we upsell?", "What can we bill now?", "What is overdue?", "Which client lost traffic?", "What is waiting for sign-off?", "Who has the most open work?"];
 
   V.today = () => {
     const ms = models(), on = ms.filter((m) => m.setUp), r = role();
     const acts = O.sortActions(on.flatMap((m) => m.actions)).filter((a) => r === "all" || r === "lead" || a.roles.includes(r));
-    const risk = on.filter((m) => m.health.band === "At risk").length, overdue = on.reduce((s, m) => s + m.items.filter((i) => i.status === "overdue").length, 0);
+    const risk = on.filter((m) => ["High Risk", "Critical", "At risk"].includes(m.health.band)).length, overdue = on.reduce((s, m) => s + m.items.filter((i) => i.status === "overdue").length, 0);
     // Same count as Billing's "Ready, not raised": ready, drafted or approved, but not raised yet.
     const ready = on.flatMap((m) => m.lines.filter((l) => l.state === "ready" || l.state === "draft" || l.state === "approved")), drops = on.filter((m) => m.drop).length;
     const first = (S.user.name || "").split(/\s+/)[0];
@@ -179,10 +184,11 @@
       <datalist id="askList">${ASK.map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button class="primary" type="button" data-act="opsAsk">Ask</button></form>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">${ASK.map((q) => `<button type="button" class="chip" data-act="opsAskChip" data-id="${esc(q)}">${esc(q)}</button>`).join("")}</div>
       ${S.askQ ? `<div class="answer" role="status" style="margin-top:10px">${askAnswer(S.askQ, on)}</div>` : ""}</div>
+    ${window.GarudIntel ? window.GarudIntel.todayCards(on) : ""}
     <div class="card"><div class="row"><h2>Action queue</h2><span class="small muted">${r === "all" || r === "lead" ? "Everyone's" : esc(ROLES.find((x) => x[0] === r)[1]) + "'s"} items, worst first</span></div>
       ${acts.length ? `<div class="scroll"><table class="queue"><thead><tr><th>When</th><th>Client</th><th>What</th><th>Owner</th><th>Source</th><th></th></tr></thead><tbody>
         ${acts.map((a) => `<tr><td><span class="pill ${LEVEL[a.level][0]}">${LEVEL[a.level][1]}</span></td><td><b>${esc(a.client)}</b></td><td>${esc(a.text)}</td><td class="small">${esc(a.owner || "—")}</td><td class="small muted">${esc(a.src)}</td>
-          <td>${goBtn(a.to, { board: "Open board", billing: "Open billing", pulse: "Open pulse", history: "Open client" }[a.to], a.client)}</td></tr>`).join("")}</tbody></table></div>`
+          <td>${goBtn(a.to, { board: "Open board", billing: "Open billing", pulse: "Open pulse", history: "Open client", risk: "Open risk", upsell: "Open upsell" }[a.to], a.client)}</td></tr>`).join("")}</tbody></table></div>`
         : `<p class="muted">${on.length ? "Clear. Nothing is late, blocked, unbilled or falling." : "Put each client's monthly scope on the Clients page. Today fills itself from it."}</p>`}</div>
     <div class="card"><div class="row"><h2>Client health</h2><span class="small muted">100, minus fixed points for what the tool can prove</span></div>
       <div class="stack" style="gap:0">${ms.slice().sort((a, b) => (a.setUp ? a.health.score : 999) - (b.setUp ? b.health.score : 999)).map((m) => `<div class="srcrow healthrow" style="cursor:default;align-items:center">
@@ -394,11 +400,11 @@
   function healthCard(c) {
     const m = model(c, perNow());
     if (!m.setUp) return `<div class="card"><h2>${esc(c)}: health</h2><p class="small muted">No scope yet. Put what ${esc(c)} is owed each month in the scope below, and the plan, billing and health follow from it.</p></div>`;
-    const ev = mine(c, "event").map((r) => r.data).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 6);
+    const ev = mine(c, "event").map((r) => r.data).filter((d) => d.text && !(d.type === "note" && "source" in d) && !(d.type === "recovery" && Array.isArray(d.actions)) && !["upsell", "ratecard"].includes(d.type)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 6);
     return `<div class="card"><div class="row" style="justify-content:flex-start;gap:18px;align-items:center">${scoreRing(m.health.score, ringTone(m.health.band), 104)}
       <div class="stack" style="gap:6px;flex:1;min-width:240px"><h2 style="margin:0">${esc(c)} <span class="pill ${BAND_TONE[m.health.band]}">${m.health.band}</span> ${sample()}</h2>
         <div class="small"><span class="mono">100</span>${m.health.reasons.map((r) => ` <span class="mono crit-t">${r.pts}</span> ${esc(r.text)}`).join(" ·")} = <b class="mono">${m.health.score}</b></div>
-        <span class="small muted">85 and up healthy, 60 to 84 watch, below 60 at risk. Each point traces to the month plan, a QC run, a billing line or Search Console.</span></div></div>
+        <span class="small muted">85 and up Healthy, 70 to 84 Attention, 50 to 69 High Risk, below 50 Critical. Each point traces to the month plan, a QC run, a billing line, Search Console or a client note. <a href="#risk">Evidence and recovery plans in Risk Intelligence</a>.</span></div></div>
       ${ev.length ? `<details class="small" style="margin-top:8px"><summary>Timeline</summary><ul style="margin:6px 0;padding-left:18px">${ev.map((e) => `<li>${esc(fmtD(String(e.at).slice(0, 10), true))}: ${esc(e.text)}${e.by ? ` — ${esc(e.by)}` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
   }
   function scopeCard(c) {
