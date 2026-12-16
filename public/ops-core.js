@@ -121,11 +121,16 @@
     return { wow, yoy, before: snap.prev7.clicks, now: snap.d7.clicks, pages: top, share: lost > 0 ? Math.min(1, topLost / lost) : 0,
       page: siteDrop ? null : bigPage, kind: siteDrop ? "site" : "page" };
   }
-  // KPIs on target, from the last 28 days. Position is better when lower.
-  function kpiCheck(targets, snap) {
-    const d = (snap && snap.d28) || {};
-    return (targets || []).map((t) => { const v = d[t.kpi]; if (v == null) return { kpi: t.kpi, target: t.target, value: null, ok: null };
-      const ok = t.kpi === "position" ? v <= t.target : v >= t.target; return { kpi: t.kpi, target: Number(t.target), value: v, ok }; });
+  // KPIs on target. A target is "clicks" (overall), or "branded.clicks" / "nonBranded.ctr" for one half of search.
+  // vals holds {overall, branded, nonBranded} figures: the last full month when a MoM pull exists, else the last 28 days.
+  // Position is better when lower.
+  const SCOPES = ["overall", "branded", "nonBranded"], KPIS = ["clicks", "impressions", "ctr", "position"];
+  const splitKey = (k) => { const [a, b] = String(k).split("."); return b ? { scope: a, kpi: b } : { scope: "overall", kpi: a }; };
+  function kpiCheck(targets, vals) {
+    const v = vals && vals.d28 ? { overall: vals.d28, branded: vals.d28b, nonBranded: vals.d28n } : vals || {};
+    return (targets || []).map((t) => { const { scope, kpi } = splitKey(t.kpi), x = (v[scope] || {})[kpi];
+      if (x == null) return { key: t.kpi, scope, kpi, target: Number(t.target), value: null, ok: null };
+      const ok = kpi === "position" ? x <= t.target : x >= t.target; return { key: t.kpi, scope, kpi, target: Number(t.target), value: x, ok }; });
   }
 
   // Health: 100, minus fixed points for six things the tool can prove. Every reason carries its points.
@@ -181,5 +186,5 @@
   const fmtDay = (d) => `${Number(String(d).slice(8, 10))} ${MON[Number(String(d).slice(5, 7)) - 1]}`;
 
   root.OpsCore = { POINTS, DROP, band, parseScope, defaultFiles, buildPlan, runStage, itemStatus, COLUMNS, columnOf, DONE, matchItem,
-    lineState, chaseLadder, dropCheck, kpiCheck, health, scopeDiff, actions, sortActions, money, fmtDay, days, addDays, iso, lastDay, nextPeriod };
+    lineState, chaseLadder, dropCheck, kpiCheck, SCOPES, KPIS, splitKey, health, scopeDiff, actions, sortActions, money, fmtDay, days, addDays, iso, lastDay, nextPeriod };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -132,3 +132,37 @@ export async function googlePages(body, cfg) {
     return { status: 200, body: { site, pages } };
   } catch (e) { return fail(e.message); }
 }
+
+// Month on month, for the MoM analysis: totals (overall, branded, non-branded), pages, queries, and pages and
+// queries with branded searches taken out, for two months. Fourteen Search Console calls in all.
+export async function googleMom(body, cfg) {
+  const refresh = str(body?.refresh_token, 4000), site = str(body?.site, 300);
+  const months = Array.isArray(body?.months) ? body.months.slice(0, 2) : [];
+  const terms = Array.isArray(body?.brand) ? body.brand.map((w) => str(w, 60)).filter(Boolean).slice(0, 12) : [];
+  if (!refresh) return fail("Not connected to Google.");
+  if (!site || months.length !== 2 || !months.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x?.start) && /^\d{4}-\d{2}-\d{2}$/.test(x?.end))) return fail("Give a site and two months as YYYY-MM-DD.");
+  const re = terms.length ? "(?i)(" + terms.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")" : "";
+  const filter = (op) => (re ? { dimensionFilterGroups: [{ filters: [{ dimension: "query", operator: op, expression: re }] }] } : {});
+  try {
+    const token = await access(refresh, cfg);
+    const q = async (sp, extra) => {
+      const r = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/searchAnalytics/query`,
+        { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(Object.assign({ startDate: sp.start, endDate: sp.end, type: "web", dataState: "final" }, extra)) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error?.message || `Search Console refused the request (${r.status}).`);
+      return d.rows || [];
+    };
+    const total = (rows) => { const x = rows[0] || {}; return { clicks: Number(x.clicks) || 0, impressions: Number(x.impressions) || 0, ctr: Number(x.ctr) || 0, position: Number(x.position) || 0 }; };
+    const list = (rows) => rows.map((x) => ({ key: x.keys[0], clicks: Number(x.clicks) || 0, impressions: Number(x.impressions) || 0, ctr: Number(x.ctr) || 0, position: Number(x.position) || 0 }));
+    const one = async (sp) => {
+      const [o, b, n, pg, qu, nbp, nbq] = await Promise.all([q(sp, {}), re ? q(sp, filter("includingRegex")) : Promise.resolve([]), re ? q(sp, filter("excludingRegex")) : q(sp, {}),
+        q(sp, { dimensions: ["page"], rowLimit: 1000 }), q(sp, { dimensions: ["query"], rowLimit: 1000 }),
+        q(sp, Object.assign({ dimensions: ["page"], rowLimit: 1000 }, filter("excludingRegex"))), q(sp, Object.assign({ dimensions: ["query"], rowLimit: 1000 }, filter("excludingRegex")))]);
+      return { overall: total(o), branded: total(b), nonBranded: total(n), pages: list(pg), queries: list(qu), nbPages: list(nbp), nbQueries: list(nbq) };
+    };
+    const [a, b] = [await one(months[0]), await one(months[1])];
+    return { status: 200, body: { site, months, totals: { overall: [a.overall, b.overall], branded: [a.branded, b.branded], nonBranded: [a.nonBranded, b.nonBranded] },
+      pages: [a.pages, b.pages], queries: [a.queries, b.queries], nbPages: [a.nbPages, b.nbPages], nbQueries: [a.nbQueries, b.nbQueries] } };
+  } catch (e) { return fail(e.message); }
+}

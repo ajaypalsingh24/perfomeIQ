@@ -571,3 +571,12 @@ a.btnlike:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 table.queue td{vertical-align:middle}
 @media (max-width:900px){.kanban{grid-template-columns:repeat(6,82vw)}}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.kpigrid{min-width:640px}
+table.kpigrid th,table.kpigrid td{vertical-align:top}
+table.kpigrid input{min-width:90px}
+.kv{font-size:17px;font-variant-numeric:tabular-nums}
+.good-t{color:var(--good)}
+.mom{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+ul.insights{margin:4px 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+ul.insights li{padding:8px 12px;border-radius:10px;background:var(--surface-2);font-size:14px;border-left:3px solid var(--line)}
+ul.insights li.down{border-left-color:var(--crit)} ul.insights li.up{border-left-color:var(--good)} ul.insights li.note{border-left-color:var(--accent)}

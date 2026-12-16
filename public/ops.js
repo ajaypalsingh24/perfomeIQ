@@ -57,7 +57,11 @@
       .sort((a, b) => String(a.due).localeCompare(String(b.due)) || String(a.name).localeCompare(String(b.name)));
   }
   const invoiceOf = (c, period, line) => { const r = mine(c, "invoice").find((x) => x.period === period && x.data.line === line); return r ? Object.assign({ id: r.id }, r.data) : null; };
-  const latestSnap = (c) => mine(c, "snap").map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => String(a.week).localeCompare(String(b.week))).pop() || null;
+  const latestSnap = (c) => mine(c, "snap").filter((r) => r.data.type !== "mom").map((r) => Object.assign({ id: r.id }, r.data)).sort((a, b) => String(a.week).localeCompare(String(b.week))).pop() || null;
+  // The newest month-on-month pull, with the rules applied. Stored raw, so page-type rules can change afterwards.
+  const momRow = (c) => mine(c, "snap").filter((r) => r.data.type === "mom").sort((a, b) => String(a.data.months[0].end).localeCompare(String(b.data.months[0].end))).pop() || null;
+  const momOf = (c) => { const r = momRow(c); if (!r || !window.MomCore) return null;
+    try { const m = MomCore.build(r.data, brandTerms(c).length ? brandTerms(c) : r.data.terms || [], MomCore.parseRules(brandOf(c).pagetypes)); m.pulledBy = r.data.pulled_by; m.pulledAt = r.data.pulled_at; m.site = r.data.site; return m; } catch (e) { return null; } };
   const targetsOf = (c) => { const r = mine(c, "kpi")[0]; return r ? r.data.targets || [] : []; };
   const repeatsOf = (c) => processFailures().filter((p) => p.client === c && (S.proc[p.key] || "Open") !== "Fixed").length;
 
@@ -67,12 +71,18 @@
     const sc = scopes(c, period), items = planOf(c, period), snap = latestSnap(c);
     const lines = ((sc.approved && sc.approved.lines) || []).map((l) => { const inv = invoiceOf(c, period, l.name);
       return Object.assign({}, l, { invoice: inv }, O.lineState(l, items, inv, period, today(), sc.approved.approved_at || "")); });
-    const fresh = snap && O.days(snap.week, today()) <= 14;
-    const kpis = O.kpiCheck(targetsOf(c), fresh ? snap : null), drop = fresh ? O.dropCheck(snap) : null;
+    const fresh = snap && O.days(snap.week, today()) <= 14, mom = momOf(c);
+    // Targets are monthly: checked against the last full month when there is a MoM pull, else the last 28 days.
+    const vals = mom ? { overall: mom.totals.overall[0], branded: mom.totals.branded[0], nonBranded: mom.totals.nonBranded[0] } : fresh ? snap : null;
+    const kpis = O.kpiCheck(targetsOf(c), vals), drop = fresh ? O.dropCheck(snap) : null;
     const setUp = Boolean(sc.approved || items.length || snap);
     const h = O.health({ items, lines, kpis, drop, repeats: repeatsOf(c) });
-    const m = { name: c, am: cMeta(c).account_manager || "", currency: cMeta(c).currency || "INR", period, scope: sc, items, lines, snap, kpis, drop, health: h, setUp, pendingScope: sc.pending };
-    m.actions = setUp ? O.actions(m, today()) : [];
+    const m = { name: c, am: cMeta(c).account_manager || "", currency: cMeta(c).currency || "INR", period, scope: sc, items, lines, snap, kpis, kpiFrom: mom ? mom.curLabel : fresh ? "last 28 days" : "", drop, mom, health: h, setUp: setUp || Boolean(mom), pendingScope: sc.pending };
+    m.actions = m.setUp ? O.actions(m, today()) : [];
+    if (mom) { const o = mom.totals.overall, nb = mom.totals.nonBranded, ch = (x) => (x[1].clicks ? (x[0].clicks - x[1].clicks) / x[1].clicks : 0);
+      if (ch(o) <= -0.1 || ch(nb) <= -0.1) m.actions.push({ client: c, level: ch(o) <= -0.2 || ch(nb) <= -0.2 ? "high" : "medium", kind: "mom",
+        text: `${mom.curLabel}: ${ch(o) <= -0.1 ? `clicks ${Math.round(ch(o) * 100)}%` : `non-branded clicks ${Math.round(ch(nb) * 100)}%`} month on month. ${MomCore.insights(mom).find((x) => x.tone === "down" && /pages carry/.test(x.text))?.text || ""}`.trim(),
+        owner: m.am || "SEO lead", roles: ["seo", "am", "lead"], to: "pulse", src: "Search Console, MoM" }); }
     return m;
   }
   const models = () => S.clients.map((c) => model(c));
@@ -140,7 +150,7 @@
     if (/bill|invoice|money|raise|revenue/.test(t)) { const r = ms.flatMap((m) => m.lines.filter((l) => l.state === "ready").map((l) => ({ m, l })));
       return `<b>Ready to bill and not raised: ${O.money(r.reduce((s, x) => s + x.l.amount, 0))}</b>` + list(r.map((x) => `${esc(x.m.name)}, ${esc(x.l.name)}: ${O.money(x.l.amount, x.m.currency)}${x.l.readyDays ? `, ready ${x.l.readyDays} days` : ""}`)) + src("billing lines and the month plan"); }
     if (/overdue|late|behind|missed/.test(t)) return `<b>Overdue files</b>` + list(ms.flatMap((m) => m.items.filter((i) => i.status === "overdue").map((i) => `${esc(m.name)}: ${esc(i.name)}, due ${fmtD(i.due, true)}, ${esc(i.owner || "no owner")}`))) + src("month plan");
-    if (/traffic|drop|click|seo|search/.test(t)) return `<b>Traffic alerts</b>` + list(ms.filter((m) => m.drop).map((m) => `${esc(m.name)}: clicks ${m.drop.before.toLocaleString("en-IN")} → ${m.drop.now.toLocaleString("en-IN")} (${Math.round(m.drop.wow * 100)}%), ${m.drop.pages.length} pages carry ${Math.round(m.drop.share * 100)}% of it`)) + src("Search Console snapshot");
+    if (/traffic|drop|click|seo|search/.test(t)) return `<b>Traffic alerts</b>` + list(ms.filter((m) => m.drop || m.mom).map((m) => m.mom && !m.drop ? `${esc(m.name)}: ${esc(MomCore.insights(m.mom)[0].text)}` : `${esc(m.name)}: clicks ${m.drop.before.toLocaleString("en-IN")} → ${m.drop.now.toLocaleString("en-IN")} (${Math.round(m.drop.wow * 100)}%), ${m.drop.pages.length} pages carry ${Math.round(m.drop.share * 100)}% of it`)) + src("Search Console snapshot");
     if (/sign|approv|waiting/.test(t)) return `<b>Waiting for sign-off</b>` + list(ms.flatMap((m) => m.items.filter((i) => i.status === "signoff").map((i) => `${esc(m.name)}: ${esc(i.name)} (${i.run && i.run.meta ? i.run.meta.s : 0} of 3 signed)`))) + src("QC runs");
     if (/who|owner|person|workload|busy/.test(t)) { const by = {}; ms.forEach((m) => m.items.filter((i) => !O.DONE.has(i.status)).forEach((i) => { const k = i.owner || "No owner"; by[k] = by[k] || { n: 0, late: 0 }; by[k].n++; if (i.status === "overdue" || i.status === "blocked") by[k].late++; }));
       return `<b>Open files by person</b>` + list(Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${esc(k)}: ${v.n} open${v.late ? `, ${v.late} overdue or blocked` : ""}`)) + src("month plan"); }
@@ -242,50 +252,126 @@
   };
 
   /* ---------- SEO pulse ---------- */
+  const SCOPE_NAME = { overall: "Overall", branded: "Branded", nonBranded: "Non-branded" };
+  const pctCh = (a, b) => (b ? Math.round((a - b) / b * 1000) / 10 : null), sign = (n) => n == null ? "—" : `${n > 0 ? "+" : ""}${n}%`;
+  function kpiGrid(m) {
+    const mo = m.mom, s = m.snap, t = (sc, k) => m.kpis.find((x) => x.scope === sc && x.kpi === k);
+    const half = (sc, i) => mo ? mo.totals[sc][i] : !s || i ? null : sc === "overall" ? s.d28 : sc === "branded" ? s.d28b : s.d28n;
+    const cell = (sc, k) => { const v = (half(sc, 0) || {})[k], b = (half(sc, 1) || {})[k], x = t(sc, k);
+      // Position is better when lower: the change shown is places gained, so up is good for every metric.
+      const ch = v == null || !b ? null : k === "position" ? Math.round((b - v) * 10) / 10 : pctCh(v, b);
+      return `<td><b class="kv">${kpiShow(k, v)}</b>${ch != null ? ` <span class="small ${ch < 0 ? "crit-t" : "good-t"}">${k === "position" ? `${ch > 0 ? "+" : ""}${ch} places` : sign(ch)}</span>` : ""}
+        <br><span class="small muted">${x ? `Target ${kpiShow(k, x.target)} ` : "No target"}</span>${x && x.ok === false ? '<span class="pill crit">Below</span>' : x && x.ok ? '<span class="pill good">On target</span>' : ""}</td>`; };
+    return `<div class="scroll"><table class="kpigrid"><thead><tr><th>${esc(m.kpiFrom ? (mo ? `${mo.curLabel} vs ${mo.prevLabel}` : "Last 28 days") : "")}</th>${O.KPIS.map((k) => `<th>${KPI_NAME[k]}</th>`).join("")}</tr></thead>
+      <tbody>${O.SCOPES.map((sc) => `<tr><th>${SCOPE_NAME[sc]}</th>${O.KPIS.map((k) => cell(sc, k)).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  function targetEditor(m) {
+    const tg = targetsOf(m.name), get = (key) => tg.find((x) => x.kpi === key || (x.kpi === key.replace(/^overall\./, "")));
+    return `<details class="small" style="margin-top:8px"><summary>Targets, per month</summary><div class="scroll"><table class="kpigrid"><thead><tr><th></th>${O.KPIS.map((k) => `<th>${KPI_NAME[k]}${k === "ctr" ? " (%)" : ""}</th>`).join("")}</tr></thead><tbody>
+      ${O.SCOPES.map((sc) => `<tr><th>${SCOPE_NAME[sc]}</th>${O.KPIS.map((k) => { const key = sc === "overall" ? k : `${sc}.${k}`, t = get(sc === "overall" ? k : key);
+        return `<td><input type="number" step="any" min="0" data-act="opsTarget" data-client="${esc(m.name)}" data-id="${key}" aria-label="${SCOPE_NAME[sc]} ${KPI_NAME[k]} target" value="${t ? (k === "ctr" ? +(t.target * 100).toFixed(2) : t.target) : ""}" placeholder="${k === "position" ? "8" : k === "ctr" ? "2.5" : ""}"></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+      <span class="small muted">Monthly figures. Checked against the last full month once a month-on-month pull exists, else the last 28 days. Position is on target when it is this number or better. Each KPI below target takes 5 points off health.</span></details>`;
+  }
+  function momCard(m) {
+    const mo = m.mom, to = brandOf(m.name).reportTo || "", id = esc(cid(m.name));
+    const ins = mo ? MomCore.insights(mo) : [];
+    return `<div class="mom"><div class="row"><h3 style="margin:0">Month on month</h3><span class="small muted">${mo ? `${esc(mo.curLabel)} vs ${esc(mo.prevLabel)}${mo.pulledBy ? `, pulled by ${esc(mo.pulledBy)}` : ""}` : "Not pulled yet"}</span></div>
+      ${mo ? `<ul class="insights">${ins.map((x) => `<li class="${x.tone}">${esc(x.text)}</li>`).join("")}</ul>
+        <details class="small"><summary>Top pages and queries</summary><div class="grid g2" style="margin-top:6px">
+          <div><b>Pages that lost the most clicks</b><ol class="small">${mo.pages.filter((r) => r.clicks[0] < r.clicks[1]).slice(0, 8).map((r) => `<li>${esc(r.key.replace(/^https?:\/\/[^/]+/, "") || "/")} <span class="muted">${esc(r.type)}</span> <b class="crit-t">${(r.clicks[0] - r.clicks[1]).toLocaleString("en-IN")}</b></li>`).join("")}</ol></div>
+          <div><b>Non-branded queries that grew</b><ol class="small">${mo.nbQueries.filter((r) => r.clicks[0] > r.clicks[1]).slice(0, 8).map((r) => `<li>${esc(r.key)} <b class="good-t">+${(r.clicks[0] - r.clicks[1]).toLocaleString("en-IN")}</b></li>`).join("")}</ol></div></div></details>` : `<p class="small muted">Reads last month and the month before from Search Console: totals for overall, branded and non-branded search, every page and query, and the non-branded pages and queries. Then writes the analysis in your MoM format.</p>`}
+      <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px;flex-wrap:wrap">
+        <button type="button" data-act="opsMom" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>${mo ? "Pull again" : "Pull month on month"}</button>
+        ${mo ? `<button type="button" class="primary" data-act="opsMomXlsx" data-id="${esc(m.name)}">Download Excel</button>
+          <span class="linkrow" style="gap:6px;flex:1;min-width:280px"><input data-mom-to="${id}" value="${esc(to)}" placeholder="client@brand.com, am@agency.com" aria-label="Send the report to"><button type="button" data-act="opsMomMail" data-id="${esc(m.name)}">Email report</button></span>` : ""}
+        <span class="small" id="mom-${id}" role="status"></span></div>
+      ${brandTerms(m.name).length ? "" : `<p class="small crit-t">No brand terms on the client page, so every search counts as non-branded. Add them under the brand before pulling.</p>`}</div>`;
+  }
   V.pulse = () => {
     const ms = models().sort((a, b) => (b.drop ? 1 : 0) - (a.drop ? 1 : 0) || a.name.localeCompare(b.name));
-    const pct = (a, b) => b ? Math.round((a / b - 1) * 100) : null, sign = (n) => n == null ? "—" : `${n > 0 ? "+" : ""}${n}%`;
-    const card = (m) => { const s = m.snap, site = brandOf(m.name).site || "", tg = targetsOf(m.name), k = m.kpis;
-      return `<div class="card"${m.drop ? ' style="border-left:4px solid var(--crit)"' : ""}><div class="row"><h2>${esc(m.name)}</h2>
-        <span class="small muted">${s ? `Week to ${esc(fmtD(s.week, true))}, pulled by ${esc(s.pulled_by || "someone")}` : "Never pulled"}</span></div>
-        ${m.drop ? `<div class="alertbox"><b>${m.drop.kind === "site" ? `Clicks down ${Math.round(-m.drop.wow * 100)}% on the week: ${m.drop.before.toLocaleString("en-IN")} → ${m.drop.now.toLocaleString("en-IN")}` : `${esc(m.drop.page.page)} lost ${Math.round((1 - m.drop.page.now / m.drop.page.before) * 100)}% of its clicks`}</b>
-          ${m.drop.yoy != null ? `<span class="small">Also ${sign(Math.round(m.drop.yoy * 100))} on the same week last year, so it is not the season.</span>` : `<span class="small">No figure for last year, so the week alone decides.</span>`}
-          ${m.drop.pages.length ? `<span class="small">${m.drop.pages.length} pages carry ${Math.round(m.drop.share * 100)}% of the drop: ${m.drop.pages.map((p) => `${esc(p.page)} (${p.before} → ${p.now})`).join(", ")}.</span>` : ""}
-          <span class="small muted">The cause is not confirmed yet. Check these pages for ranking, indexing or tracking changes first.</span></div>` : ""}
-        ${s ? `<div class="grid g4" style="margin-top:8px">${["clicks", "impressions", "ctr", "position"].map((key) => { const w = s.d7 ? s.d7[key] : null, p = s.prev7 ? s.prev7[key] : null, t = k.find((x) => x.kpi === key);
-          return `<div class="mini"><span class="small muted">${KPI_NAME[key]}, last 28 days</span><b>${kpiShow(key, s.d28 ? s.d28[key] : null)}</b>
-            <span class="small">${t ? `Target ${kpiShow(key, t.target)} ${t.ok === false ? '<span class="pill crit">Below</span>' : t.ok ? '<span class="pill good">On target</span>' : ""}` : '<span class="muted">No target</span>'}</span>
-            ${key === "clicks" || key === "impressions" ? `<span class="small muted">Week ${sign(pct(w, p))}</span>` : ""}</div>`; }).join("")}</div>` : ""}
-        <details class="small" style="margin-top:8px"><summary>Targets</summary><div class="grid g4" style="margin-top:6px">${["clicks", "impressions", "ctr", "position"].map((key) => { const t = tg.find((x) => x.kpi === key);
-          return `<label>${KPI_NAME[key]}${key === "ctr" ? " (%)" : ""}<input type="number" step="any" min="0" data-act="opsTarget" data-client="${esc(m.name)}" data-id="${key}" value="${t ? (key === "ctr" ? +(t.target * 100).toFixed(2) : t.target) : ""}" placeholder="${key === "position" ? "12" : key === "ctr" ? "2.5" : "10000"}"></label>`; }).join("")}</div>
-          <span class="small muted">Clicks and impressions over 28 days. Position is on target when it is this number or better.</span></details>
-        <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button type="button" data-act="opsPull" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>Pull from Search Console</button>
-          <span class="small muted">${site ? esc(hostOf(site)) : "No website on the client page yet"}</span><span class="small" id="pull-${esc(cid(m.name))}" role="status"></span></div></div>`; };
+    const card = (m) => { const s = m.snap, site = brandOf(m.name).site || "", d = m.drop;
+      return `<div class="card"${d ? ' style="border-left:4px solid var(--crit)"' : ""}><div class="row"><h2>${esc(m.name)}</h2>
+        <span class="small muted">${s ? `Weekly: week to ${esc(fmtD(s.week, true))}, pulled by ${esc(s.pulled_by || "someone")}` : "Weekly pull: never"}</span></div>
+        ${d ? `<div class="alertbox">${d.kind === "site" ? `<b>Clicks down ${Math.round(-d.wow * 100)}% on the week: ${d.before.toLocaleString("en-IN")} → ${d.now.toLocaleString("en-IN")}</b>
+            ${d.yoy != null ? `<span class="small">Also ${sign(Math.round(d.yoy * 100))} on the same week last year, so it is not the season.</span>` : `<span class="small">No figure for last year, so the week alone decides.</span>`}
+            ${d.pages.length ? `<span class="small">${d.pages.length} pages carry ${Math.round(d.share * 100)}% of the drop: ${d.pages.map((p) => `${esc(p.page)} (${p.before} → ${p.now})`).join(", ")}.</span>` : ""}`
+          : `<b>${esc(d.page.page)} lost ${Math.round((1 - d.page.now / d.page.before) * 100)}% of its clicks: ${d.page.before} → ${d.page.now} on the week</b>
+            <span class="small">The site as a whole is ${sign(Math.round(d.wow * 100))} on the week, so this page fell on its own.</span>`}
+          <span class="small muted">The cause is not confirmed yet. Check ${d.kind === "site" ? "these pages" : "this page"} for ranking, indexing or tracking changes first.</span></div>` : ""}
+        ${kpiGrid(m)}${targetEditor(m)}
+        <div class="row" style="justify-content:flex-start;gap:8px;margin-top:8px"><button type="button" data-act="opsPull" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>Pull this week</button>
+          <span class="small muted">${site ? esc(hostOf(site)) : "No website on the client page yet"}</span><span class="small" id="pull-${esc(cid(m.name))}" role="status"></span></div>
+        ${momCard(m)}</div>`; };
     return `${missingBanner()}
-    <p class="small muted" style="max-width:80ch">Each pull reads the last 7 full days from Search Console against the 7 before and the same week last year. A drop is raised when clicks fall more than 20% on the week and more than 10% on last year, or when one of the top 10 pages loses more than 30%. ${sample()}</p>
+    <p class="small muted" style="max-width:80ch">The weekly pull reads the last 7 full days against the 7 before and the same week last year, and raises a drop when clicks fall more than 20% on the week and more than 10% on last year, or one of the top 10 pages loses more than 30%. The monthly pull writes the MoM analysis. ${sample()}</p>
     ${S.google || api.kind === "demo" ? "" : `<div class="banner"><span>Connect your Google account on the Clients page to pull Search Console.</span></div>`}
     ${ms.map(card).join("")}`;
   };
+  async function siteFor(c) {
+    if (!S.google || !S.google.refresh_token) throw new Error("Connect Google on the Clients page first.");
+    const host = hostOf(brandOf(c).site || ""); if (!host) throw new Error("Put the website on the client page first.");
+    const { sites } = await api.fn("qc", { step: "googleSites", refresh_token: S.google.refresh_token });
+    const site = gscSite(sites || [], host); if (!site) throw new Error(`Your Google account cannot open ${host} in Search Console.`);
+    return site;
+  }
   async function pull(c, btn) {
     const st = document.getElementById("pull-" + cid(c)), say = (t) => { if (st) st.textContent = t; };
-    if (!S.google || !S.google.refresh_token) return say("Connect Google on the Clients page first.");
-    const host = hostOf(brandOf(c).site || ""); if (!host) return say("Put the website on the client page first.");
     btn.disabled = true; say("Reading Search Console…");
     try {
-      const { sites } = await api.fn("qc", { step: "googleSites", refresh_token: S.google.refresh_token });
-      const site = gscSite(sites || [], host); if (!site) throw new Error(`Your Google account cannot open ${host} in Search Console.`);
-      const span = (a, b) => ({ start: daysAgo(a), end: daysAgo(b) }), stats = (sp) => api.fn("qc", Object.assign({ step: "googleStats", refresh_token: S.google.refresh_token, site }, sp)).then((d) => d.overall);
+      const site = await siteFor(c), terms = brandTerms(c);
+      const span = (a, b) => ({ start: daysAgo(a), end: daysAgo(b) }), stats = (sp, brand) => api.fn("qc", Object.assign({ step: "googleStats", refresh_token: S.google.refresh_token, site, brand: brand || [] }, sp));
       const w = span(9, 3), p = span(16, 10), y = span(373, 367), m = span(30, 3);
-      const [d7, prev7, yoy7, d28] = [await stats(w), await stats(p), await stats(y).catch(() => null), await stats(m)];
+      const d7 = (await stats(w)).overall, prev7 = (await stats(p)).overall, yoy7 = await stats(y).then((d) => d.overall).catch(() => null), m28 = await stats(m, terms);
       const pg = await api.fn("qc", { step: "googlePages", refresh_token: S.google.refresh_token, site, spans: [w, p] }).catch(() => ({ pages: [] }));
-      const data = { week: w.end, site, d7, prev7, yoy7: yoy7 && yoy7.clicks ? yoy7 : null, d28, pages: pg.pages || [], pulled_by: S.user.name };
-      const old = mine(c, "snap").find((r) => r.period === perNow());
+      const data = { week: w.end, site, d7, prev7, yoy7: yoy7 && yoy7.clicks ? yoy7 : null, d28: m28.overall, d28b: m28.branded || null, d28n: m28.nonBranded || null, pages: pg.pages || [], pulled_by: S.user.name };
+      const old = mine(c, "snap").find((r) => r.period === perNow() && r.data.type !== "mom");
       if (old) await saveOp(old.id, data); else await addOp(c, "snap", perNow(), data);
       const dr = O.dropCheck(data);
-      if (dr) { logEvent(c, `Traffic drop: clicks ${dr.before} → ${dr.now}`, "drop");
-        teamAlert(c, `${c}: clicks down ${Math.round(-dr.wow * 100)}% on the week`, [`${dr.before.toLocaleString("en-IN")} → ${dr.now.toLocaleString("en-IN")} clicks, week to ${w.end}.`, dr.pages.length ? `${dr.pages.length} pages carry ${Math.round(dr.share * 100)}% of it: ${dr.pages.map((x) => x.page).join(", ")}` : ""].filter(Boolean)); }
+      if (dr) { logEvent(c, dr.kind === "site" ? `Traffic drop: clicks ${dr.before} → ${dr.now} on the week` : `${dr.page.page} lost ${dr.page.before - dr.page.now} clicks on the week`, "drop");
+        teamAlert(c, dr.kind === "site" ? `${c}: clicks down ${Math.round(-dr.wow * 100)}% on the week` : `${c}: ${dr.page.page} lost ${Math.round((1 - dr.page.now / dr.page.before) * 100)}% of its clicks`,
+          [dr.kind === "site" ? `${dr.before.toLocaleString("en-IN")} → ${dr.now.toLocaleString("en-IN")} clicks, week to ${w.end}.` : `${dr.page.before} → ${dr.page.now} clicks, week to ${w.end}.`]); }
       render();
     } catch (e) { btn.disabled = false; say(e.message); }
+  }
+  // Keeps the stored pull small: per month and list, the 600 rows with the most impressions.
+  const trim = (xs) => xs.map((l) => l.slice().sort((a, b) => b.impressions - a.impressions).slice(0, 600));
+  async function pullMom(c, btn) {
+    const st = document.getElementById("mom-" + cid(c)), say = (t) => { if (st) st.textContent = t; };
+    btn.disabled = true; say("Reading two months from Search Console. This takes about half a minute…");
+    try {
+      const site = await siteFor(c), mm = MomCore.months(today()), terms = brandTerms(c);
+      const d = await api.fn("qc", { step: "googleMom", refresh_token: S.google.refresh_token, site, brand: terms, months: [mm.cur, mm.prev] });
+      const data = { type: "mom", site, terms, months: d.months, totals: d.totals, pages: trim(d.pages), queries: trim(d.queries), nbPages: trim(d.nbPages), nbQueries: trim(d.nbQueries), pulled_by: S.user.name, pulled_at: new Date().toISOString() };
+      const old = mine(c, "snap").find((r) => r.data.type === "mom" && r.data.months[0].start === mm.cur.start);
+      if (old) await saveOp(old.id, data); else await addOp(c, "snap", mm.cur.start.slice(0, 7), data);
+      const mo = momOf(c), first = mo ? MomCore.insights(mo)[0] : null;
+      logEvent(c, `MoM analysis pulled for ${MomCore.label(mm.cur)}${first ? ": " + first.text : ""}`, "mom");
+      render();
+    } catch (e) { btn.disabled = false; say(e.message); }
+  }
+  function momBook(c) {
+    const mo = momOf(c), tabs = MomCore.sheets(mo), wb = XLSX.utils.book_new();
+    Object.entries(tabs).forEach(([name, aoa]) => { const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!cols"] = [{ wch: name === "Summary" ? 34 : 60 }, { wch: 16 }].concat(Array(13).fill({ wch: 13 })); XLSX.utils.book_append_sheet(wb, ws, name); });
+    return { wb, name: `${c} MoM Analysis - ${mo.curLabel.replace(/\s+\d{2}$/, "")}.xlsx`.replace(/[^\w .()-]/g, ""), mo };
+  }
+  async function mailMom(c, btn) {
+    const st = document.getElementById("mom-" + cid(c)), say = (t) => { if (st) st.textContent = t; };
+    const to = ((document.querySelector(`[data-mom-to="${CSS.escape(cid(c))}"]`) || {}).value || "").trim();
+    if (!to) return say("Type who it goes to first.");
+    if (to !== (brandOf(c).reportTo || "")) saveBrand(c, "reportTo", to);
+    const { wb, name, mo } = momBook(c), lines = MomCore.insights(mo).map((x) => x.text), subject = `${c}: SEO month on month, ${mo.curLabel} vs ${mo.prevLabel}`;
+    if (!(window.VAKIL_CONFIG || {}).MAIL) {
+      XLSX.writeFile(wb, name);
+      location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.map((l) => "• " + l).join("\n") + "\n\nThe full analysis is in the attached Excel file.")}`;
+      return toast("Email is not set up on the server yet, so the Excel was downloaded and a draft opened in your mail app. Attach the file and send.");
+    }
+    btn.disabled = true; say("Sending…");
+    try { const file = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
+      const r = await api.fn("send-report", { to, subject, intro: `Search Console month on month for ${c}: ${mo.curLabel} against ${mo.prevLabel}.`, lines, file, filename: name });
+      logEvent(c, `MoM report emailed to ${(r.to || [to]).join(", ")}`, "mom"); toast(`MoM report sent to ${(r.to || [to]).join(", ")}.`); }
+    catch (e) { toast("Not sent: " + e.message); }
+    btn.disabled = false;
   }
 
   /* ---------- the client page: health, scope and month plan ---------- */
@@ -378,6 +464,9 @@
       await saveOp(p.id, Object.assign({}, rowData(p.id), { status: "approved", approved_by: S.user.name, approved_at: today(), effective: fromNow ? perNow() : O.nextPeriod(perNow()) }));
       logEvent(id, `Scope v${p.version} approved`, "scope"); });
     if (a === "opsPull") { pull(id, b); return; }
+    if (a === "opsMom") { pullMom(id, b); return; }
+    if (a === "opsMomXlsx") { const { wb, name } = momBook(id); XLSX.writeFile(wb, name); return; }
+    if (a === "opsMomMail") { mailMom(id, b); return; }
   });
   document.addEventListener("change", (ev) => {
     const t = ev.target;
@@ -386,7 +475,7 @@
     else if (t.id === "opsOnly") { S.opsOnly = t.checked; render(); }
     else if (t.id === "opsRole") { try { localStorage.setItem(ROLE_KEY, t.value); } catch (e) { /* ignore */ } render(); }
     else if (t.dataset && t.dataset.act === "opsLink" && t.value) guard(() => saveOp(t.dataset.id, Object.assign({}, rowData(t.dataset.id), { run_id: t.value })));
-    else if (t.dataset && t.dataset.act === "opsTarget") { const c = t.dataset.client, key = t.dataset.id, raw = t.value.trim(), v = raw === "" ? null : Number(raw) / (key === "ctr" ? 100 : 1);
+    else if (t.dataset && t.dataset.act === "opsTarget") { const c = t.dataset.client, key = t.dataset.id, raw = t.value.trim(), v = raw === "" ? null : Number(raw) / (/ctr$/.test(key) ? 100 : 1);
       guard(async () => { const r = mine(c, "kpi")[0], tg = (r ? r.data.targets || [] : []).filter((x) => x.kpi !== key).concat(v == null || isNaN(v) ? [] : [{ kpi: key, target: v }]);
         if (r) await saveOp(r.id, { targets: tg }); else await addOp(c, "kpi", null, { targets: tg }); }); }
   });

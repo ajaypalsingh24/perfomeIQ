@@ -25,11 +25,11 @@
         invoices: { "SEO retainer": { stage: "raised", ready_at: at(1), raised_at: at(2), number: "INV-2041" }, "Reddit": { stage: "ready", ready_at: ago(3) } },
         targets: [["clicks", 12000], ["impressions", 400000], ["position", 12]], d28: { clicks: 10400, impressions: 380000, ctr: 0.027, position: 9.8 }, d7: [2600, 2550, 2480],
         draft: { version: 4, items: [["Blogs", 11, 11, "Priya Nair", "SEO retainer"], ["Reddit posts", 10, 10, "Kabir Rao", "Reddit"], ["Backlinks", 20, 1, "Meera Nair", "SEO retainer"]], lines: [["SEO retainer", 75000, "monthly"], ["Reddit", 40000, "signoff"]], note: "Client asked for 5 more blogs and 5 more Reddit posts from next month." } },
-      { name: "Global Tech", am: "Meera Nair", site: "https://www.globaltech.example", lines: [["SEO retainer", 80000, "monthly"], ["Content", 20000, "signoff"]],
+      { name: "Global Tech", am: "Meera Nair", site: "https://www.globaltech.example", terms: "global tech, globaltech", mom: true, lines: [["SEO retainer", 80000, "monthly"], ["Content", 20000, "signoff"]],
         items: [["Blogs", 4, 4, "Priya Nair", "Content"], ["Technical audit", 1, 1, "Rohan Mehta", "SEO retainer"], ["Backlinks", 15, 1, "Kabir Rao", "SEO retainer"], ["On-page report", 1, 1, "Meera Nair", "SEO retainer"], ["Search Console report", 1, 1, "Meera Nair", "SEO retainer"]],
         states: { "Blogs": ["s", "ready", "signoff", "p"], "Technical audit": ["s"], "Backlinks": ["ready"], "On-page report": ["qc"], "Search Console report": ["s"] },
         invoices: { "SEO retainer": { stage: "ready", ready_at: ago(15) } },
-        targets: [["clicks", 13000], ["ctr", 0.03], ["position", 15]], d28: { clicks: 11800, impressions: 490000, ctr: 0.024, position: 11.2 }, d7: [2450, 3400, 3300],
+        targets: [["clicks", 13000], ["ctr", 0.03], ["position", 15], ["nonBranded.clicks", 7500], ["branded.ctr", 0.06]], d28: { clicks: 11800, impressions: 490000, ctr: 0.024, position: 11.2 }, d7: [2450, 3400, 3300],
         pages: [["/blog/cloud-migration-guide", 900, 500], ["/services/managed-it", 700, 450], ["/blog/zero-trust-checklist", 400, 300], ["/pricing", 300, 233], ["/", 1100, 1050]] },
       { name: "XYZ Solutions", am: "Kabir Rao", site: "https://www.xyzsolutions.example", lines: [["Retainer", 45000, "monthly"], ["Link building", 45000, "signoff"]],
         items: [["Blogs", 5, 5, "Meera Nair", "Retainer"], ["Guest posts", 4, 4, "Rohan Mehta", "Link building"], ["Backlinks", 25, 1, "Rohan Mehta", "Link building"]],
@@ -45,7 +45,7 @@
 
     C.forEach((c, ci) => {
       const client = { id: uid(), name: c.name, created_at: "2026-07-0" + (ci + 1), account_manager: c.am, currency: "INR", payment_terms: 30, finance_email: "accounts@" + c.site.replace(/^https:\/\/www\./, ""),
-        brand: { site: c.site, scope: c.items.map((i) => `${i[0]} ${i[1]}`).join("\n"), qc2: c.am, qc3: "Ajaypal Singh Rathore" } };
+        brand: { site: c.site, terms: c.terms || c.name, scope: c.items.map((i) => `${i[0]} ${i[1]}`).join("\n"), qc2: c.am, qc3: "Ajaypal Singh Rathore" } };
       db.clients.push(client);
       const scopeOf = (items, lines) => ({ items: items.map(([name, count, files, owner, line]) => ({ name, count, files, owner, line, due: 25 })), lines: lines.map(([name, amount, rule]) => ({ name, amount, rule })) });
       op(client, "scope", null, Object.assign({ version: c.draft ? 3 : 1, status: "approved", approved_by: c.am, approved_at: prevMonth(2), effective: prevMonth(2).slice(0, 7), note: "Signed SOW." }, scopeOf(c.items, c.lines)));
@@ -63,6 +63,7 @@
       const [now7, prev7, yoy7] = c.d7, ratio = (x) => ({ clicks: x, impressions: Math.round(x * 38), ctr: 0.026, position: c.d28.position });
       op(client, "snap", P, { week: ago(3), site: c.site, d7: ratio(now7), prev7: ratio(prev7), yoy7: ratio(yoy7), d28: c.d28, pulled_by: "Sample",
         pages: (c.pages || []).map(([page, before, nowv]) => ({ page, before, now: nowv })) });
+      if (c.mom && root.MomCore) op(client, "snap", P, momSample(c.site));
       op(client, "event", null, { text: `Scope v${c.draft ? 3 : 1} approved`, by: c.am, at: prevMonth(2), type: "scope" });
       // History for the client page and the repeat-problem count: three old checks for XYZ fail the same way.
       [3, 2, 1].forEach((k) => { const r = run(client, `Blogs QC, ${new Date(prevMonth(k)).toLocaleString("en", { month: "long" })}`, prevMonth(k), "ready", c.am);
@@ -70,6 +71,22 @@
     });
     db.process_status = [];
     return db;
+    // A month-on-month pull for Global Tech: clicks down 12%, non-branded carrying the fall, two blog wins.
+    function momSample(site) {
+      const mm = root.MomCore.months(T), r = (key, c, i, pos) => ({ key, clicks: c, impressions: i, ctr: i ? c / i : 0, position: pos });
+      const u = (p) => site + p;
+      const pages = [[r(u("/"), 3100, 41000, 2.1), r(u("/services/managed-it"), 1600, 88000, 7.9), r(u("/blog/cloud-migration-guide"), 1900, 120000, 9.4), r(u("/blog/zero-trust-checklist"), 1200, 61000, 8.8),
+          r(u("/pricing"), 900, 12000, 3.2), r(u("/blog/soc2-guide"), 650, 54000, 6.1), r(u("/blog/ai-helpdesk-tools"), 420, 47000, 7.4)],
+        [r(u("/"), 3300, 40000, 2.0), r(u("/services/managed-it"), 2350, 86000, 5.6), r(u("/blog/cloud-migration-guide"), 2700, 118000, 6.9), r(u("/blog/zero-trust-checklist"), 1450, 52000, 8.1),
+          r(u("/pricing"), 1000, 11800, 3.1), r(u("/blog/soc2-guide"), 300, 31000, 8.2), r(u("/blog/ai-helpdesk-tools"), 90, 9000, 11.6)]];
+      const queries = [[r("global tech", 2100, 9800, 1.1), r("globaltech", 900, 4100, 1.2), r("managed it services", 600, 52000, 8.4), r("cloud migration checklist", 500, 38000, 9.1), r("soc 2 compliance guide", 260, 21000, 5.8), r("ai helpdesk tools", 190, 16000, 6.9)],
+        [r("global tech", 2200, 9900, 1.1), r("globaltech", 950, 4000, 1.1), r("managed it services", 900, 50000, 6.2), r("cloud migration checklist", 780, 36000, 7.0), r("soc 2 compliance guide", 80, 9000, 9.4), r("ai helpdesk tools", 20, 3000, 12.8)]];
+      const nb = (l) => l.filter((q) => !/global ?tech/i.test(q.key));
+      return { type: "mom", site, terms: ["global tech", "globaltech"], months: [mm.cur, mm.prev], pulled_by: "Sample", pulled_at: new Date().toISOString(),
+        totals: { overall: [r("", 11800, 490000, 11.2), r("", 13400, 452000, 10.6)].map((x) => Object.assign(x, { ctr: x.clicks / x.impressions })),
+          branded: [r("", 3900, 61000, 2.1), r("", 4100, 60000, 2.0)], nonBranded: [r("", 7900, 429000, 12.5), r("", 9300, 392000, 11.8)] },
+        pages, queries, nbPages: [pages[0].slice(1), pages[1].slice(1)], nbQueries: [nb(queries[0]), nb(queries[1])] };
+    }
   }
   root.OpsDemo = { seed };
 })(typeof window !== "undefined" ? window : globalThis);

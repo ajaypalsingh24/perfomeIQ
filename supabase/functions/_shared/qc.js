@@ -5,7 +5,7 @@
 //   review      check each row or part, opening the documents and pages it links to
 // Plain JavaScript shared by the local Node server, the Vercel functions and the Supabase edge functions.
 import { extractPage, resolveUrl } from "./page.js";
-import { googleConfig, googleStart, googleFinish, googleSites, googleStats, googlePages } from "./google.js";
+import { googleConfig, googleStart, googleFinish, googleSites, googleStats, googlePages, googleMom } from "./google.js";
 import { fetchRaw, parseJson, pageFacts } from "./gate.js";
 import { googleGet, sheetSource, ID } from "./sheet.js";
 
@@ -497,6 +497,7 @@ export async function qc(body, ask, tools = {}) {
     if (step === "googleSites") return googleSites(body, cfg);
     if (step === "googleStats") return googleStats(body, cfg);
     if (step === "googlePages") return googlePages(body, cfg);
+    if (step === "googleMom") return googleMom(body, cfg);
   }
   // Which keys this deployment holds. Names only, never a value: the tool should say a source cannot
   // work because a key is missing, and never say so about a key that is in fact there.

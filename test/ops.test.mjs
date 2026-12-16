@@ -66,6 +66,10 @@ assert.equal(O.dropCheck({ d7: { clicks: 6 }, prev7: { clicks: 10 }, pages: [] }
 // KPIs from the last 28 days; position is better when lower.
 const k = O.kpiCheck([{ kpi: "clicks", target: 12000 }, { kpi: "position", target: 12 }, { kpi: "ctr", target: 0.02 }], { d28: { clicks: 10400, position: 9.8 } });
 assert.deepEqual(k.map((x) => x.ok), [false, true, null]);
+// Branded and non-branded targets read their own half; the month's figures when given.
+const k2 = O.kpiCheck([{ kpi: "nonBranded.clicks", target: 6000 }, { kpi: "branded.ctr", target: 0.03 }, { kpi: "nonBranded.position", target: 8 }],
+  { overall: { clicks: 45969 }, branded: { clicks: 40039, ctr: 0.0336 }, nonBranded: { clicks: 5930, position: 7.6 } });
+assert.deepEqual(k2.map((x) => [x.scope, x.kpi, x.ok]), [["nonBranded", "clicks", false], ["branded", "ctr", true], ["nonBranded", "position", true]]);
 
 // Health: the blueprint's four sample clients come out at 56, 65, 80 and 95.
 const H = (o) => O.health(Object.assign({ items: [], lines: [], kpis: [], drop: null, repeats: 0 }, o));
