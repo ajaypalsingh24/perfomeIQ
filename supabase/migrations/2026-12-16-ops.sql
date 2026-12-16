@@ -1,4 +1,4 @@
--- PerformIQ 2.0: one table for scope versions, month plans, billing lines, KPI targets, Search Console
+-- GARUD 2.0: one table for scope versions, month plans, billing lines, KPI targets, Search Console
 -- snapshots and the event log. Additive only: no existing table or row is changed.
 create table if not exists public.ops (
   id uuid primary key default gen_random_uuid(),

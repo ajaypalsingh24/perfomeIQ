@@ -1,4 +1,4 @@
-// PerformIQ 2.0 rules. Pure functions only: no screen, no database. The screens in ops.js and the tests in
+// GARUD 2.0 rules. Pure functions only: no screen, no database. The screens in ops.js and the tests in
 // test/ops.test.mjs both use this file, so a rule is written once and tested once.
 //
 // The chain: an approved scope builds each month's plan; a QC run moves a file through the plan; signed-off

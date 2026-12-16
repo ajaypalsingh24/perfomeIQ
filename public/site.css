@@ -1,4 +1,4 @@
-/* PerformIQ website. Same tokens as the app: porcelain, ink, iris, and the highlighter a reviewer marks a
+/* GARUD website. Same tokens as the app: porcelain, ink, iris, and the highlighter a reviewer marks a
    problem with. The signature is the marked-up deliverable: work that has been read before it is sent. */
 :root{
   --bg:#f5f6f8; --surface:#fff; --surface-2:#eef0f4; --ink:#14161d; --muted:#5b6170; --line:#e3e6ec;
@@ -370,3 +370,4 @@ section.tight.vidsec{padding-top:0}
   .menu{padding:7px 10px;font-size:13px}
 }
 @media (max-width:350px){.brand span{display:none}.ptable td,.ptable th{overflow-wrap:anywhere}}
+.brand .wm{font-weight:750;letter-spacing:.06em}

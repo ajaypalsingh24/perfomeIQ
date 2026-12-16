@@ -123,7 +123,7 @@ footer{margin-top:22px;color:var(--muted);font-size:12.5px;display:flex;justify-
   ${s.checks.length ? `<h2>What was checked</h2><ul>${s.checks.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
   ${s.signs.length ? `<h2>Sign-offs</h2><ul class="signs">${s.signs.map((g) => `<li><span>${esc(g.step)}</span><span class="who">${g.by ? `${esc(g.by)}${g.at ? `, ${fmtD(g.at)}` : ""}` : "Not signed yet"}</span></li>`).join("")}</ul>` : ""}
 </div>
-<footer><span class="brand"><i></i>Checked with PerformIQ</span><span>This summary is signed by the tool and cannot be edited. Link valid until ${fmtD(new Date(s.exp).toISOString().slice(0, 10))}.</span></footer>` + foot;
+<footer><span class="brand"><i></i>Checked with GARUD</span><span>This summary is signed by the tool and cannot be edited. Link valid until ${fmtD(new Date(s.exp).toISOString().slice(0, 10))}.</span></footer>` + foot;
 }
 
 // GET handler shared by every host: ?t=token -> the HTML page.

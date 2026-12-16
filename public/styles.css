@@ -1,6 +1,6 @@
-/* PerformIQ — the proof desk
+/* GARUD — the proof desk
    Porcelain canvas, graphite ink, one iris blue for links and focus, and a yellow highlighter that
-   marks the verdict. The base rules come first; the "PerformIQ look" block further down sets the theme.
+   marks the verdict. The base rules come first; the "GARUD look" block further down sets the theme.
    Chart colours and pass/fix/fail colours are separate from the accent and never reuse it. */
 :root{
   --bg:#f5f6f8; --surface:#ffffff; --surface-2:#f0f1f4; --ink:#14161d; --muted:#5f6573; --line:#e4e6eb; --hover:#eceef2;
@@ -271,7 +271,7 @@ details.more>summary{cursor:pointer;list-style:none;display:inline-block;padding
 details.more>summary::-webkit-details-marker{display:none}
 @media print{details.more{display:none}}
 
-/* ---------- PerformIQ look: the proof desk ----------
+/* ---------- GARUD look: the proof desk ----------
    Light porcelain desk, graphite ink, one iris blue for links and focus, a yellow highlighter
    kept for the verdict. The side rail is part of the desk, not a dark slab. One family: Geist. */
 body{font-size:14.5px;letter-spacing:-.005em}
@@ -551,7 +551,7 @@ a.btnlike:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line))}
 .person .num.big{font:650 24px var(--display);letter-spacing:-.03em}
 .person h2{margin:0}
 
-/* ---------- PerformIQ 2.0: Today, board, billing, pulse ---------- */
+/* ---------- GARUD 2.0: Today, board, billing, pulse ---------- */
 .kanban{display:grid;grid-template-columns:repeat(6,minmax(210px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px;align-items:start}
 .kcol{background:var(--surface-2);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;min-height:120px}
 .kcol>header{display:flex;align-items:center;justify-content:space-between;padding:4px 6px;font-size:13.5px}
@@ -613,3 +613,8 @@ table.svc input[type=checkbox]{width:18px;height:18px}
   .app{grid-template-columns:minmax(0,1fr)} .app>*,.col{min-width:0}
   .rail,.rail nav{min-width:0;max-width:100%}
 }
+
+/* GARUD brand */
+.logo i{background:url(/brand/mark.svg) center/cover no-repeat!important;color:transparent!important;box-shadow:none!important}
+.logo i::after{display:none!important}
+.logo .wm{font-weight:750;letter-spacing:.06em}

@@ -1,4 +1,4 @@
--- PerformIQ: database schema
+-- GARUD: database schema
 -- Run this once in the Supabase SQL editor (Dashboard > SQL editor > New query).
 -- Single workspace: every signed-in user can read and write. Nobody else can.
 
@@ -206,7 +206,7 @@ grant select, insert, update, delete on public.google_tokens to authenticated;
 grant select, insert, update on public.bills to authenticated;
 grant select, insert, update, delete on public.engagements, public.deliverables, public.invoices, public.activity to authenticated;
 
--- PerformIQ 2.0: one table for scope versions, month plans, billing lines, KPI targets, Search Console
+-- GARUD 2.0: one table for scope versions, month plans, billing lines, KPI targets, Search Console
 -- snapshots and the event log. Additive only: no existing table or row is changed.
 create table if not exists public.ops (
   id uuid primary key default gen_random_uuid(),

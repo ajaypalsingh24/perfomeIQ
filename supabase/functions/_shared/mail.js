@@ -15,7 +15,7 @@ export function mailBody(b) {
 }
 
 export async function sendReport(b, env) {
-  const key = env.RESEND_API_KEY || "", from = env.MAIL_FROM || "PerformIQ <onboarding@resend.dev>";
+  const key = env.RESEND_API_KEY || "", from = env.MAIL_FROM || "GARUD <onboarding@resend.dev>";
   if (!key) return { status: 400, body: { error: "Email is not set up yet. Add RESEND_API_KEY (and MAIL_FROM) in Vercel." } };
   const m = mailBody(b); if (m.error) return { status: 400, body: { error: m.error } };
   try {

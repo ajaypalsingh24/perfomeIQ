@@ -1,6 +1,6 @@
-# PerformIQ
+# GARUD
 
-PerformIQ checks a deliverable before it reaches the client: it reads the file, runs the checklist
+GARUD checks a deliverable before it reaches the client: it reads the file, runs the checklist
 for whatever kind of file it is, and says what to fix.
 
 ## Setting a project up
@@ -251,7 +251,7 @@ To limit sign-up to your company, use the commented block at the end of `schema.
 ```bash
 git init
 git add .
-git commit -m "PerformIQ: deliverable QA gate"
+git commit -m "GARUD: deliverable QA gate"
 git branch -M main
 git remote add origin https://github.com/ajaypalsingh24/perfomeIQ.git
 git push -u origin main

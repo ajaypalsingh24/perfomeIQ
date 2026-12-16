@@ -1,4 +1,4 @@
-// PerformIQ 2.0 rules: plan, statuses, billing, health, drops, scope changes, Today.
+// GARUD 2.0 rules: plan, statuses, billing, health, drops, scope changes, Today.
 import assert from "node:assert/strict";
 import "../public/ops-core.js";
 const O = globalThis.OpsCore;

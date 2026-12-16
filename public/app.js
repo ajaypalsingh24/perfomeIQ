@@ -1,5 +1,5 @@
 "use strict";
-/* PerformIQ web app. Views render from the in-memory state S, which is loaded from the backend (see api.js). */
+/* GARUD web app. Views render from the in-memory state S, which is loaded from the backend (see api.js). */
 const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $ = s => document.querySelector(s);
 const fmt = n => Number(n).toLocaleString("en-IN");
@@ -1016,7 +1016,7 @@ function handoverMail(level){ const sh = S.sheet, to = whoNext(sh.client, level)
     `Score: ${d.score == null ? "—" : d.score + " out of 100"}.`,
     left ? `Still open: ${left}. None of them is critical or major, or it would not have reached you.` : "Nothing is left open.",
     "",
-    `It is in PerformIQ under Clients → ${sh.client}. Open it there to see every finding and to sign off.`,
+    `It is in GARUD under Clients → ${sh.client}. Open it there to see every finding and to sign off.`,
     "", `— ${S.user ? S.user.name : ""}`].join("\n");
   return {addr, to, subject, body,
     href:`mailto:${encodeURIComponent(addr)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}; }
@@ -1128,7 +1128,7 @@ function reportBody(o){ const sh = S.sheet, fl = findingsHtml(o.items, o.parts),
     + (d.cleared ? "" : signHtml()) + (sh.client ? feedbackHtml(sh.client, sh.name) : ""); }
 
 V.guide = () => `
-  <div class="card"><h2 style="font-size:24px">Before a file goes to the client, PerformIQ <span class="hi">checks it the way the client would.</span></h2>
+  <div class="card"><h2 style="font-size:24px">Before a file goes to the client, GARUD <span class="hi">checks it the way the client would.</span></h2>
     <p class="muted" style="max-width:70ch">Give it anything your team is about to send: a blog list, a content strategy, meta tags, an audit, a report, a tracker with many tabs. You do not say what it is and you do not need a template. The tool reads the file in your own layout, opens the documents and pages it links to, and tells you what a strict client would catch.</p></div>
   <div class="grid g3">
     <div class="card"><span class="stepn">1</span><h3>Add the file</h3><p>On <a href="#gate">Check a file</a>, type the client name. Paste a Google, SharePoint or OneDrive link, or drop an Excel, Word, PowerPoint or PDF file. The tool tells you what it understood the file to be.</p></div>
@@ -2429,8 +2429,8 @@ function pdfDoc(){ const sh = S.sheet, d = decision(), items = reportItems(), op
   if(qs.length) content.push(h2("What the client may ask"), ...qs.map((q,i)=>({unbreakable:true, margin:[0,0,0,9], stack:[{text:`${i+1}. ${T(q.question)}`, bold:true}, {text:T([q.about,q.why].filter(Boolean).join(" · ")), color:C.muted, fontSize:8.5, margin:[0,2,0,2]}].concat(q.answer?[{text:[{text:"Answer to have ready: ", bold:true}, T(q.answer)]}]:[], q.fix?[{text:[{text:"Or change the file: ", bold:true}, T(q.fix)], margin:[0,2,0,0]}]:[])})));
   content.push({unbreakable:true, stack:[h2("Sign-off"), {table:{widths:["*","*","*"], body:[LEVELS.map((l,i)=>({stack:[{text:`${i+1}. ${l[1]}`, bold:true}, {text:SIGN_SAY[l[0]], color:C.muted, fontSize:8, margin:[0,2,0,8]}, ap[l[0]] ? {text:[{text:"Signed by ", color:C.muted}, {text:T(ap[l[0]].by), bold:true}, {text:" on " + T(fmtD(ap[l[0]].at)), color:C.muted}]} : {text:"Not signed yet", color:C.muted}], margin:[8,8,8,8], fillColor:ap[l[0]] ? C.goodSoft : C.soft}))]}, layout:{hLineWidth:()=>0, vLineWidth:i=>i===1||i===2?4:0, vLineColor:()=>"#ffffff", paddingLeft:()=>0, paddingRight:()=>0, paddingTop:()=>0, paddingBottom:()=>0}}]});
   content.push({text:`How this was checked: ${sh.mode==="ai"?"fixed rules and an AI review ran.":"fixed rules ran. The AI review did not run."} A problem marked “Rule” is the same every time. One marked “AI review” is a reviewer's judgement, so check it if you disagree.`, color:C.muted, fontSize:8, margin:[0,14,0,0]});
-  return {pageSize:"A4", pageMargins:[36,62,36,46], pageBreakBefore:(node, after) => node.headlineLevel === 1 && after.filter(n => n.startPosition && n.startPosition.top < 790).length < 2, info:{title:T(`QC report: ${sh.client}, ${sh.name}`), author:"PerformIQ"}, content,
-    header:() => ({stack:[{table:{widths:["*","auto"], body:[[{text:"PerformIQ", color:"#ffffff", bold:true, fontSize:13, margin:[63,13,0,11], fillColor:C.navy}, {text:"Quality check before the client sees it", color:"#b9bfee", fontSize:8.5, margin:[0,17,36,11], fillColor:C.navy}]]}, layout:{hLineWidth:()=>0, vLineWidth:()=>0, paddingLeft:()=>0, paddingRight:()=>0, paddingTop:()=>0, paddingBottom:()=>0}},
+  return {pageSize:"A4", pageMargins:[36,62,36,46], pageBreakBefore:(node, after) => node.headlineLevel === 1 && after.filter(n => n.startPosition && n.startPosition.top < 790).length < 2, info:{title:T(`QC report: ${sh.client}, ${sh.name}`), author:"GARUD"}, content,
+    header:() => ({stack:[{table:{widths:["*","auto"], body:[[{text:"GARUD", color:"#ffffff", bold:true, fontSize:13, margin:[63,13,0,11], fillColor:C.navy}, {text:"Quality check before the client sees it", color:"#b9bfee", fontSize:8.5, margin:[0,17,36,11], fillColor:C.navy}]]}, layout:{hLineWidth:()=>0, vLineWidth:()=>0, paddingLeft:()=>0, paddingRight:()=>0, paddingTop:()=>0, paddingBottom:()=>0}},
       {canvas:[{type:"rect", x:36, y:-29, w:19, h:19, r:5, color:"#ffe45c"}]}, {text:"P", bold:true, fontSize:12, color:C.ink, absolutePosition:{x:41.8, y:13.5}}]}),
     footer:(page, pages) => ({columns:[{text:T(`${sh.client} · ${sh.name} · ${date}`), color:C.muted, fontSize:8}, {text:`Page ${page} of ${pages}`, alignment:"right", color:C.muted, fontSize:8}], margin:[36,16,36,0]}),
     defaultStyle:{font:"Roboto", fontSize:9.5, color:C.ink, lineHeight:1.2}}; }
@@ -2664,14 +2664,14 @@ function authView(){ const tab = S.authTab, up = tab === "up", reset = tab === "
       ${!up && api.canReset?`<p class="small"><button type="button" class="link" data-act="authTab" data-id="reset">Forgot your password?</button></p>`:""}
       <p class="small muted">${api.kind==="local"?"Local version: accounts and data are stored on this computer, in data/db.json.":"Your team's runs, checks and history are shared with everyone who signs in."}</p>`;
   return `<div class="login">
-    <section class="pitch"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
-      <div class="stack" style="gap:18px"><span class="eyebrow">Quality check for agency work</span><h1>Find the mistakes before <em>your client does.</em></h1><p>Every blog list, strategy, audit and report is checked the same way before it is sent: against fixed rules, the live pages, the brief, and what this client complained about last time.</p></div>
+    <section class="pitch"><div class="logo"><i aria-hidden="true"></i><span class="wm">GARUD</span></div>
+      <div class="stack" style="gap:18px"><span class="eyebrow">Agency intelligence and operations</span><h1>See everything. <em>Miss nothing.</em></h1><p>Every blog list, strategy, audit and report is checked the same way before it is sent: against fixed rules, the live pages, the brief, and what this client complained about last time.</p></div>
       <div class="mock" aria-hidden="true"><div class="row"><span class="mono">Sample report · Blog strategy workbook</span><span class="decide" style="background:#c2261d;color:#fff">Blocked</span></div>
         <div class="row" style="justify-content:flex-start;gap:18px;flex-wrap:nowrap">${scoreRing(46,"false_flag",96)}<div class="stack" style="gap:7px"><span><b>6</b> critical problems caught before the client saw them</span><span><b>3</b> questions the client would ask, with answers</span><span><b>1</b> click to a PDF report and a corrected file</span></div></div></div>
       <div class="proof"><div><b>1</b><span>Add a link or drop a file</span></div><div><b>2</b><span>Rules and an AI reviewer check it</span></div><div><b>3</b><span>Fix, sign off, send</span></div></div>
     </section>
     <section class="signin">${api.kind==="demo"?`<div class="box"><h1>Preview workspace</h1><p class="muted">This preview runs in your browser with fictional clients and sheets. It shows how the hosted tool looks and works. It cannot open websites or Google links, so it uses the evidence written in the sheet.</p><button class="primary" type="button" data-act="demoEnter">Open the preview</button><p class="small muted">You enter as a sample user, Meera Nair. No email or password is asked for.</p></div>`:`<form class="box" id="authForm" novalidate>${form}</form>`}</section></div>`; }
-const TITLES = {overview:"Dashboard",gate:"Check a file",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
+const TITLES = {overview:"Dashboard",gate:"GARUD Shield",checks:"Checklist",history:"Clients",failures:"Repeat problems",guide:"Help"};
 // A finished run must land on its own report. The AI's read arrives a moment later and re-renders the
 // page, which loses the scroll, so the intent is held open for a second rather than fired once.
 const goToReport = () => { S.toReport = Date.now() + 1800; };
@@ -2684,7 +2684,7 @@ function render(){
   const keep = S.drawnRoute === r ? holdPlace() : null; S.drawnRoute = r;
   const empty = r==="overview" && !S.runs.length;
   $("#root").innerHTML = `<div class="app">
-    <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span>Perform<b>IQ</b></span></div>
+    <aside class="rail"><div class="logo"><i aria-hidden="true"></i><span class="wm">GARUD</span></div>
       <nav>${NAV.map(n=>n[0][0]==="#"?`<span class="navsec">${esc(n[1])}</span>`:`<a href="#${n[0]}" class="${n[0]===r?"on":""}">${IC[n[0]]}<span>${TITLES[n[0]]}</span>${n[0]==="failures"&&pfOpen?`<span class="count">${pfOpen}</span>`:""}${n[0]==="today"&&window.opsBadge?(k=>k?`<span class="count">${k}</span>`:"")(window.opsBadge()):""}</a>`).join("")}</nav>
       <div class="railfoot">${lookPanel()}${S.aiOn==null?"":`<span class="pill ${S.aiOn?"good":"neutral"}" style="align-self:flex-start">AI checks: ${S.aiOn?"on":"off"}</span>`}<span>${api.kind==="demo"?"Preview, fictional data":api.kind==="local"?"Local workspace":"Team workspace"} · ${plural(S.clients.length,"client","clients")}</span><button type="button" data-act="refresh">Refresh data</button></div></aside>
     <div class="col"><header class="top"><h1>${TITLES[r]}</h1>
@@ -2798,7 +2798,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ac
   else if(a==="toClient"){ S.histClient = b.dataset.client; location.hash = "#history"; }
   else if(a==="briefLoad"){ briefLoad(b); }
   else if(a==="alertTest"){ const c = S.histClient; b.disabled = true; b.textContent = "Sending...";
-    teamAlert(c, `PerformIQ is connected to this channel for ${c}`, ["Alerts for this client will come here: a blocked file, the next person's turn to sign, and approval."]).then(ok => { b.disabled = false; b.textContent = "Send a test message"; if(ok) toast("Test message sent. Check the channel."); }); }
+    teamAlert(c, `GARUD is connected to this channel for ${c}`, ["Alerts for this client will come here: a blocked file, the next person's turn to sign, and approval."]).then(ok => { b.disabled = false; b.textContent = "Send a test message"; if(ok) toast("Test message sent. Check the channel."); }); }
   else if(a==="projectCreate"){ projectCreate(b); }
   else if(a==="draftClear"){ S.draft = null; render(); }
   else if(a==="srcToggle"){ setSource(b.dataset.client || S.histClient, b.dataset.id, b.checked); }
@@ -2869,7 +2869,7 @@ document.addEventListener("change", ev => { const t = ev.target;
 
 /* ---------- look: light/dark and the accent colour, kept per browser ---------- */
 const LOOK_KEY = "piq-look";
-const ACCENTS = [["red","PerformIQ red"],["iris","Iris"],["blue","Blue"],["emerald","Emerald"],["rose","Rose"],["amber","Amber"],["graphite","Graphite"]];
+const ACCENTS = [["red","GARUD red"],["iris","Iris"],["blue","Blue"],["emerald","Emerald"],["rose","Rose"],["amber","Amber"],["graphite","Graphite"]];
 // Red is the brand. Someone who had the old default (iris) moves to red once; a colour picked after that stays.
 function getLook(){ try{ const l = Object.assign({mode:"system",accent:"red"}, JSON.parse(localStorage.getItem(LOOK_KEY)||"{}"));
   if(!l.v2){ if(l.accent === "iris") l.accent = "red"; l.v2 = 1; try{ localStorage.setItem(LOOK_KEY, JSON.stringify(l)); }catch(e){} } return l; }catch(e){ return {mode:"system",accent:"red"}; } }

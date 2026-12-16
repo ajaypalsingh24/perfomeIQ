@@ -18,9 +18,9 @@
   const tile = (label, value, sub, tone) => ({ stack: [{ text: T(label), fontSize: 8, color: C.muted }, { text: T(value), fontSize: 17, bold: true, color: tone || C.ink, margin: [0, 2, 0, 1] }, { text: T(sub || ""), fontSize: 7.5, color: C.muted }], fillColor: C.soft, margin: [8, 8, 8, 8] });
   const tiles = (xs) => ({ table: { widths: xs.map(() => "*"), body: [xs] }, layout: { hLineWidth: () => 0, vLineWidth: () => 2, vLineColor: () => "#ffffff" }, margin: [0, 4, 0, 10] });
   const ringSvg = (score, col) => { const r = 40, c = 2 * Math.PI * r; return `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="${r}" fill="none" stroke="#e6e8ee" stroke-width="10"/><circle cx="50" cy="50" r="${r}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(score / 100 * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/></svg>`; };
-  const doc = (title, client, content) => ({ pageSize: "A4", pageMargins: [40, 50, 40, 46], info: { title: T(title), author: "PerformIQ" },
+  const doc = (title, client, content) => ({ pageSize: "A4", pageMargins: [40, 50, 40, 46], info: { title: T(title), author: "GARUD" },
     pageBreakBefore: (node, after) => node.headlineLevel === 1 && after.filter((n) => n.startPosition && n.startPosition.top < 790).length < 3,
-    header: (page) => (page === 1 ? null : { columns: [{ text: "PerformIQ", bold: true, color: C.iris, fontSize: 8 }, { text: T(`${client} · ${title}`), alignment: "right", color: C.muted, fontSize: 8 }], margin: [40, 22, 40, 0] }),
+    header: (page) => (page === 1 ? null : { columns: [{ text: "GARUD", bold: true, color: C.iris, fontSize: 8 }, { text: T(`${client} · ${title}`), alignment: "right", color: C.muted, fontSize: 8 }], margin: [40, 22, 40, 0] }),
     footer: (page, pages) => ({ columns: [{ text: T(`Generated ${new Date().toISOString().slice(0, 10)} from Google Search Console`), color: C.muted, fontSize: 7.5 }, { text: `Page ${page} of ${pages}`, alignment: "right", color: C.muted, fontSize: 7.5 }], margin: [40, 16, 40, 0] }),
     content, defaultStyle: { font: "Roboto", fontSize: 9, color: C.ink, lineHeight: 1.25 } });
   async function save(dd, name) {

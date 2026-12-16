@@ -1,4 +1,4 @@
-// PerformIQ 2.0 screens: Today, Deliverables, Billing, SEO pulse, and the scope, plan and health panels on
+// GARUD 2.0 screens: Today, Deliverables, Billing, SEO pulse, and the scope, plan and health panels on
 // the client page. The rules live in ops-core.js; this file reads the data, runs the rules and draws.
 // Loaded after app.js, so it can use app.js's state (S), helpers (esc, plural, fmtD) and screen table (V).
 (function () {
@@ -20,7 +20,7 @@
   });
   NAV.length = 0;
   NAV.push(["#ws", "Workspace"], ["today"], ["history"], ["board"], ["gate"], ["#biz", "Business"], ["billing"], ["pulse"], ["failures"], ["overview"], ["#setup", "Setup"], ["checks"], ["guide"]);
-  Object.assign(TITLES, { today: "Today", board: "Deliverables", billing: "Billing", pulse: "SEO pulse", overview: "QC dashboard" });
+  Object.assign(TITLES, { today: "Command Centre", board: "Deliverables", billing: "Billing", pulse: "SEO pulse", overview: "QC dashboard" });
 
   /* ---------- data ---------- */
   const rows = () => S.opsRows || [];
@@ -108,7 +108,7 @@
           const ap = m.scope.approved.approved_at || "", start = ap > `${period}-01` ? ap : `${period}-01`;
           await addOp(c, "invoice", period, { line: l.name, amount: l.amount, stage: "ready", ready_at: l.rule === "signoff" ? today() : start });
           if (l.rule === "signoff") { logEvent(c, `${l.name} is ready to bill: every file is signed off`, "bill");
-            teamAlert(c, `${c}: ${l.name} is ready to bill`, [`${O.money(l.amount, m.currency)}, all ${l.files} files signed off.`, "Finance can draft the invoice in PerformIQ → Billing."]); }
+            teamAlert(c, `${c}: ${l.name} is ready to bill`, [`${O.money(l.amount, m.currency)}, all ${l.files} files signed off.`, "Finance can draft the invoice in GARUD → Billing."]); }
         }
       }
     } catch (e) { /* the screens still show the rules; a failed write is tried again on the next load */ }
@@ -175,7 +175,7 @@
       ${tile("Files overdue", overdue, overdue ? "Past the deadline, nothing submitted" : "Nothing late")}
       ${tile("Ready to bill, not raised", O.money(ready.reduce((s, l) => s + l.amount, 0)), ready.length ? plural(ready.length, "billing line", "billing lines") : "Nothing waiting")}
       ${tile("Traffic alerts", drops, drops ? on.filter((m) => m.drop).map((m) => m.drop.kind === "site" ? `${esc(m.name)}: site clicks down` : `${esc(m.name)}: one top page down`).join(" \u00b7 ") : "No drop this week")}</div>
-    <div class="card"><form id="askForm" class="linkrow" onsubmit="return false"><input id="askBox" list="askList" autocomplete="off" value="${esc(S.askQ || "")}" placeholder="Ask PerformIQ: which clients are at risk?" aria-label="Ask PerformIQ">
+    <div class="card"><form id="askForm" class="linkrow" onsubmit="return false"><input id="askBox" list="askList" autocomplete="off" value="${esc(S.askQ || "")}" placeholder="Ask GARUD Intelligence: which clients are at risk?" aria-label="Ask GARUD Intelligence">
       <datalist id="askList">${ASK.map((q) => `<option value="${esc(q)}">`).join("")}</datalist><button class="primary" type="button" data-act="opsAsk">Ask</button></form>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:8px">${ASK.map((q) => `<button type="button" class="chip" data-act="opsAskChip" data-id="${esc(q)}">${esc(q)}</button>`).join("")}</div>
       ${S.askQ ? `<div class="answer" role="status" style="margin-top:10px">${askAnswer(S.askQ, on)}</div>` : ""}</div>

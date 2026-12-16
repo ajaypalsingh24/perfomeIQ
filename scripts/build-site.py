@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the PerformIQ website (public/*.html, sitemap.xml, robots.txt) from one header, one footer and
+"""Builds the GARUD website (public/*.html, sitemap.xml, robots.txt) from one header, one footer and
 the page bodies below. Run it after editing: python3 scripts/build-site.py. The app itself is public/app.html."""
 import json, os, datetime
 
@@ -11,7 +11,7 @@ DEMO, SIGNIN = "/app?demo", "/app"
 
 def head(slug, title, desc):
     url = BASE + ("/" if slug == "index" else "/" + slug)
-    ld = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "PerformIQ", "applicationCategory": "BusinessApplication",
+    ld = {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "GARUD", "applicationCategory": "BusinessApplication",
           "operatingSystem": "Web", "url": BASE + "/", "description": "Quality control, sign-off and billing for SEO agency deliverables."}
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -21,7 +21,7 @@ def head(slug, title, desc):
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{url}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="PerformIQ"><meta property="og:title" content="{title}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="GARUD"><meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}"><meta property="og:url" content="{url}"><meta property="og:image" content="{BASE}/brand/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f5f6f8">
@@ -38,7 +38,7 @@ def head(slug, title, desc):
 <body class="{'home' if slug == 'index' else ''}">
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top"><div class="wrap">
-  <a class="brand" href="/" aria-label="PerformIQ home"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+  <a class="brand" href="/" aria-label="GARUD home"><img src="/brand/mark.svg" alt="" width="30" height="30"><span class="wm">GARUD</span></a>
   <nav id="nav" aria-label="Main">{"".join(f'<a href="/{s}"{" aria-current=\"page\"" if s == slug else ""}>{n}</a>' for s, n in NAV)}</nav>
   <div class="act"><a class="btn" href="{SIGNIN}" data-signin>Sign in</a><a class="btn primary" href="{DEMO}">Try the live demo</a></div>
   <button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
@@ -48,12 +48,12 @@ def head(slug, title, desc):
 
 FOOT = f"""</main>
 <footer><div class="wrap">
-  <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span>Perform<b>IQ</b></span></a>
+  <div><a class="brand" href="/"><img src="/brand/mark.svg" alt="" width="30" height="30"><span class="wm">GARUD</span></a>
     <p class="muted" style="max-width:34ch;margin:12px 0 0">Quality control, sign-off and billing for SEO agency deliverables.</p></div>
   <div><h4>Product</h4><ul><li><a href="/product#qc">File checks</a></li><li><a href="/product#reports">Reports and GSC audit</a></li><li><a href="/product#board">Deliverables board</a></li><li><a href="/product#billing">Billing</a></li><li><a href="/product#pulse">SEO pulse</a></li><li><a href="/product#health">Client health</a></li></ul></div>
   <div><h4>Learn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/security">Security</a></li><li><a href="/about">About</a></li></ul></div>
   <div><h4>Get started</h4><ul><li><a href="{DEMO}">Live demo</a></li><li><a href="{SIGNIN}">Sign in</a></li></ul></div>
-  <div class="legal"><span>&copy; {datetime.date.today().year} PerformIQ</span><span>The demo uses fictional clients and numbers.</span></div>
+  <div class="legal"><span>&copy; {datetime.date.today().year} GARUD</span><span>The demo uses fictional clients and numbers.</span></div>
 </div></footer>
 <script src="/site.js" defer></script>
 </body>
@@ -74,14 +74,14 @@ HOME = f"""
 <section class="hero2"><div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="gridlines" aria-hidden="true"></div>
   <div class="wrap h2in">
     <a class="eyebrow dark" href="/product#pulse"><b>New</b> Month-on-month Search Console analysis, in your own format <span aria-hidden="true">&rsaquo;</span></a>
-    <h1>Nothing leaves your agency <span class="grad">unchecked, unsigned or unbilled.</span></h1>
-    <p class="lead">PerformIQ checks every SEO deliverable against the live site, the brief and the brand. It routes the file through three sign-offs and turns signed-off work into invoices, with every client's health on one screen.</p>
+    <h1>See everything. <span class="grad">Miss nothing.</span></h1>
+    <p class="lead">GARUD is agency intelligence and operations for SEO teams. Nothing leaves your agency unchecked, unsigned or unbilled: it checks every SEO deliverable against the live site, the brief and the brand. It routes the file through three sign-offs and turns signed-off work into invoices, with every client's health on one screen.</p>
     <div class="cta"><a class="btn glow big" href="{DEMO}">Try the live demo</a><a class="btn ghost big" href="/how-it-works">See how it works</a></div>
     <p class="note">A sample month with fictional clients. Runs in your browser, no sign-up.</p>
   </div>
-  <div class="wrap stage" aria-label="The PerformIQ Today screen with a QC finding, a billing line and a traffic alert">
+  <div class="wrap stage" aria-label="The GARUD Command Centre screen with a QC finding, a billing line and a traffic alert">
     <div class="window"><div class="wbar"><i></i><i></i><i></i><span>perfomeiq.vercel.app/app#today</span></div>
-      <div class="wbody"><aside class="wnav"><b class="wlogo"><img src="/brand/mark.svg" alt="" width="18" height="18">PerformIQ</b><span class="on">Today</span><span>Clients</span><span>Deliverables</span><span>Check a file</span><span>Billing</span><span>SEO pulse</span></aside>
+      <div class="wbody"><aside class="wnav"><b class="wlogo"><img src="/brand/mark.svg" alt="" width="18" height="18">GARUD</b><span class="on">Command Centre</span><span>Clients</span><span>Deliverables</span><span>GARUD Shield</span><span>Billing</span><span>SEO pulse</span></aside>
         <div class="wmain"><div class="whead">Good morning, Meera. <mark>8 things need a person today.</mark></div>
           <div class="wtiles"><div class="dark"><small>Clients at risk</small><b>1</b></div><div><small>Files overdue</small><b>2</b></div><div><small>Ready to bill</small><b>&#8377;1,10,000</b></div><div><small>Traffic alerts</small><b>1</b></div></div>
           <div class="wq"><div><em class="r">Now</em><b>ABC Technologies</b><span>Blogs 2 of 6 is 4 days overdue</span></div><div><em class="r">Now</em><b>Global Tech</b><span>Clicks fell 28% week on week</span></div><div><em class="r">Now</em><b>XYZ Solutions</b><span>Guest post 1 blocked by a critical problem</span></div><div><em class="y">Today</em><b>ABC Technologies</b><span>Reddit (&#8377;30,000) is ready to bill</span></div></div>
@@ -102,18 +102,18 @@ HOME = f"""
   <p class="sub">Each one is a gap between tools: the file, the plan and the invoice live in different places, and nobody owns the joins.</p>
   <div class="three">
     <div class="card"><h3>A wrong file reaches the client</h3><p>A total that does not add up, a page that redirects, a competitor named by mistake. The client finds it first.</p>
-      <div class="catch"><b>PerformIQ</b> reads the file the way a tough client would, checks the live pages and blocks it until it is fixed.</div></div>
+      <div class="catch"><b>GARUD</b> reads the file the way a tough client would, checks the live pages and blocks it until it is fixed.</div></div>
     <div class="card"><h3>Work is done but never billed</h3><p>The Reddit posts went live on the 12th. The invoice is still not raised on the 28th, because finance was never told.</p>
-      <div class="catch"><b>PerformIQ</b> marks the billing line ready the moment its last file is signed off, and puts it in front of finance until it is raised.</div></div>
+      <div class="catch"><b>GARUD</b> marks the billing line ready the moment its last file is signed off, and puts it in front of finance until it is raised.</div></div>
     <div class="card"><h3>A traffic drop is heard about from the client</h3><p>Clicks fell 28% in a week. The monthly report would have shown it three weeks too late.</p>
-      <div class="catch"><b>PerformIQ</b> compares the last week with the one before and with last year, and names the pages behind the drop.</div></div>
+      <div class="catch"><b>GARUD</b> compares the last week with the one before and with last year, and names the pages behind the drop.</div></div>
   </div>
 </div></section>
 
 <section class="tight vidhome"><div class="wrap">
   <h2>See it in 30 seconds.</h2>
   <p class="sub">A file checked, a month planned, work billed, search explained and the day ranked, all in one place.</p>
-  <figure class="howvid"><video class="autoplay" controls muted loop playsinline preload="none" poster="/media/teaser.jpg" width="1280" height="720" aria-label="PerformIQ teaser video, 30 seconds, with captions on screen">
+  <figure class="howvid"><video class="autoplay" controls muted loop playsinline preload="none" poster="/media/teaser.jpg" width="1280" height="720" aria-label="GARUD teaser video, 30 seconds, with captions on screen">
     <source src="/media/teaser.mp4" type="video/mp4"></video>
   <figcaption>Captions on screen, no sound. <a href="/how-it-works">Watch the full 81-second walkthrough</a>.</figcaption></figure>
 </div></section>
@@ -144,8 +144,8 @@ HOME = f"""
       <div class="ui rowsui"><div><span>Global Tech, SEO retainer</span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">Ready 15 days</span></div><div><span>ABC Technologies, Reddit</span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Draft with finance</span></div><div><span>XYZ Solutions, Retainer</span><span class="t good" style="font-size:12px;border-radius:99px;padding:1px 9px">Raised</span></div></div></div>
     <div class="card w2"><h3>SEO pulse</h3><p>Weekly clicks against last week and last year.</p>
       <div class="ui"><svg class="spark" viewBox="0 0 220 70" aria-hidden="true"><polyline fill="none" stroke="#c7cad3" stroke-width="2" points="0,30 30,26 60,28 90,22 120,24 150,20"/><polyline fill="none" stroke="#c2261d" stroke-width="2.5" points="150,20 185,44 220,52"/><circle cx="220" cy="52" r="4" fill="#c2261d"/></svg><span class="small"><b>&minus;28%</b> on the week, 4 pages carry 86% of it</span></div></div>
-    <div class="card w2"><h3>Today</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p></div>
-    <div class="card w2"><h3>Ask PerformIQ</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p></div>
+    <div class="card w2"><h3>GARUD Command Centre</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p></div>
+    <div class="card w2"><h3>GARUD Intelligence</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p></div>
     <div class="card w6"><h3>Reports that argue their case</h3><p>A performance report against targets, and a full Search Console audit with the evidence, the reason and the fix for every finding. PDF with charts, or Excel.</p></div>
   </div>
 </div></section>
@@ -153,14 +153,14 @@ HOME = f"""
 <section class="tight"><div class="wrap">
   <h2>Where it sits next to the tools you already pay for.</h2>
   <p class="sub">Reporting tools show clients their numbers. Project tools track time and margin. Proofing tools route approvals. None of them checks that the deliverable is right, or ties it to the invoice.</p>
-  <table class="compare"><thead><tr><th></th><th>Client reporting tools</th><th>Agency project tools</th><th>Review and proofing tools</th><th class="us">PerformIQ</th></tr></thead><tbody>
+  <table class="compare"><thead><tr><th></th><th>Client reporting tools</th><th>Agency project tools</th><th>Review and proofing tools</th><th class="us">GARUD</th></tr></thead><tbody>
     <tr><th>Checks the deliverable itself</th><td class="n">No</td><td class="n">No</td><td class="n">Partly: logos, links</td><td class="y us">Yes: data, live pages, brief, brand, design</td></tr>
     <tr><th>Knows what the client is owed</th><td class="n">No</td><td class="y">Yes</td><td class="n">No</td><td class="y us">Yes, from the approved scope</td></tr>
     <tr><th>Sign-off before sending</th><td class="n">No</td><td class="n">Partly</td><td class="y">Yes</td><td class="y us">Yes, three steps</td></tr>
     <tr><th>Signed-off work unlocks the invoice</th><td class="n">No</td><td class="n">Partly</td><td class="n">No</td><td class="y us">Yes</td></tr>
     <tr><th>Weekly traffic drop with its pages</th><td class="y">Yes</td><td class="n">No</td><td class="n">No</td><td class="y us">Yes</td></tr>
   </tbody></table>
-  <p class="small muted" style="margin-top:12px">Keep your rank tracker and Search Console. PerformIQ reads their numbers; it does not rebuild them.</p>
+  <p class="small muted" style="margin-top:12px">Keep your rank tracker and Search Console. GARUD reads their numbers; it does not rebuild them.</p>
 </div></section>
 
 
@@ -174,18 +174,18 @@ HOME = f"""
       <li><b>Arithmetic is a guess.</b> A model can miss that a total is 10 out, or read the wrong date range in a KPI sheet.</li>
       <li><b>Nothing happens after the answer.</b> No sign-off, no record of who checked what, no invoice, no reminder.</li></ul>
       <p class="foot muted">Good for a second opinion on one document.</p></div>
-    <div class="card us"><span class="tag">PerformIQ</span><h3>Knows the client, and the month</h3><ul>
+    <div class="card us"><span class="tag">GARUD</span><h3>Knows the client, and the month</h3><ul>
       <li><b>The same checks, every file.</b> Twelve deliverable types, each with its own tests, plus the client's own rules, run the same way for everyone.</li>
       <li><b>Code where code is right.</b> Totals, live pages, redirects, canonicals, schema and Search Console figures are checked by code, not by a model's reading.</li>
       <li><b>AI where judgement is needed</b>, with the client's standard and history in front of it, and its points marked as AI.</li>
       <li><b>The work moves.</b> Three sign-offs, a client quality link, the billing line it unlocks, the health score, and the team's history of repeat problems.</li></ul>
-      <p class="foot">PerformIQ uses Claude for the judgement calls. The difference is everything around them.</p></div>
+      <p class="foot">GARUD uses Claude for the judgement calls. The difference is everything around them.</p></div>
   </div>
 </div></section>
 <section class="tight"><div class="wrap">
   <h2>Questions agencies ask first.</h2>
   <div class="faq">
-    <details><summary>Can't ChatGPT or Claude do this already?</summary><p>They can review one file well when you paste it in with a good prompt. They do not remember each client's scope and rules, they do not run the same checks the same way for everyone, they guess at arithmetic, and nothing happens after the answer. PerformIQ runs fixed checks by code, uses Claude only for the judgement calls with the client's standard in front of it, and carries the file through sign-off, the client link and billing.</p></details>
+    <details><summary>Can't ChatGPT or Claude do this already?</summary><p>They can review one file well when you paste it in with a good prompt. They do not remember each client's scope and rules, they do not run the same checks the same way for everyone, they guess at arithmetic, and nothing happens after the answer. GARUD runs fixed checks by code, uses Claude only for the judgement calls with the client's standard in front of it, and carries the file through sign-off, the client link and billing.</p></details>
     <details><summary>Does it replace Ahrefs, Semrush or Search Console?</summary><p>No. It reads Search Console to check the figures in a report and to watch weekly traffic. Rank tracking and backlink data stay in the tools you already use.</p></details>
     <details><summary>Will the AI send anything to a client or raise an invoice?</summary><p>Never. The AI reviews files and drafts. Sending, scope changes and every money step need a person, and the person's name is recorded.</p></details>
     <details><summary>Which files can it check?</summary><p>Google Sheets, Docs and Slides links, Excel and CSV files, Word files and PDFs. It recognises twelve kinds of SEO deliverable and runs the tests that fit each one.</p></details>
@@ -202,7 +202,7 @@ PRODUCT = f"""
   <p class="lead">Each screen answers one question, and every number on it links back to where it came from: the scope, a QC run, a billing line or Search Console.</p>
 </div></section>
 <div class="wrap">
-  <div class="feature" id="qc"><div class="text"><h2>Check a file</h2><p class="sub">Paste a link or drop a file. PerformIQ works out what kind of deliverable it is and runs the tests for that kind, plus the client's own rules.</p>
+  <div class="feature" id="qc"><div class="text"><h2>GARUD Shield: check a file</h2><p class="sub">Paste a link or drop a file. GARUD works out what kind of deliverable it is and runs the tests for that kind, plus the client's own rules.</p>
     <ul><li><b>Numbers checked by code.</b> Totals add up, figures match Search Console for the same days, and no metric moves further than it can.</li>
       <li><b>Live pages opened.</b> Every page in the file returns 200, is indexable, has a self-referencing canonical and valid schema.</li>
       <li><b>The client's standard.</b> Brand terms, banned words, competitors, must-have sections and the brief.</li>
@@ -210,7 +210,7 @@ PRODUCT = f"""
     <div class="panel"><div class="rowsui"><div><span><span class="t crit" style="font-size:12px;border-radius:99px;padding:1px 9px">Critical</span> Total row says 1,493, rows add to 1,483</span></div><div><span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">Major</span> /services/managed-it redirects to /it-services</span></div><div><span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">Major</span> Clicks for 1&ndash;30 Nov differ from Search Console by 212</span></div><div><span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Verify</span> The client will ask why /pricing lost 22% of clicks</span></div></div></div></div>
 
   <div class="feature" id="board"><div class="text"><h2>Deliverables board</h2><p class="sub">The month plan, built from the approved scope: one card per file, with its owner, deadline and billing line.</p>
-    <ul><li><b>Moves by itself.</b> A checked file finds its card by name; its QC result and sign-offs move it along.</li><li><b>Nothing is born late.</b> A plan built mid-month spreads its deadlines from three days out.</li><li><b>Late work surfaces itself.</b> Due soon two days before the deadline; overdue goes to the top of Today, marked urgent after three days.</li></ul></div>
+    <ul><li><b>Moves by itself.</b> A checked file finds its card by name; its QC result and sign-offs move it along.</li><li><b>Nothing is born late.</b> A plan built mid-month spreads its deadlines from three days out.</li><li><b>Late work surfaces itself.</b> Due soon two days before the deadline; overdue goes to the top of the Command Centre, marked urgent after three days.</li></ul></div>
     <div class="panel"><div class="cols"><div><b>Not submitted</b><i class="r">Blogs 2 of 6 &middot; overdue</i><i>Blogs 6 of 6</i></div><div><b>In QC</b><i>Blogs 5 of 6</i><i>On-page report</i></div><div><b>Sign-off</b><i>Blogs 3 of 4 &middot; 1 of 3</i></div><div><b>Sent</b><i>Reddit posts 1&ndash;3</i><i>Technical audit</i></div></div></div></div>
 
   <div class="feature" id="billing"><div class="text"><h2>Billing</h2><p class="sub">Each service is a billing line: a monthly retainer, or a fee that is due once its files are signed off.</p>
@@ -221,7 +221,7 @@ PRODUCT = f"""
     <ul><li><b>Not fooled by the season.</b> A drop is raised only when clicks fall more than 20% on the week and more than 10% on last year.</li><li><b>Pages, not just a percentage.</b> It names the pages that carry the drop and their share of it.</li><li><b>Honest about cause.</b> It says what changed, not why, until someone has checked.</li></ul></div>
     <div class="panel"><b>Global Tech: clicks down 28% on the week</b><p class="small muted" style="margin:6px 0 0">3,400 &rarr; 2,450. Also &minus;26% on the same week last year. 4 pages carry 86% of the drop.</p><svg class="spark" viewBox="0 0 220 70" aria-hidden="true" style="margin-top:12px"><polyline fill="none" stroke="#c7cad3" stroke-width="2" points="0,30 30,26 60,28 90,22 120,24 150,20"/><polyline fill="none" stroke="#c2261d" stroke-width="2.5" points="150,20 185,44 220,52"/></svg></div></div>
 
-  <div class="feature" id="health"><div class="text"><h2>Client health and Today</h2><p class="sub">Health is 100 minus fixed points for six things the tool can prove. Today lists every action those rules raise, worst first.</p>
+  <div class="feature" id="health"><div class="text"><h2>Client health and the Command Centre</h2><p class="sub">Health is 100 minus fixed points for six things the tool can prove. The Command Centre lists every action those rules raise, worst first.</p>
     <ul><li><b>Explainable.</b> Every point names its source, so a score can be argued with.</li><li><b>One queue per role.</b> Leadership, account managers, SEO leads and finance see their own slice of the same list.</li><li><b>Ask in plain words.</b> &ldquo;What can we bill now?&rdquo; is answered from the data, with its source.</li></ul></div>
     <div class="panel"><div class="formula">100 <span class="m">&minus;15</span> clicks down 28% on the week<br><span class="m">&minus;10</span> retainer ready 15 days, not raised<br><span class="m">&minus;10</span> 2 KPIs below target<br>= <b>65</b>, watch</div></div></div>
 
@@ -241,7 +241,7 @@ PRODUCT = f"""
 RULES = [("A scope version is approved", "Builds each month's plan: every file with an owner and a deadline, every billing line, every KPI target", "Account manager"),
   ("A new scope version is drafted", "Shows the change line by line, in files and fee; applies nothing until approved", "Account manager"),
   ("A file is checked", "Finds its line in the plan and moves it to In QC, Needs fix or In sign-off", "Maker"),
-  ("A file is 2 days from its deadline", "Shows it on Today as due soon", "Maker"),
+  ("A file is 2 days from its deadline", "Shows it in the Command Centre as due soon", "Maker"),
   ("A deadline passes with no file", "Marks it overdue and takes 12 points off client health", "Maker, project lead"),
   ("A file gets its third sign-off", "Marks it signed off; when every file of a billing line is signed off, the line is ready", "Finance, account manager"),
   ("A billing line is ready", "Puts it on Billing with its evidence; finance drafts, approves and raises the invoice", "Finance; the AM after 3 days, the finance head after 7"),
@@ -252,13 +252,13 @@ POINTS = [("Each file overdue", "12", "Month plan"), ("Each file blocked by a cr
 
 HOW = f"""
 <section class="pagehead"><div class="wrap">
-  <h1>How PerformIQ connects the month.</h1>
+  <h1>How GARUD connects the month.</h1>
   <p class="lead">Nine rules do all the connecting. Each one starts from something the tool already sees, so nobody has to remember to update anything.</p>
 </div></section>
 <section class="tight vidsec"><div class="wrap">
-  <figure class="howvid"><video controls muted playsinline preload="none" poster="/media/how-it-works.jpg" width="1280" height="720" aria-label="PerformIQ walkthrough video, 81 seconds, with captions on screen">
+  <figure class="howvid"><video controls muted playsinline preload="none" poster="/media/how-it-works.jpg" width="1280" height="720" aria-label="GARUD walkthrough video, 81 seconds, with captions on screen">
     <source src="/media/how-it-works.mp4" type="video/mp4"></video>
-  <figcaption>Watch the whole month in 81 seconds: scope, plan, file check, billing, targets, insights, the GSC audit and the Today list. Captions on screen, no sound.</figcaption></figure>
+  <figcaption>Watch the whole month in 81 seconds: scope, plan, file check, billing, targets, insights, the GSC audit and the Command Centre. Captions on screen, no sound.</figcaption></figure>
 </div></section>
 <section class="ink tight"><div class="wrap">
   <ol class="chain" style="margin-top:0">
@@ -267,7 +267,7 @@ HOW = f"""
 </div></section>
 <section class="tight"><div class="wrap">
   <h2>The rules</h2>
-  <table class="ptable"><thead><tr><th>When this happens</th><th>PerformIQ does this</th><th>Who hears about it</th></tr></thead><tbody>
+  <table class="ptable"><thead><tr><th>When this happens</th><th>GARUD does this</th><th>Who hears about it</th></tr></thead><tbody>
   {"".join(f"<tr><td><b>{a}</b></td><td>{b}</td><td class='muted'>{c}</td></tr>" for a, b, c in RULES)}</tbody></table>
   <p class="small muted" style="margin-top:12px">Three limits never bend: money, scope and anything sent to a client need a person; every alert shows its source; when the AI is unsure, the point goes to a person as &ldquo;Verify&rdquo;.</p>
 </div></section>
@@ -286,7 +286,7 @@ HOW = f"""
 SECURITY = f"""
 <section class="pagehead"><div class="wrap">
   <h1>Your clients' work stays yours.</h1>
-  <p class="lead">PerformIQ is built so that the team can see everything it needs and nobody else can see anything.</p>
+  <p class="lead">GARUD is built so that the team can see everything it needs and nobody else can see anything.</p>
 </div></section>
 <div class="wrap"><div class="split" style="margin-top:0">
   <div class="card"><h3>Sign-in for everything</h3><p>Every table in the database has row-level security: only people signed in to your workspace can read or write it. Visitors who are not signed in can reach nothing.</p></div>
@@ -296,32 +296,39 @@ SECURITY = f"""
   <div class="card"><h3>A person on every decision</h3><p>The AI reviews and drafts. Sending to a client, changing scope and every step with money need a named person, and the name is kept with the record.</p></div>
   <div class="card"><h3>QC history that stays</h3><p>QC runs and their sign-offs have no delete policy in the database, so the record of who checked what stays intact.</p></div>
 </div></div>
-<section class="tight"><div class="wrap prose"><h2>Pages the checker opens</h2><p>To check a deliverable, PerformIQ opens the public pages named in it. It refuses local and private network addresses, including when a public page redirects into one.</p></div></section>
+<section class="tight"><div class="wrap prose"><h2>Pages the checker opens</h2><p>To check a deliverable, GARUD opens the public pages named in it. It refuses local and private network addresses, including when a public page redirects into one.</p></div></section>
 {CTA}
 """
 
 ABOUT = f"""
 <section class="pagehead"><div class="wrap">
   <h1>Built inside an SEO agency, for the gaps between tools.</h1>
-  <p class="lead">PerformIQ started as a QA gate: one place where a deliverable was checked before it went to a client. It grew to cover what happens around the file.</p>
+  <p class="lead">GARUD started as a QA gate: one place where a deliverable was checked before it went to a client. It grew to cover what happens around the file.</p>
 </div></section>
 <section class="tight" style="padding-top:0"><div class="wrap prose">
+  <h2>Why the name GARUD</h2>
+  <p><b>GARUD</b> (<span lang="hi">गरुड़</span>) is the sharp-eyed eagle of Indian legend. The name says what the product is for: see everything that happens in an agency month, and miss nothing before the client does.</p>
+  <ul>
+    <li><b>GARUD Shield</b> is the QC engine that checks every deliverable before it is sent.</li>
+    <li><b>GARUD Command Centre</b> is the dashboard that ranks what needs a person today.</li>
+    <li><b>GARUD Intelligence</b> is the assistant that answers questions from your own data.</li>
+  </ul>
   <h2>Why it exists</h2>
   <p>An agency month runs on three kinds of tools. Reporting tools show the client their numbers. Project tools track hours and budgets. Proofing tools route approvals. Each one trusts that the file is right, and none of them knows what the client was promised or whether the work was ever billed.</p>
-  <p>So the same three things kept happening: a wrong file reached a client, finished work was not invoiced for weeks, and a traffic drop was heard about from the client first. PerformIQ puts the file, the plan and the invoice on one chain, so each of those is caught by a rule instead of by luck.</p>
+  <p>So the same three things kept happening: a wrong file reached a client, finished work was not invoiced for weeks, and a traffic drop was heard about from the client first. GARUD puts the file, the plan and the invoice on one chain, so each of those is caught by a rule instead of by luck.</p>
   <h2>How it is built</h2>
   <p>A web app with no build step, server functions on Vercel, and a Supabase database with row-level security. Checks that can be done by code are done by code; the AI is used where judgement is needed, and its answers are marked as such.</p>
   <h2>Who built it</h2>
-  <p>PerformIQ is built by Ajaypal Singh Rathore.</p>
+  <p>GARUD is built by Ajaypal Singh Rathore.</p>
 </div></section>
 {CTA}
 """
 
-PAGES = [("index", "PerformIQ: QC, sign-off and billing for SEO agency deliverables", "PerformIQ checks every SEO deliverable against the live site, the brief and the brand, routes it through three sign-offs and turns signed-off work into invoices.", HOME),
-  ("product", "Product: file checks, deliverables, billing, SEO pulse and reports | PerformIQ", "Six screens and two reports that share one set of facts: file checks, a deliverables board, billing, the SEO pulse, client health, Today, a performance report and a GSC audit.", PRODUCT),
-  ("how-it-works", "How it works: the rules and the health score | PerformIQ", "Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored.", HOW),
-  ("security", "Security | PerformIQ", "Row-level security, read-only Google access, signed client links and a named person on every decision.", SECURITY),
-  ("about", "About | PerformIQ", "Why PerformIQ exists: one chain for the file, the plan and the invoice in an SEO agency.", ABOUT)]
+PAGES = [("index", "GARUD: See everything. Miss nothing. Agency intelligence and operations for SEO teams", "GARUD checks every SEO deliverable against the live site, the brief and the brand, routes it through three sign-offs and turns signed-off work into invoices.", HOME),
+  ("product", "Product: file checks, deliverables, billing, SEO pulse and reports | GARUD", "Six screens and two reports that share one set of facts: file checks, a deliverables board, billing, the SEO pulse, client health, the Command Centre, a performance report and a GSC audit.", PRODUCT),
+  ("how-it-works", "How it works: the rules and the health score | GARUD", "Nine rules connect an agency month from the signed scope to the paid invoice. See each rule and how client health is scored.", HOW),
+  ("security", "Security | GARUD", "Row-level security, read-only Google access, signed client links and a named person on every decision.", SECURITY),
+  ("about", "About | GARUD", "Why GARUD exists: one chain for the file, the plan and the invoice in an SEO agency.", ABOUT)]
 
 for slug, title, desc, body in PAGES:
     open(os.path.join(ROOT, slug + ".html"), "w").write(head(slug, title, desc) + body + FOOT)

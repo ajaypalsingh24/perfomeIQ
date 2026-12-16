@@ -25,16 +25,16 @@ export function hookBody(kind, m) {
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     return { text: `${title}\n${lines.join("\n")}`, blocks: [
       { type: "section", text: { type: "mrkdwn", text: `*${esc(title)}*${lines.length ? "\n" + lines.map(esc).join("\n") : ""}` } },
-      ...(link ? [{ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open in PerformIQ" }, url: link }] }] : []),
+      ...(link ? [{ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open in GARUD" }, url: link }] }] : []),
     ] };
   }
   if (kind === "teams-flow") {
     return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: {
       $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
       body: [{ type: "TextBlock", text: title, weight: "Bolder", wrap: true }, ...lines.map((l) => ({ type: "TextBlock", text: l, wrap: true, spacing: "Small" }))],
-      actions: link ? [{ type: "Action.OpenUrl", title: "Open in PerformIQ", url: link }] : [] } }] };
+      actions: link ? [{ type: "Action.OpenUrl", title: "Open in GARUD", url: link }] : [] } }] };
   }
-  if (kind === "teams") return { title, text: lines.join("\n\n") + (link ? `\n\n[Open in PerformIQ](${link})` : "") };
+  if (kind === "teams") return { title, text: lines.join("\n\n") + (link ? `\n\n[Open in GARUD](${link})` : "") };
   return { text: `*${title}*\n${lines.join("\n")}${link ? `\n${link}` : ""}` }; // Google Chat
 }
 
