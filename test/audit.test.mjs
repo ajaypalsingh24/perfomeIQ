@@ -48,7 +48,7 @@ assert.equal(a.findings[0].sev, "Critical");
 const issues = a.findings.filter((x) => x.kind === "issue");
 assert.equal(a.score, Math.max(0, 100 - issues.reduce((s, x) => s + { Critical: 15, High: 8, Medium: 4, Low: 1 }[x.sev], 0)), "opportunities do not cost points");
 assert.ok(a.plan.length && a.plan[0].when === "This week"); assert.ok(a.plan.every((x) => x.kind !== "insight"));
-assert.ok(a.gain > 0);
+assert.ok(a.gain > 0 && a.gain < a.potential, "the realistic estimate sits under the potential");
 
 assert.match(A.lineChart([{ name: "Clicks", color: "#4a3aff", values: [1, 5, 3] }], ["a", "b", "c"]), /^<svg[\s\S]*polyline[\s\S]*<\/svg>$/);
 assert.match(A.barChart([{ label: "Mobile", value: 3 }]), /<rect/); assert.match(A.stackChart([{ label: "Nov", a: 2, b: 3 }]), /<rect/);

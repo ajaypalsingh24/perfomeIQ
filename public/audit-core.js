@@ -135,7 +135,9 @@
       .sort((a, b) => b.priority - a.priority).map((x, i) => Object.assign(x, { when: x.sev === "Critical" || (x.effort === "Low" && i < 4) ? "This week" : i < 7 ? "This month" : "This quarter" }));
     return { site: raw.site, periods: P, cur, prev, yoy, months, brandSplit, brand: { cur: bCur, prev: bPrev, share: bShare }, devices, countries, appearance: (raw.appearance || []).map((r) => ({ key: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr })),
       pages, queries, decliners, gainers, ctrGaps, striking, cannibal, decay, zero, questions, newQ, lostQ, longTail, sitemaps: raw.sitemaps, inspect: inspect || [], findings: F, plan, score,
-      band: score >= 85 ? "Healthy" : score >= 60 ? "Needs work" : "At risk", gain: Math.round(ctrGain + strGain + lostDecay) };
+      band: score >= 85 ? "Healthy" : score >= 60 ? "Needs work" : "At risk", potential: Math.round(ctrGain + strGain + lostDecay),
+      // What usually lands: half the CTR rewrites, a third of the striking-distance moves (each query counted once), half the decay recovered.
+      gain: Math.round(0.5 * ctrGain + 0.3 * striking.filter((q) => !ctrGaps.some((g) => g.key === q.key)).reduce((s, q) => s + q.gain, 0) + 0.5 * lostDecay) };
   }
 
   // Charts as SVG text, for the PDF and the screen alike.
@@ -166,7 +168,7 @@
     const H = ["Clicks (last 90 days)", "Clicks (90 days before)", "Change", "Impressions", "CTR", "Position"];
     return {
       "Summary": [["Search Console audit", a.site], ["Period", `${a.periods.cur.start} to ${a.periods.cur.end}`, "compared with", `${a.periods.prev.start} to ${a.periods.prev.end}`], [],
-        ["Search health score", a.score, a.band], ["Estimated extra clicks a month from the plan", a.gain], [],
+        ["Search health score", a.score, a.band], ["Estimated extra clicks a month from the plan (realistic)", a.gain], ["Up to, if every action lands", a.potential || a.gain], [],
         ["Metric", "Last 90 days", "90 days before", "Change", "Same 90 days last year"],
         ["Clicks", Math.round(a.cur.clicks), Math.round(a.prev.clicks), sign(pct(a.cur.clicks, a.prev.clicks), 1), a.yoy ? Math.round(a.yoy.clicks) : ""],
         ["Impressions", Math.round(a.cur.impressions), Math.round(a.prev.impressions), sign(pct(a.cur.impressions, a.prev.impressions), 1), a.yoy ? Math.round(a.yoy.impressions) : ""],

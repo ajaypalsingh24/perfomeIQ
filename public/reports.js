@@ -100,7 +100,7 @@
       const keep = Object.assign({}, a, { pages: a.pages.slice(0, 300), queries: a.queries.slice(0, 300) });
       const data = { type: "audit", at: new Date().toISOString(), by: S.user.name, site, audit: keep };
       const old = auditRow(c); if (old) await X().saveOp(old.id, data); else await X().addOp(c, "snap", perNow(), data);
-      X().logEvent(c, `GSC audit run: score ${a.score}, ${a.findings.length} findings, about ${a.gain.toLocaleString("en-IN")} extra clicks a month in the plan`, "audit");
+      X().logEvent(c, `GSC audit run: score ${a.score}, ${a.findings.length} findings, about ${a.gain.toLocaleString("en-IN")} extra clicks a month realistic in the plan`, "audit");
       render();
     } catch (e) { btn.disabled = false; say(e.message); }
   }
@@ -123,7 +123,7 @@
     const top = a.findings.slice(0, 5);
     const content = cover("Search Console audit", "Technical, content and performance audit", c, a.site.replace(/^sc-domain:/, ""), `${a.periods.cur.start} to ${a.periods.cur.end}`).concat([
       { columns: [{ width: 110, stack: [{ svg: ringSvg(a.score, scoreCol), width: 96 }, { text: String(a.score), alignment: "center", bold: true, fontSize: 22, margin: [0, -64, 0, 0] }, { text: "out of 100", alignment: "center", fontSize: 7, color: C.muted, margin: [0, 0, 0, 30] }] },
-        { stack: [{ text: T(`Search health: ${a.band}`), fontSize: 16, bold: true, color: scoreCol }, p(`${a.findings.filter((x) => x.kind === "issue").length} problems and ${a.findings.filter((x) => x.kind === "opportunity").length} opportunities found. Working through the action plan is worth about ${f(a.gain)} extra clicks a month, on current demand.`, { margin: [0, 4, 0, 6] }),
+        { stack: [{ text: T(`Search health: ${a.band}`), fontSize: 16, bold: true, color: scoreCol }, p(`${a.findings.filter((x) => x.kind === "issue").length} problems and ${a.findings.filter((x) => x.kind === "opportunity").length} opportunities found. A realistic estimate for working through the action plan is about ${f(a.gain)} extra clicks a month on current demand, and up to ${f(a.potential || a.gain)} if every action lands.`, { margin: [0, 4, 0, 6] }),
           p("The score starts at 100 and loses points only for problems: Critical 15, High 8, Medium 4, Low 1. Opportunities do not cost points.", { color: C.muted, fontSize: 8 })] }] },
       tiles([tile("Clicks, 90 days", f(a.cur.clicks), `${sg(ch(a.cur.clicks, a.prev.clicks), 1)} vs the 90 before`, a.cur.clicks >= a.prev.clicks ? C.good : C.crit), tile("Impressions", f(a.cur.impressions), sg(ch(a.cur.impressions, a.prev.impressions), 1)),
         tile("CTR", pc(a.cur.ctr, 2), `was ${pc(a.prev.ctr, 2)}`), tile("Avg position", a.cur.position.toFixed(1), `was ${a.prev.position.toFixed(1)}`), tile("Last year", a.yoy ? sg(ch(a.cur.clicks, a.yoy.clicks), 1) : "—", "clicks vs same 90 days")]),
@@ -150,7 +150,7 @@
         "Striking distance: non-branded queries at positions 8 to 20 with at least 150 impressions; the gain assumes a move into the top five.",
         "Cannibalisation: a non-branded query where two or more pages each take at least 10% of its impressions within 15 positions of each other.",
         "Content decay: pages that lost clicks in each of the last three months and ended at 70% or less of where they started.",
-        "Estimated clicks are per month, on current demand, and are a guide for priority rather than a forecast.",
+        "Estimated clicks are per month, on current demand. Each finding shows its potential if the action fully lands. The headline estimate is realistic: half the CTR rewrites, a third of the striking-distance moves (each query counted once) and half the decayed clicks recovered.",
         "Index status, canonicals, last crawl and rich results come from Google's URL Inspection for the 20 pages with the most clicks."].map((t) => ({ text: T(t), color: C.muted, fontSize: 8.5, margin: [0, 0, 0, 4] })) }]);
     save(doc("Search Console audit", c, content), fileOk(`${c} GSC audit ${a.periods.cur.end}`) + ".pdf").catch((e) => toast("The PDF could not be built: " + e.message))
       .finally(() => { if (btn) { btn.disabled = false; btn.textContent = "Audit report (PDF)"; } });
@@ -169,7 +169,7 @@
     const tone = a ? (a.score >= 85 ? "good" : a.score >= 60 ? "warn" : "crit") : "";
     return `<div class="audit"><div class="row"><h3 style="margin:0">GSC audit</h3><span class="small muted">${a ? `Run ${esc(fmtD(r.data.at.slice(0, 10), true))} by ${esc(r.data.by || "someone")}` : "Not run yet"}</span></div>
       ${a ? `<div class="row" style="justify-content:flex-start;gap:16px;align-items:center">${scoreRing(a.score, { good: "pass", warn: "fix", crit: "false_flag" }[tone], 74)}
-        <div class="stack" style="gap:2px"><b>Search health: ${esc(a.band)}</b><span class="small muted">${a.findings.filter((x) => x.kind === "issue").length} problems, ${a.findings.filter((x) => x.kind === "opportunity").length} opportunities. The plan is worth about ${a.gain.toLocaleString("en-IN")} extra clicks a month.</span></div></div>
+        <div class="stack" style="gap:2px"><b>Search health: ${esc(a.band)}</b><span class="small muted">${a.findings.filter((x) => x.kind === "issue").length} problems, ${a.findings.filter((x) => x.kind === "opportunity").length} opportunities. The plan is worth about ${a.gain.toLocaleString("en-IN")} extra clicks a month (realistic), up to ${(a.potential || a.gain).toLocaleString("en-IN")}.</span></div></div>
         <ul class="insights">${a.findings.slice(0, 5).map((x) => `<li class="${x.kind === "opportunity" ? "up" : x.sev === "Critical" || x.sev === "High" ? "down" : "note"}"><b>${esc(x.title)}</b><br><span class="small">${esc(x.action)}</span></li>`).join("")}</ul>`
         : `<p class="small muted">Reads 16 months of Search Console and inspects the top 20 pages: trend, branded and non-branded, devices, countries, CTR gaps, striking distance, cannibalisation, content decay, zero-click pages, questions, sitemaps, indexing, canonicals and rich results. Every finding comes with the evidence, the reason and what to do.</p>`}
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" data-act="repAudit" data-id="${esc(m.name)}" ${api.kind === "demo" ? "disabled title=\"The preview cannot reach Google\"" : ""}>${a ? "Run again" : "Run the GSC audit"}</button>
