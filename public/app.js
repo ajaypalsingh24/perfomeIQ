@@ -1578,8 +1578,7 @@ function sourcesCard(client, lead){ if(!client) return "";
         <input type="checkbox" class="switch" ${st.on ? "checked" : ""} ${st.can ? "" : "disabled"}
           data-act="srcToggle" data-id="${x.k}" data-client="${esc(client)}" aria-label="${esc(x.name)}">
         <span class="what"><span class="nm"><b>${esc(x.name)}</b>
-          <span class="pill ${st.pill}">${esc(st.state)}</span>
-          <span class="pill neutral">${x.free ? "free" : "paid"}</span></span>
+          <span class="pill ${st.pill}">${esc(st.state)}</span></span>
         <span class="small muted">${esc(x.what)}</span>
         ${st.note ? `<span class="small muted">${esc(st.note)}</span>` : ""}</span></label>`; }).join("")}</div>
     <span class="small" id="srcStatus" role="status" style="color:var(--crit)"></span></div></div>`; }
