@@ -112,7 +112,7 @@
 
   /* ---------- the screen ---------- */
   V.people = () => {
-    if (S.peopleMissing) return `<div class="card"><h2>Set up People performance</h2><p>${esc(MISSING_SQL)}</p><p class="small muted">The script only adds three new tables. Nothing that exists today is changed.</p></div>`;
+    if (S.peopleMissing) return `<div class="card"><h2>Set up People performance</h2><p>${esc(MISSING_SQL)}</p><p class="small muted">The script only adds four new tables (people, perf_entries, perf_settings, people_log). Nothing that exists today is changed.</p></div>`;
     const m = me(), ac = AC();
     if (!m) return setupCard();
     const id = (location.hash.split("?")[1] || "").trim();
