@@ -16,6 +16,8 @@ import { makeShare, shareResponse, shareSecret } from "../supabase/functions/_sh
 import { notify } from "../supabase/functions/_shared/notify.js";
 import { sendReport } from "../supabase/functions/_shared/mail.js";
 import { designCheck } from "../supabase/functions/_shared/design.js";
+import "../public/people-core.js";
+const PC = globalThis.PeopleCore;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "public");
@@ -234,6 +236,56 @@ async function api(req, res, url) {
         db.google_tokens = db.google_tokens.filter((r) => r.user_id !== user.id); save();
         return send(res, 200, { ok: true }); }
       return send(res, 405, { error: "Method not allowed" });
+    }
+    // People and performance records: the same access rules as supabase/migrations/2026-12-17-people.sql.
+    if (table === "people" || table === "perf_entries" || table === "perf_settings") {
+      db.people = db.people || []; db.perf_entries = db.perf_entries || []; db.perf_settings = db.perf_settings || [];
+      const today = now().slice(0, 10);
+      const me = db.people.find((p) => p.email === String(user.email || "").toLowerCase() && PC.current(p, today) && (!p.user_id || p.user_id === user.id)) || null, ac = PC.access(me, db.people, today);
+      if (me && !me.user_id) { me.user_id = user.id; save(); }   // the first sign-in claims the record, as garud_claim() does
+      if (table === "perf_settings") {
+        if (req.method === "GET") return send(res, 200, db.perf_settings);
+        if (req.method === "PUT") { if (!ac.canEditSettings) return send(res, 403, { error: "Only HR can change performance settings." });
+          const b = await readBody(req); let row = db.perf_settings.find((r) => r.id === "org"); if (!row) db.perf_settings.push(row = { id: "org" });
+          row.data = b.data && typeof b.data === "object" ? b.data : {}; row.updated_by = me.name; row.updated_at = now(); save(); return send(res, 200, row); }
+        return send(res, 405, { error: "Method not allowed" });
+      }
+      if (table === "people") {
+        // An employee gets their manager's name only, never the rest of the manager's record.
+        if (req.method === "GET") { const out = db.people.filter((p) => ac.seesPerson(p)); const m = me && me.manager_id && !out.some((p) => p.id === me.manager_id) && db.people.find((p) => p.id === me.manager_id);
+          return send(res, 200, m ? out.concat([{ id: m.id, name: m.name, stub: true }]) : out); }
+        const FIELDS = ["name", "email", "aliases", "department", "designation", "track", "manager_id", "access", "joined_on", "left_on", "leave", "active"];
+        const clean = (b, row) => { const o = pick(b, FIELDS);
+          if (o.email !== undefined) o.email = String(o.email).trim().toLowerCase();
+          if (o.name !== undefined) o.name = String(o.name).trim().slice(0, 120);
+          const x = Object.assign({}, row || {}, o);
+          if (!x.name) throw new Error("Enter the person's name.");
+          if (!/^[^\s@]+@[^\s@]+$/.test(x.email || "")) throw new Error("Enter a valid email address.");
+          if (db.people.some((p) => p.email === x.email && (!row || p.id !== row.id))) throw new Error("Someone with this email is already in the list.");
+          if (x.track && !["execution", "am", "lead"].includes(x.track)) throw new Error("Unknown track.");
+          if (x.access && !["employee", "manager", "leadership", "hr"].includes(x.access)) throw new Error("Unknown access level.");
+          if (x.manager_id && (x.manager_id === (row && row.id) || !db.people.some((p) => p.id === x.manager_id))) throw new Error("Pick a manager from the list.");
+          if (row && x.manager_id) { let cur = x.manager_id, n = 0; while (cur && n++ < 200) { if (cur === row.id) throw new Error("That would make a loop in who reports to whom."); cur = (db.people.find((p) => p.id === cur) || {}).manager_id; } }
+          return o; };
+        const bootstrap = !db.people.length; // the first person in an empty list may add themselves as HR
+        if (req.method === "POST" && !parts[3]) { const b = await readBody(req);
+          if (!ac.canEditPeople && !(bootstrap && String(b.email || "").toLowerCase() === String(user.email).toLowerCase())) return send(res, 403, { error: "Only HR can add people." });
+          try { const o = clean(b); const row = Object.assign({ id: uid(), aliases: [], department: "", designation: "", track: "execution", manager_id: null, access: "employee", joined_on: null, left_on: null, leave: [], active: true }, o, { updated_by: me ? me.name : user.name, created_at: now(), updated_at: now() });
+            db.people.push(row); (db.people_log = db.people_log || []).push({ person_id: row.id, changed_by: row.updated_by, at: now(), before: null, after: Object.assign({}, row) }); save(); return send(res, 200, row); } catch (e) { return send(res, 400, { error: e.message }); } }
+        if (req.method === "PATCH" && parts[3]) { if (!ac.canEditPeople) return send(res, 403, { error: "Only HR can change people." });
+          const row = db.people.find((p) => p.id === parts[3]); if (!row) return send(res, 404, { error: "Not found" });
+          try { const before = Object.assign({}, row); Object.assign(row, clean(await readBody(req), row), { updated_by: me.name, updated_at: now() });
+            (db.people_log = db.people_log || []).push({ person_id: row.id, changed_by: me.name, at: now(), before, after: Object.assign({}, row) }); save(); return send(res, 200, row); } catch (e) { return send(res, 400, { error: e.message }); } }
+        return send(res, 405, { error: "People are never deleted. Mark them as left instead." });
+      }
+      if (req.method === "GET") return send(res, 200, db.perf_entries.filter((e) => ac.seesEntry(e)));
+      if (req.method === "POST" && !parts[3]) { const b = pick(await readBody(req), ["person_id", "kind", "period", "data", "employee_can_see"]);
+        if (!PC.KINDS[b.kind] || !db.people.some((p) => p.id === b.person_id)) return send(res, 400, { error: "Unknown person or record type." });
+        if (!ac.canAdd(b)) return send(res, 403, { error: "You cannot add this record for this person." });
+        const st = ac.stamp({ kind: b.kind, data: b.data && typeof b.data === "object" ? b.data : {}, employee_can_see: b.employee_can_see !== false });
+        const row = { id: uid(), person_id: b.person_id, kind: b.kind, period: String(b.period || ""), data: st.data, employee_can_see: st.employee_can_see, author_id: me.id, author_name: me.name, created_at: now() };
+        db.perf_entries.push(row); save(); return send(res, 200, row); }
+      return send(res, 405, { error: "Performance records are permanent. Add a correction instead." });
     }
     if (!TABLES[table]) return send(res, 404, { error: "Unknown table" });
     if (!Array.isArray(db[table])) db[table] = [];

@@ -37,6 +37,7 @@
       remove: (t, where) => call("POST", "/db/" + t + "/remove", where),
       setProc: (o) => call("PUT", "/db/process_status", o),
       fn: (n, b) => call("POST", "/fn/" + n, b),
+      async rpc() { return null; },
     };
   }
 
@@ -59,9 +60,16 @@
       async signIn(email, password) { const r = await sb.auth.signInWithPassword({ email, password }); if (r.error) throw new Error(r.error.message); return toUser(r.data.user); },
       async signOut() { await sb.auth.signOut(); },
       async aiOn() { return typeof cfg.AI === "boolean" ? cfg.AI : null; },
-      async list(t) { return ok(await sb.from(t).select(t === "runs" ? "id,client_id,name,run_date,row_count,pass_count,fails,cleared,mode,by_name,created_at" : "*")); },
+      // Supabase returns at most 1000 rows a request, so long tables are read page by page.
+      async list(t) { const cols = t === "runs" ? "id,client_id,name,run_date,row_count,pass_count,fails,cleared,mode,by_name,created_at" : "*";
+        const first = ok(await sb.from(t).select(cols));
+        if (first.length < 1000 || !first[0] || first[0].id === undefined) return first;
+        const out = []; // a full first page: read again in a fixed order, so no row is skipped or read twice
+        for (let from = 0; from < 500000; from += 1000) { const rows = ok(await sb.from(t).select(cols).order("id").range(from, from + 999)); out.push(...rows); if (rows.length < 1000) break; }
+        return out; },
+      async rpc(n) { return ok(await sb.rpc(n)); },
       async insert(t, o) { return ok(await sb.from(t).insert(o).select().single()); },
-      async update(t, id, o) { return ok(await sb.from(t).update(o).eq("id", id)); },
+      async update(t, id, o) { return t === "people" ? ok(await sb.from(t).update(o).eq("id", id).select("id")) : ok(await sb.from(t).update(o).eq("id", id)); },
       async upsert(t, o) { return ok(await sb.from(t).upsert(o).select().single()); },
       async remove(t, where) { return ok(await sb.from(t).delete().match(where)); },
       async setProc(o) { return ok(await sb.from("process_status").upsert(o)); },
@@ -121,7 +129,7 @@
     "/blog/udaipur-lake-view-stays": { f: { C3: "Three broken images can be re-uploaded. Deleting the post is out of proportion." }, o: "Why delete a page when the images can be replaced?", e: "List the three broken image URLs. Recommend re-uploading them." },
   };
   function demo() {
-    const KEY = window.OpsDemo ? "performiq-preview-v7" : "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
+    const KEY = window.OpsDemo ? "performiq-preview-v8" : "vakil-preview-v2", uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36), now = () => new Date().toISOString();
     let db = null;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* storage blocked */ }
     if (!db && window.OpsDemo) { db = window.OpsDemo.seed(uid, now);
@@ -174,6 +182,7 @@
       async signOut() { db.user = null; save(); },
       async aiOn() { await ready; return Boolean(sampleFn); },
       async list(t) { return JSON.parse(JSON.stringify(db[t] || [])); },
+      async rpc() { return null; },
       async getRun(id) { const r = db.runs.find((x) => x.id === id); return r ? Object.assign({}, r, { results: details.get(id) || null }) : null; },
       async insert(t, o) { if (t === "clients") { const ex = db.clients.find((c) => c.name === o.name); if (ex) return ex; } db[t] = db[t] || []; const row = Object.assign({ id: uid(), created_at: now() }, o); if (t === "runs") { details.set(row.id, o.results || null); delete row.results; } db[t].push(row); save(); return row; },
       async update(t, id, o) { const r = db[t].find((x) => x.id === id); if (r) { const c = Object.assign({}, o); if (t === "runs" && c.results) details.set(id, c.results); delete c.results; Object.assign(r, c); save(); } return r; },

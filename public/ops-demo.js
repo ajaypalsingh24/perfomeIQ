@@ -89,6 +89,7 @@
         { id: "a2", text: "Refresh /blog/cloud-migration-guide and /services/managed-it", owner: "Priya Nair", due: fwd(5), done: false },
         { id: "a3", text: "Check indexing and canonicals on the pages that lost clicks", owner: "Rohan Mehta", due: ago(1), done: false }] });
     db.process_status = [];
+    Object.assign(db, peopleSeed(uid, T));
     return db;
     // A GSC audit for Global Tech, from a fictional 16 months of Search Console.
     function auditSample(site) {
@@ -131,5 +132,72 @@
         pages, queries, nbPages: [pages[0].slice(1), pages[1].slice(1)], nbQueries: [nb(queries[0]), nb(queries[1])] };
     }
   }
-  root.OpsDemo = { seed };
+  // People performance in the preview: a fictional team of eight and what managers and HR wrote about them.
+  const EM = (n) => n.split(" ")[0].toLowerCase() + "@preview.example";
+  const TEAM = [
+    ["hr", "Ananya Kapoor", "People and HR", "HR Manager", "lead", "hr", null],
+    ["meera", "Meera Nair", "SEO", "Head of SEO", "lead", "leadership", null],
+    ["rohan", "Rohan Mehta", "Accounts", "Senior Account Manager", "am", "manager", "meera"],
+    ["kabir", "Kabir Rao", "Accounts", "Account Manager", "am", "employee", "meera"],
+    ["priya", "Priya Nair", "Content", "Content Writer", "execution", "employee", "rohan"],
+    ["sana", "Sana Iqbal", "Content", "Senior Content Writer", "execution", "employee", "rohan"],
+    ["dev", "Dev Malhotra", "Off-page", "Off-page Executive", "execution", "employee", "meera"],
+    ["isha", "Isha Kulkarni", "Content", "Content Writer", "execution", "employee", "rohan"]];
+  const pid = (k) => "p-" + k;
+  function peopleSeed(uid, T) {
+    const ago = (n) => new Date(Date.now() - n * 864e5 - (n % 5) * 37 * 6e4).toISOString(), day = (n) => ago(n).slice(0, 10), fwd = (n) => new Date(Date.parse(T) + n * 864e5).toISOString().slice(0, 10);
+    const month = (k) => { const d = new Date(Date.UTC(+T.slice(0, 4), +T.slice(5, 7) - 1 - k, 1)); return d.toISOString().slice(0, 7); };
+    const people = TEAM.map(([k, name, department, designation, track, access, mgr]) => ({ id: pid(k), name, email: EM(name), aliases: [], department, designation, track, access,
+      manager_id: mgr ? pid(mgr) : null, joined_on: k === "isha" ? day(6) : "2025-04-01", left_on: null, leave: k === "priya" ? [{ from: day(40), to: day(36), note: "Annual leave" }] : [], active: true, updated_by: "Sample", created_at: ago(200) }));
+    let n = 0; const e = (person, kind, by, daysAgo, data, extra) => Object.assign({ id: "e" + (++n), person_id: pid(person), kind, period: month(0), data, employee_can_see: kind !== "hr_note" && kind !== "ai_draft",
+      author_id: pid(by), author_name: TEAM.find((t) => t[0] === by)[1], created_at: ago(daysAgo) }, extra || {});
+    const q = (() => { const m = +T.slice(5, 7); return `${T.slice(0, 4)}-Q${Math.ceil(m / 3)}`; })();
+    const entries = [
+      e("priya", "rating", "rohan", 3, { ratings: { quality: 5, delivery: 4, ownership: 5, impact: 5, business: 4, collab: 5 }, text: "Reliable, and helps the new writers." }, { period: q }),
+      e("priya", "feedback", "rohan", 5, { text: "Strong month. The Global Tech blogs went out clean and early. Next: keep an eye on internal links in long posts." }),
+      e("priya", "initiative", "rohan", 30, { text: "Built the blog brief template the whole content team now uses." }),
+      e("priya", "review", "hr", 80, { type: "Quarterly review", summary: "A dependable writer with clean first drafts. Ready for more complex briefs.", strengths: ["Clean first drafts", "Meets deadlines"], improvements: ["Internal linking in long posts"], goals: ["Write two content strategies by the end of next quarter"], official_by_hr: true }, { period: month(3) }),
+      e("sana", "rating", "rohan", 4, { ratings: { quality: 3, delivery: 2, ownership: 3, impact: 3, business: 3, collab: 4 }, text: "Was excellent until October; deadlines have slipped since." }, { period: q }),
+      e("dev", "rating", "meera", 8, { ratings: { quality: 2, delivery: 1, ownership: 2, impact: 2, business: 2, collab: 2 }, text: "Needs closer support on guest post quality." }, { period: q }),
+      e("dev", "pip", "hr", 21, { areas: ["Guest post quality: SEO advice is often wrong (Q4)", "Deadlines on backlink reports"], targets: ["First-time QC pass at 70% or more by the review date", "No more than one late file a month"], review_date: fwd(9), text: "Weekly 30-minute review with Meera. Pairing with Kabir on two guest posts." }),
+      e("dev", "hr_note", "hr", 20, { text: "Dev mentioned a family matter in October. Offered flexible hours. Keep this in mind in the review." }),
+      e("dev", "self", "dev", 12, { text: "Two of my clients changed their briefs late in November, which pushed my files. I know the guest posts need work and I have started using the checklist.", achievements: ["Closed the ABC backlink gap list"], challenges: "Briefs changing after I start." }),
+      e("dev", "exclude", "meera", 25, { item_id: "h-dev-1-2", item_name: "XYZ Solutions: Guest posts 3", reason: "The client took five days to approve the topic." }, { period: month(1) }),
+      e("kabir", "review", "meera", 2, { type: "Quarterly review", summary: "Kabir grew XYZ with a guest post upsell and runs billing on time. Wants to take on a second client.", strengths: ["Billing on time", "Client calls"], improvements: ["Write QC remarks the writers can act on"], goals: ["Win one more upsell worth ₹20,000 a month by the end of next quarter"] }, { period: q, employee_can_see: false }),
+      e("rohan", "feedback", "meera", 9, { text: "ABC is back on track thanks to the recovery plan. Please give Sana written feedback this month." })];
+    return { people, perf_entries: entries, perf_settings: [] };
+  }
+  // Five months of earlier work for the preview's team, so the trend, the decline and the low score have something to show.
+  // Only the People screens read this; the other screens keep the same sample month as before.
+  function peopleHistory(T) {
+    const CL = ["ABC Technologies", "Global Tech", "XYZ Solutions", "Northwind Retail"], items = [], runs = [], opps = [], recoveries = [], invoices = [];
+    const md = (k, d) => { const x = new Date(Date.UTC(+T.slice(0, 4), +T.slice(5, 7) - 1 - k, 1)); const last = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate(); return x.toISOString().slice(0, 8) + String(Math.min(d, last)).padStart(2, "0"); };
+    const rnd = (seed) => { let h = 2166136261; for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
+    const add = (who, k, i, group, client, good, late, rounds, codes) => {
+      const id = `h-${who}-${k}-${i}`, due = md(k, 4 + i * 4), sub = md(k, 4 + i * 4 + (late ? 2 : 0)), name = `${group} ${i + 1}`, owner = TEAM.find((t) => t[0] === who)[1];
+      if (k === 0 && due >= T) return;
+      const rid = id + "-r0"; for (let r = 0; r < rounds; r++) runs.push({ id: id + "-r" + r, client, name: `QC ${client} ${name} ${owner.split(" ")[0]} ${md(k, 1).slice(0, 7)}`, date: md(k, 4 + i * 4 + (late ? 2 : 0) + r), fails: r ? {} : good ? (codes.minor ? { Q8: 1 } : {}) : codes.bad, cleared: true, by: "QC" });
+      items.push({ id, client, name, group, owner, due, status: k === 0 && i === 0 && !good ? "fix" : "sent", sent_at: md(k, 4 + i * 4 + (late ? 3 : 1)), run_id: rid });
+    };
+    const plan = { priya: ["Blogs", 6, 0.96, 0.04], sana: ["Blogs", 6, 0.95, 0], dev: ["Guest posts", 5, 0.15, 0.7], kabir: ["Reddit posts", 4, 0.85, 0.1], rohan: ["Technical audit", 2, 0.8, 0], meera: ["Monthly report", 2, 0.9, 0] };
+    for (let k = 0; k <= 5; k++) Object.entries(plan).forEach(([who, [group, count, q, lr]]) => {
+      // Sana was the team's best writer until three months ago; then quality and deadlines slipped.
+      const qq = who === "sana" && k <= 2 ? 0.4 : q, ll = who === "sana" && k <= 2 ? 0.45 : lr;
+      for (let i = 0; i < count; i++) { const g = rnd(`${who}${k}${i}q`) < qq, late = rnd(`${who}${k}${i}l`) < ll;
+        add(who, k, i, group, CL[(i + k) % 4], g, late, g ? 1 : 1 + (rnd(`${who}${k}${i}r`) < 0.5 ? 1 : 0), { minor: rnd(`${who}${k}${i}m`) < 0.3, bad: who === "dev" ? { Q4: 2, Q2: 1, Q8: 1 } : rnd(`${who}${k}${i}c`) < 0.2 ? { Q1: 1 } : { Q2: 1, Q8: 1 } }); } });
+    const st = (k, d) => md(k, d) + "T10:00:00.000Z";
+    opps.push({ id: "ho1", key: "ABC Technologies|Content creation", client: "ABC Technologies", service: "Content creation", stage: "converted", value: 25000, by: "Rohan Mehta", at: st(2, 3),
+      history: [{ from: "identified", to: "review", by: "Rohan Mehta", at: st(2, 3) }, { from: "negotiation", to: "won", by: "Rohan Mehta", at: st(1, 12) }, { from: "won", to: "converted", by: "Rohan Mehta", at: st(1, 13) }] });
+    opps.push({ id: "ho2", key: "XYZ Solutions|Guest posts", client: "XYZ Solutions", service: "Guest posts", stage: "won", value: 20000, by: "Priya Nair", at: st(3, 6),
+      history: [{ from: "identified", to: "review", by: "Priya Nair", at: st(3, 6) }, { from: "negotiation", to: "won", by: "Kabir Rao", at: st(2, 20) }] });
+    opps.push({ id: "ho3", key: "XYZ Solutions|Videos", client: "XYZ Solutions", service: "Videos", stage: "lost", value: 30000, by: "Kabir Rao", at: st(2, 2), lost_reason: "Budget moved to paid ads",
+      history: [{ from: "proposal", to: "lost", by: "Kabir Rao", at: st(1, 9) }] });
+    opps.push({ id: "ho4", key: "Global Tech|Technical audit", client: "Global Tech", service: "Technical audit", stage: "won", value: 30000, by: "Meera Nair", at: st(2, 1),
+      history: [{ from: "negotiation", to: "won", by: "Meera Nair", at: st(1, 18) }] });
+    recoveries.push({ client: "ABC Technologies", title: "Get ABC's blogs back on schedule", status: "resolved", by: "Rohan Mehta", at: st(3, 5), resolved_at: st(1, 25), resolved_by: "Rohan Mehta",
+      actions: [{ text: "Agree a new blog calendar with ABC", owner: "Rohan Mehta", due: md(3, 12), done: true, done_at: st(3, 10) }, { text: "Two writers on ABC for a month", owner: "Rohan Mehta", due: md(2, 1), done: true, done_at: st(3, 28) }] });
+    for (let k = 1; k <= 3; k++) CL.forEach((c, i) => invoices.push({ client: c, line: "SEO retainer", period: md(k, 1).slice(0, 7), ready_at: md(k, 1), raised_at: md(k, c === "XYZ Solutions" && k === 2 ? 7 : 2), stage: "raised" }));
+    return { items, runs, opps, recoveries, invoices };
+  }
+  root.OpsDemo = { seed, peopleSeed, peopleHistory };
 })(typeof window !== "undefined" ? window : globalThis);

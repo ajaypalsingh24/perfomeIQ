@@ -31,6 +31,12 @@
       a: "On <b>SEO pulse</b>, open the client card and edit the targets for overall, branded and non-branded clicks, impressions, CTR and position. Misses show on the card and lower the health score." },
     { q: "How do I download the GSC audit or the performance report?", k: "audit gsc audit report performance report pdf excel download mom month", to: "pulse",
       a: "On <b>SEO pulse</b>, open the client card. <b>Run GSC audit</b> builds the audit; the Performance report and the month-on-month pull are on the same card. Each downloads as a PDF with charts or as Excel." },
+    { q: "How is an employee's performance score made?", k: "employee performance score appraisal staff people team member rating how calculated hr", to: "people",
+      a: "On <b>People performance</b>, each person gets a score out of 100 from six parts: quality, timelines, ownership, client impact, business contribution, and collaboration and learning. GARUD reads its own records (QC results, deadlines, revisions, recovery actions, upsells, billing), and the manager's rating fills what records cannot show. Each role has its own measures and weights, set by HR. Every number links to its records. Doing more files earns nothing by itself." },
+    { q: "Who can see my performance and feedback?", k: "who can see privacy confidential my performance feedback hr manager employee access", to: "people",
+      a: "You see your own score, feedback and approved reviews, and can reply or add a self-assessment. Your manager sees you and the people below them. Leadership and HR see everyone. HR observations are only for HR. AI drafts stay hidden until a manager and HR approve them. The database enforces this, not only the screen." },
+    { q: "What happens when a score is below 50?", k: "below 50 low score critical review underperforming pip improvement plan action fired warning", to: "people",
+      a: "The person is flagged for a review by HR and their manager. Nothing else happens by itself: no warning or action is sent. HR can look at the evidence, write feedback, start an improvement plan with measurable targets and a review date, and record the outcome. A file someone else held up can be left out, and a score can be corrected, always with the reason kept." },
     { q: "How is the health score worked out?", k: "health score risk score band healthy attention high risk critical points how calculated", to: "risk",
       a: "Every client starts at 100 and loses fixed points for things GARUD can prove: overdue, blocked or late files, unbilled or unpaid invoices, KPI misses, traffic drops, repeat problems and client complaints. 85 and up is Healthy, 70 to 84 Attention, 50 to 69 High Risk, below 50 Critical. <b>Risk Intelligence</b> shows the evidence for every point." },
     { q: "How do I create a recovery plan?", k: "recovery plan recover fix client at risk owner deadline", to: "risk",
@@ -61,6 +67,7 @@
     history: ["How do I import a scope of work?", "How do I add a client email or call note?", "How do I connect Search Console?", "How is the health score worked out?"],
     risk: ["Which clients are at risk?", "How is the health score worked out?", "How do I create a recovery plan?", "What is overdue?"],
     upsell: ["Where can we upsell?", "How does Upsell Intelligence find opportunities?", "How do I set the rate card?", "Which clients are at risk?"],
+    people: ["How is an employee's performance score made?", "Who can see my performance and feedback?", "What happens when a score is below 50?", "Does GARUD send anything to clients by itself?"],
     rates: ["How do I set the rate card?", "How does Upsell Intelligence find opportunities?", "Where can we upsell?", "What is the Command Centre?"],
   };
   const DEFAULT = ["What is the Command Centre?", "How do I check a file before sending it?", "Which clients are at risk?", "Does GARUD send anything to clients by itself?"];
