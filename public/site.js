@@ -53,3 +53,44 @@
   if (spot && window.matchMedia("(pointer:fine)").matches) hero.addEventListener("pointermove", function (e) { var r = hero.getBoundingClientRect();
     spot.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100).toFixed(1) + "%"); spot.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100).toFixed(1) + "%"); });
 })();
+
+// More motion: scroll progress, live rows in the app window, floating cards that follow the pointer,
+// section headings that rise word by word, and little live demos inside the feature cards.
+(function(){
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (still || !("IntersectionObserver" in window)) return;
+  // Scroll progress.
+  var bar = document.createElement("div"); bar.className = "progress"; bar.setAttribute("aria-hidden", "true"); document.body.appendChild(bar);
+  var prog = function () { var h = document.documentElement.scrollHeight - innerHeight; bar.style.transform = "scaleX(" + (h > 0 ? Math.min(1, scrollY / h) : 0) + ")"; };
+  prog(); addEventListener("scroll", prog, { passive: true }); addEventListener("resize", prog);
+  // Index children so CSS can stagger them.
+  document.querySelectorAll(".chips .chip, .cols i, .rowsui > div, .mq > div, .bars i").forEach(function (el) { var i = Array.prototype.indexOf.call(el.parentNode.children, el); el.style.setProperty("--k", String(i)); });
+  var f = document.querySelector(".formula");
+  if (f) { var parts = f.innerHTML.split("<br>"); f.innerHTML = parts.map(function (h, i) { return '<span class="ln" style="--k:' + i + '">' + h + "</span>"; }).join("<br>"); }
+  document.querySelectorAll(".pipe").forEach(function (p) { var w = p.querySelector(".lanes span"); if (w) p.style.setProperty("--lane", (w.offsetWidth + 6) + "px"); });
+  // Section headings, word by word (plain-text headings only).
+  var seen = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); } }); }, { threshold: 0.4 });
+  document.querySelectorAll("main section:not(.hero2) h2, section:not(.hero2) > .wrap > h2").forEach(function (h) {
+    if (h.children.length || h.dataset.split) return; h.dataset.split = "1";
+    var words = h.textContent.split(/\s+/).filter(Boolean); h.setAttribute("aria-label", h.textContent);
+    h.innerHTML = words.map(function (w, i) { return '<span class="w2" aria-hidden="true" style="--k:' + i + '">' + w + "</span>"; }).join(" ");
+    h.classList.add("h2w"); seen.observe(h); });
+  // Live rows: every few seconds a new item lands at the top of the Command Centre queue.
+  var wq = document.querySelector(".hero2 .wq");
+  if (wq) { wq.setAttribute("aria-hidden", "true");
+    var feed = [["r", "Now", "Kite Motors", "Backlink removed from forum.example.com"], ["y", "Today", "Northwind Retail", "Upsell: Backlinks, \u20b940,000 a month"],
+      ["r", "Now", "ABC Technologies", "Client email: not happy the blogs are late"], ["y", "Today", "Global Tech", "Recovery action due tomorrow"],
+      ["r", "Now", "XYZ Solutions", "Anchor \u201cbest seo agency\u201d on 7 of 20 links"], ["y", "Today", "Global Tech", "SEO retainer (\u20b980,000) ready 15 days"]], at = 0;
+    setTimeout(function tick() { if (document.hidden) return setTimeout(tick, 4500);
+      var x = feed[at++ % feed.length], row = document.createElement("div");
+      row.className = "fresh"; row.style.setProperty("--i", "0");
+      row.innerHTML = '<em class="' + x[0] + '">' + x[1] + "</em><b>" + x[2] + "</b><span>" + x[3] + "</span>";
+      wq.insertBefore(row, wq.firstChild); if (wq.children.length > 4) wq.removeChild(wq.lastChild);
+      setTimeout(function () { row.classList.remove("fresh"); }, 2200);
+      setTimeout(tick, 4500); }, 6500); }
+  // Floating cards drift a little with the pointer.
+  var stage = document.querySelector(".hero2 .stage"), floats = stage ? stage.querySelectorAll(".float") : [];
+  if (stage && floats.length && matchMedia("(pointer:fine)").matches) document.querySelector(".hero2").addEventListener("pointermove", function (e) {
+    var r = stage.getBoundingClientRect(), dx = (e.clientX - (r.left + r.width / 2)) / r.width, dy = (e.clientY - (r.top + r.height / 2)) / r.height;
+    floats.forEach(function (el, i) { var d = 14 + i * 8; el.style.setProperty("--px", (-dx * d).toFixed(1) + "px"); el.style.setProperty("--py", (-dy * d).toFixed(1) + "px"); }); });
+})();

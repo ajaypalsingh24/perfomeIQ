@@ -71,7 +71,7 @@ CTA = f"""<section class="ink closing"><div class="wrap">
 </div></section>"""
 
 HOME = f"""
-<section class="hero2"><div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="gridlines" aria-hidden="true"></div><div class="spot" aria-hidden="true"></div>
+<section class="hero2"><div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="gridlines" aria-hidden="true"></div><div class="spot" aria-hidden="true"></div><div class="ripple" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="wrap h2in">
     <a class="eyebrow dark" href="/product#intel"><b>New</b> Upsell and Risk Intelligence, backlinks QC and an AI helper on every screen <span aria-hidden="true">&rsaquo;</span></a>
     <h1 aria-label="See everything. Miss nothing."><span class="w" style="--i:0" aria-hidden="true">See</span> <span class="w" style="--i:1" aria-hidden="true">everything.</span> <span class="w grad" style="--i:2" aria-hidden="true">Miss</span> <span class="w grad" style="--i:3" aria-hidden="true">nothing.</span></h1>
@@ -144,11 +144,16 @@ HOME = f"""
       <div class="ui rowsui"><div><span>Global Tech, SEO retainer</span><span class="t warn" style="font-size:12px;border-radius:99px;padding:1px 9px">Ready 15 days</span></div><div><span>ABC Technologies, Reddit</span><span class="t iris" style="font-size:12px;border-radius:99px;padding:1px 9px">Draft with finance</span></div><div><span>XYZ Solutions, Retainer</span><span class="t good" style="font-size:12px;border-radius:99px;padding:1px 9px">Raised</span></div></div></div>
     <div class="card w2"><h3>SEO pulse</h3><p>Weekly clicks against last week and last year.</p>
       <div class="ui"><svg class="spark" viewBox="0 0 220 70" aria-hidden="true"><polyline fill="none" stroke="#c7cad3" stroke-width="2" points="0,30 30,26 60,28 90,22 120,24 150,20"/><polyline fill="none" stroke="#c2261d" stroke-width="2.5" points="150,20 185,44 220,52"/><circle cx="220" cy="52" r="4" fill="#c2261d"/></svg><span class="small"><b>&minus;28%</b> on the week, 4 pages carry 86% of it</span></div></div>
-    <div class="card w2"><h3>GARUD Command Centre</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p></div>
-    <div class="card w2"><h3>GARUD Intelligence</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p></div>
-    <div class="card w6"><h3>Reports that argue their case</h3><p>A performance report against targets, and a full Search Console audit with the evidence, the reason and the fix for every finding. PDF with charts, or Excel.</p></div>
-    <div class="card w3"><h3>Upsell Intelligence</h3><p>Finds what each client could buy next from the scope, the GSC audit, MoM demand and client emails, with the evidence, the value from your rate card and a pipeline from review to won.</p></div>
-    <div class="card w3"><h3>Risk Intelligence</h3><p>One health score per client, from Healthy to Critical, with the reason and evidence for every point, and recovery plans with owners and deadlines.</p></div>
+    <div class="card w2"><h3>GARUD Command Centre</h3><p>One queue of what needs a person, worst first, each with its owner and source.</p>
+      <div class="ui mq" aria-hidden="true"><div><em class="r">Now</em>ABC: 2 files overdue</div><div><em class="r">Now</em>Global Tech: clicks &minus;28%</div><div><em class="y">Today</em>Reddit &#8377;30,000 ready to bill</div></div></div>
+    <div class="card w2"><h3>GARUD Intelligence</h3><p>Which clients are at risk? What can we bill now? Answers from your own data, with where they came from.</p>
+      <div class="ui aichat" aria-hidden="true"><span class="q"><span>Which clients are at risk?</span></span><span class="a">ABC Technologies, 48 Critical. Global Tech, 57 High Risk.<small>From: health scores</small></span></div></div>
+    <div class="card w6"><h3>Reports that argue their case</h3><p>A performance report against targets, and a full Search Console audit with the evidence, the reason and the fix for every finding. PDF with charts, or Excel.</p>
+      <div class="ui bars" aria-hidden="true">{"".join(f'<i style="--h:{h}%"></i>' for h in [42,48,45,55,58,52,63,66,61,72,70,64,78,82,76,88])}</div></div>
+    <div class="card w3"><h3>Upsell Intelligence</h3><p>Finds what each client could buy next from the scope, the GSC audit, MoM demand and client emails, with the evidence, the value from your rate card and a pipeline from review to won.</p>
+      <div class="ui pipe" aria-hidden="true"><div class="lanes"><span>Identified</span><span>Review</span><span>Proposal</span><span>Won</span></div><b class="opp">Backlinks <b class="opp">Backlinks &#8377;40,000/mo</b>#8377;40k/mo</b></div></div>
+    <div class="card w3"><h3>Risk Intelligence</h3><p>One health score per client, from Healthy to Critical, with the reason and evidence for every point, and recovery plans with owners and deadlines.</p>
+      <div class="ui bandmini" aria-hidden="true"><div class="bandbar"><i></i><i></i><i></i><i></i><b class="mk"></b></div><div class="bl"><span>Healthy</span><span>Attention</span><span>High Risk</span><span>Critical</span></div></div></div>
   </div>
 </div></section>
 
