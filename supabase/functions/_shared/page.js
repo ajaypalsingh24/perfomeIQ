@@ -156,3 +156,51 @@ export function factCheck(flagText, page) {
   }
   return null;
 }
+
+// The links on a backlink page: whether it still links to the client, with which anchor and rel, where on the page
+// the link sits, and how many other websites the page links out to. html is the page as fetched; scripts are ignored.
+// targets: the client pages the sheet says this page links to; clientHost: the client's site (from the targets if not given).
+const ZONES = [["comment", /comment|reply|respond|discuss/i], ["author bio", /author|\bbio\b|byline|about-the-author/i], ["profile", /profile|user-?info|member/i],
+  ["footer", /footer|site-?info|colophon/i], ["sidebar", /sidebar|widget|aside/i], ["navigation", /\bnav\b|menu|breadcrumb/i]];
+function zoneAt(html, at) {
+  // The open tags around the link: each <tag ...> before it that has not been closed again.
+  const before = html.slice(Math.max(0, at - 20000), at), open = [];
+  const re = /<\/?([a-z][a-z0-9-]*)\b([^>]*)>/gi; let m;
+  while ((m = re.exec(before))) {
+    const name = m[1].toLowerCase(); if (/^(br|img|hr|input|meta|link|source|wbr|a|span|b|i|strong|em|p)$/.test(name)) continue;
+    if (m[0][1] === "/") { const k = open.map((o) => o.name).lastIndexOf(name); if (k >= 0) open.splice(k); }
+    else if (!/\/>$/.test(m[0])) open.push({ name, attr: m[2] || "" });
+  }
+  for (let i = open.length - 1; i >= 0; i--) {
+    const o = open[i];
+    if (o.name === "footer") return "footer";
+    if (o.name === "aside") return "sidebar";
+    if (o.name === "nav") return "navigation";
+    const hint = (o.attr.match(/\b(?:class|id|role)\s*=\s*["']([^"']+)["']/gi) || []).join(" ");
+    if (o.name === "article" || o.name === "main" || /\b(entry-content|post-content|article-body|article-content|post-body)\b/i.test(hint)) return "content";
+    const z = ZONES.find(([, r]) => r.test(hint)); if (z) return z[0];
+  }
+  return "content";
+}
+export function linkFacts(html, pageUrl, targets = [], clientHost = "") {
+  const norm = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname.replace(/\/+$/, "")).toLowerCase(); } catch { return ""; } };
+  const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
+  let host = hostOf(pageUrl);
+  const want = new Set(targets.map(norm).filter(Boolean)), client = (clientHost || hostOf(targets[0] || "")).replace(/^www\./, "").toLowerCase();
+  const body = html.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, (x) => " ".repeat(x.length));
+  const ext = new Set(), matches = [], clientLinks = []; let externalLinks = 0;
+  const re = /<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi; let m;
+  while ((m = re.exec(body))) {
+    let u; try { u = new URL(decode(m[2]), pageUrl); } catch { continue; }
+    if (!/^https?:$/.test(u.protocol)) continue;
+    const h = u.hostname.replace(/^www\./, "").toLowerCase(); if (!h || h === host) continue;
+    externalLinks++; ext.add(h);
+    const isClient = client && (h === client || h.endsWith("." + client));
+    if (!isClient) continue;
+    const a = attrs("<a " + m[1] + " " + m[3] + ">"), link = { href: u.href.slice(0, 300), text: clean(m[4]).slice(0, 160), rel: String(a.rel || "").toLowerCase().slice(0, 60), zone: zoneAt(body, m.index) };
+    if (clientLinks.length < 10) clientLinks.push(link);
+    if (want.has(norm(u.href)) && matches.length < 5) matches.push(link);
+  }
+  if (client) ext.delete(client);
+  return { matches, clientLinks, externalDomains: ext.size, externalLinks };
+}

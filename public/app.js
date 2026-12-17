@@ -852,6 +852,10 @@ const PLAYBOOKS = {
       ["L4","Comments read like a person, not an advert","Major","Each comment answers the thread, mentions the brand the way a user would, and does not repeat the same sentence as another row. A comment that reads as a pitch gets the thread removed."],
       ["L5","Each row names where it goes and where it stands","Major","The subreddit, site or publication is named, and the status says live, pending or rejected."],
       ["L6","Nothing is repeated","Minor","The same thread, link or comment text is not used on two rows."]] },
+  backlinks: { label:"Backlink tracker", type:"link_building", pick:"A backlink or link-building sheet",
+    what:"The backlink sheet: each row is one link built for the client, with the page it sits on, the client page it points to, the anchor text, where it is placed, the date and the status.",
+    ruleOnly: window.LinkCore ? LinkCore.RULE_ONLY : new Set(),
+    tests: window.LinkCore ? LinkCore.CHECKS : [] },
   competitor: { label:"Competitor analysis", type:"other", pick:"A competitor analysis",
     what:"A competitor analysis: the client measured against named rivals on authority, keywords, content and share of voice.",
     tests:[
@@ -867,7 +871,8 @@ const PLAY_SIGNS = [
   ["weekly_kpi", /non.?branded|avg\.? ?(ctr|position)|average (ctr|position)|referring domains|domain rating|organic traffic|keywords in top|impressions.{0,12}(overall|branded)/i],
   ["task_tracker", /delivered on|task completion|task tracker|status\s*-\s*\w+|doc link|gostops required|client required/i],
   ["content_tracker", /content tracker|cs link|content doc link|content qc|seo qc|content assigned|good to go/i],
-  ["offpage", /subreddit|reddit|thread title|ss link|profile links|guest post|editorial link|anchor text|referring page/i],
+  ["backlinks", /anchor text|target url|referring (page|url|domain)|backlink|do.?follow|no.?follow|link type|link placement|placement url|destination url/i],
+  ["offpage", /subreddit|reddit|thread title|ss link|profile links|guest post|editorial link|referring page/i],
   ["rca", /root cause|\brca\b|why did .{0,30}(drop|fall)|traffic drop analysis|incident report/i],
   ["performance_report", /weekly kpi|monthly kpi|week on week|month on month|\bwow\b|\bmom\b|performance summary|kpi tracker/i],
   ["competitor", /competitor analysis|share of voice|competitor set|domain rating|benchmark against|\bcompetitors?\b.{0,40}\b(analysis|comparison)\b/i],
@@ -884,7 +889,8 @@ const PLAY_NAMES = [
   ["content_tracker", /content tracker/i],
   ["task_tracker", /task tracker|delivery tracker|deliverables?\b|task list/i],
   ["weekly_kpi", /\bkpis?\b|week on week|month on month|\bwow\b|weekly report/i],
-  ["offpage", /off\s*-?\s*page|outreach|reddit|backlink|guest post|editorial link|pr link/i],
+  ["backlinks", /backlinks?|link.?building|link tracker|links built/i],
+  ["offpage", /off\s*-?\s*page|outreach|reddit|guest post|editorial link|pr link/i],
   ["competitor", /competitor|share of voice/i],
   ["keyword_research", /keyword (research|ranking|tracking|analysis)|\bkw\b|search volume/i],
   ["content_strategy", /content strateg|\bcs sheet\b|outline/i],
@@ -926,7 +932,7 @@ const extraFor = (key, text) => (key === "content" || key === "content_strategy"
   ? AEO_TESTS.concat(YMYL_RE.test(String(text||"").slice(0, 30000)) ? YMYL_TESTS : []).map(t=>({code:t[0],name:t[1],how:t[3]}))
   : [];
 const playOf = () => PLAYBOOKS[S.sheet.play] || null;
-const playTests = key => { const p = key === undefined ? playOf() : PLAYBOOKS[key]; return p ? p.tests.slice(0,8).map(t=>({code:t[0],name:t[1],how:t[3]})) : []; };
+const playTests = key => { const p = key === undefined ? playOf() : PLAYBOOKS[key]; return p ? p.tests.filter(t=>!(p.ruleOnly && p.ruleOnly.has(t[0]))).slice(0,8).map(t=>({code:t[0],name:t[1],how:t[3]})) : []; };
 // What the tool will tell the AI this file is, offered to the user to correct before the run.
 function playPicker(){ const p = S.sheet.play || "", book = S.sheet.kind === "book";
   return `<label class="small" style="max-width:420px">What kind of deliverable is this?
@@ -1234,8 +1240,9 @@ async function finishRun(mode, aiError){ const sh = S.sheet, n = sh.rows.length;
   sh.mode = mode; sh.aiError = aiError; sh.qc = {}; sh.approvals = {}; sh.questions = []; sh.brief = null; S.reportFilter = "all"; S.allOpen = false;
   const fails = {}; sh.results.forEach(x => Object.entries(x.res).forEach(([id,v]) => { if(v.s==="fail") fails[id] = (fails[id]||0)+1; }));
   const client = sh.client || "Unnamed client", name = sh.name || "Untitled deliverable"; sh.client = client; sh.name = name;
-  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh)); }
+  if(!sh.kwPairs){ const k = kwClashes(sh); sh.kwPairs = k.mine; sh.kwExtra = k.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh), backlinkProblems(sh)); }
   if(!sh.sample && api.kind !== "demo"){ try{ sh.kwExtra = (sh.kwExtra||[]).concat(await pageProblems(sh)); }catch(e){}
+    try{ setStatus("#gateProgText","Opening the backlink pages"); sh.kwExtra = (sh.kwExtra||[]).concat(await backlinkLive(sh, p => setStatus("#gateProgText", p))); }catch(e){}
     try{ sh.kwExtra = (sh.kwExtra||[]).concat(await gscProblems(sh)); }catch(e){}
   }
   const cid = await ensureClient(client);
@@ -1262,7 +1269,7 @@ const SHEET_TYPE = [[/status code|redirect|canonical|indexab|noindex|robots\.txt
 const sheetType = us => { const h = us.map(u=>u.tab + " " + u.text.slice(0,600)).join(" "); return (SHEET_TYPE.find(x=>x[0].test(h)) || [0,"other"])[1]; };
 function tabKind(aoa){ const h = aoa.slice(0,3).map(r=>r.join(" | ")).join(" | ").toLowerCase();
   return /meta\s*title/.test(h) && /publish|url|slug/.test(h) ? "tracker" : /content outline|word limit|seo inputs/.test(h) ? "strategy" : /keyword/.test(h) && /idea|title|topic|cs link/.test(h) ? "ideas" : "other"; }
-function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array"}), map = {};
+function bookTabs(bytes, base){ const wb = XLSX.read(bytes,{type:"array",cellStyles:true}), map = {};
   wb.SheetNames.forEach(n => { const rg = wb.Sheets[n]["!ref"] ? XLSX.utils.decode_range(wb.Sheets[n]["!ref"]) : {s:{r:0,c:0}}; map[n.trim()] = {sheet:n,r0:rg.s.r,c0:rg.s.c}; }); BOOK = {bytes, map};
   return wb.SheetNames.map(n => { const aoa = wsAoa(wb.Sheets[n], base).map(r=>r.map(c=>String(c==null?"":c))); return {name:n.trim(),aoa,kind:tabKind(aoa),count:0}; }).filter(t=>t.aoa.some(r=>r.some(c=>c.trim()))); }
 function setBook(tabs, extra){ const sh = S.sheet;
@@ -1427,10 +1434,12 @@ async function runBook(btn){ const sh = S.sheet; if(!sh.tabs.some(t=>t.aoa)){ se
     F.forEach(f => { if(f.tab === t.name && f.sev !== "Minor") itemRows(f).forEach(n=>bad.add(n)); });
     const ns = t.rows.filter(x=>/good to go|approved|ready|done/i.test(x.r[iQ]||"") && bad.has(x.n)).map(x=>x.n); if(!ns.length) return;
     F.push({sev:"Major",tab:t.name,where:`${rowList(ns)} · ${t.c.head[iQ]}`,problem:`${plural(ns.length,"blog is","blogs are")} marked “${(t.rows.find(x=>x.n===ns[0]).r[iQ]||"").trim()}” in the sheet but ${ns.length===1?"has":"have"} a critical or major problem.`,fix:"Take the status back on these rows until they are fixed. The team's own check is passing work that is not ready.",check:"B8",src:"rule",done:false,kind:"tracker",rows:ns}); });
-  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), ...wordProblems(sh), ...mustProblems(sh), ...totalsProblems(sh));
+  const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; F.push(...kwc.found, ...schemaProblems(sh), ...jumpProblems(sh), ...wordProblems(sh), ...mustProblems(sh), ...totalsProblems(sh), ...backlinkProblems(sh));
   if(!sh.sample && api.kind !== "demo"){ phase = "Opening the pages this file points at"; show();
     try{ F.push(...await pageProblems(sh, p => { phase = p; show(); })); }catch(e){}
+    try{ F.push(...await backlinkLive(sh, p => { phase = p; show(); })); }catch(e){}
     try{ F.push(...await gscProblems(sh, p => { phase = p; show(); })); }catch(e){} phase = ""; }
+  if(backlinkTables(sh).length) F = F.filter(f => !(f.src === "ai" && LinkCore.RULE_ONLY.has(f.check)));
   const rank = {Critical:0,Major:1,Minor:2}; F = sameAcrossTabs(F); F.sort((a,b)=>rank[a.sev]-rank[b.sev]);
   sh.findings = F; sh.mode = mode; sh.aiError = aiError; sh.questions = []; sh.brief = null; sh.approvals = {}; sh.qc = {}; S.reportFilter = "all"; S.allOpen = false;
   try{ const client = sh.client, name = sh.name || "Untitled workbook"; sh.name = name; const cid = await ensureClient(client);
@@ -1680,6 +1689,39 @@ function totalsProblems(sh){ try{
   const src = sh.src; if(!src || src.type !== "table") return [];
   return totalsIn(src.head || [], src.body || [], sh.name || "This file", i => `Row ${i + 2}`);
 }catch(e){ return []; } }
+// Backlinks QC (LinkCore): every backlink table in the file, from a workbook's tabs or a single sheet.
+function backlinkTables(sh){ if(!window.LinkCore) return []; const out = [];
+  (sh.tabs||[]).forEach(t => { if(t.aoa && LinkCore.isBacklinkSheet(t.aoa)) out.push({name:t.name, aoa:t.aoa, firstRow:null}); });
+  if(sh.src && sh.src.type === "table" && sh.src.head){ const aoa = [sh.src.head].concat(sh.src.body||[]); if(LinkCore.isBacklinkSheet(aoa)) out.push({name:sh.name || "This sheet", aoa, firstRow:null}); }
+  return out; }
+const linkFinding = (tab, f) => ({sev:f.sev, tab, where:f.where, problem:f.problem, fix:f.fix, check:f.check, src:"rule", done:false, kind:"other", rows:f.rows||[]});
+function backlinkProblems(sh){ try{ const b = brandOf(sh.client);
+  return backlinkTables(sh).flatMap(t => LinkCore.sheetChecks({aoa:t.aoa, firstRow:t.firstRow, brand:sh.client, site:b.site||"", today:today(),
+    colourOf: x => { const f = FILLS.get(rowKey(x.r)); const i = LinkCore.findTable(t.aoa).c.status; return f && i >= 0 ? f[i] || "" : ""; }}).findings.map(f => linkFinding(t.name, f))); }
+  catch(e){ return []; } }
+// The live side: each backlink page is opened to see if the link is still there, where, and to which page.
+const LIVE_LINKS_MAX = 80;
+async function backlinkLive(sh, onPhase){ const tables = backlinkTables(sh); if(!tables.length) return [];
+  const site = brandOf(sh.client).site || "", F = [];
+  // A Google Sheet read as CSV has no colours: fetch the Excel copy once, so the colour check can run.
+  if(sh.link && !tables.some(t => t.aoa.some(r => FILLS.has(rowKey(r))))){ try{ const x = await api.fn("fetch-sheet",{url:sh.link,format:"xlsx"}), bin = atob(x.base64), bytes = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const wb = XLSX.read(bytes,{type:"array",cellStyles:true}); wb.SheetNames.forEach(n => wsAoa(wb.Sheets[n], ""));
+      tables.forEach(t => { const tb = LinkCore.findTable(t.aoa); if(!tb || tb.c.status < 0) return; const rows = LinkCore.rowsOf(t.aoa, tb, t.firstRow);
+        F.push(...LinkCore.colourChecks(rows, tb, x => { const f = FILLS.get(rowKey(x.r)); return f ? f[tb.c.status] || "" : ""; }).map(f => linkFinding(t.name, f))); }); }catch(e){ /* colours stay unchecked */ } }
+  for(const t of tables){ const tb = LinkCore.findTable(t.aoa), rows = LinkCore.rowsOf(t.aoa, tb, t.firstRow).filter(x => LinkCore.urlIn((x.r[tb.c.page]||"")));
+    const todo = rows.slice(0, LIVE_LINKS_MAX), facts = []; let next = 0;
+    const worker = async () => { while(next < todo.length){ const b = todo.slice(next, next += 8); if(onPhase) onPhase(`Opening the backlink pages: ${facts.length} of ${todo.length}`);
+        const d = await api.fn("qc",{step:"backlinks", site, links:b.map(x => ({page:LinkCore.urlIn(x.r[tb.c.page]||""), target:tb.c.target >= 0 ? LinkCore.urlIn(x.r[tb.c.target]||"") : ""}))});
+        (d.links||[]).forEach((f,k) => facts.push(Object.assign({n:b[k].n, row:b[k].r}, f))); } };
+    try{ await Promise.all([worker(), worker()]); }catch(e){ F.push({sev:"Verify", tab:t.name, where:"Backlink pages", problem:`The backlink pages could not all be opened (${e.message}), so live status, placement and target were not checked.`, fix:"Run the QC again, or check the links by hand.", check:"K6", src:"rule", done:false, kind:"other", rows:[]}); }
+    F.push(...LinkCore.liveChecks(facts, tb, sh.client).map(f => linkFinding(t.name, f)));
+    if(rows.length > todo.length) F.push({sev:"Verify", tab:t.name, where:"Backlink pages", problem:`Only the first ${todo.length} of ${rows.length} backlink pages were opened.`, fix:"Split the sheet, or check the rest by hand.", check:"K6", src:"rule", done:false, kind:"other", rows:[]});
+    // A target page that is itself broken loses every link pointing to it.
+    if(tb.c.target >= 0 && !srcOn(sh.client, "pages")){ const targets = [...new Set(rows.map(x => LinkCore.urlIn(x.r[tb.c.target]||"")).filter(Boolean))].slice(0, 24);
+      for(let i = 0; i < targets.length; i += 8){ try{ const d = await api.fn("qc",{step:"pages", urls:targets.slice(i, i+8)});
+        (d.pages||[]).forEach((pg,k) => { if(pg.ok || !(pg.status === 404 || pg.status === 410)) return; const u = targets[i+k], ns = rows.filter(x => LinkCore.urlIn(x.r[tb.c.target]||"") === u).map(x => x.n);
+          F.push({sev:"Critical", tab:t.name, where:`${ns.length === 1 ? "row "+ns[0] : "rows "+ns.slice(0,8).join(", ")} · ${tb.head[tb.c.target]}`, problem:`The target page does not open (HTTP ${pg.status}): ${u.slice(0,90)}. Every link pointing to it is wasted.`, fix:"Restore or redirect the client page, or point the links to a live page.", check:"K5", src:"rule", done:false, kind:"other", rows:ns}); }); }catch(e){} } } }
+  return F; }
 function mustProblems(sh){ const items = mustList(brandOf(sh.client).must); if(!items.length) return [];
   const text = sheetText(sh); if(!text) return [];
   return items.filter(w => !wordRe(w).test(text)).slice(0, 12).map(w => ({
@@ -2295,9 +2337,10 @@ async function runAny(btn){ const sh = S.sheet, n = sh.rows.length; if(!n) retur
     let next = 0; const worker = async () => { while(next < batches.length){ const b = batches[next++], data = await runBatch(b);
       got.push(...data.results); if(data.mode !== "ai"){ mode = "rules"; aiError = data.aiError || aiError; } done += b.length; show(); } };
     await Promise.all(heavy ? [worker(), worker(), worker()] : [worker(), worker()]);
-    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh));
+    const kwc = kwClashes(sh); sh.kwPairs = kwc.mine; sh.kwExtra = kwc.found.concat(schemaProblems(sh), jumpProblems(sh), wordProblems(sh), mustProblems(sh), totalsProblems(sh), backlinkProblems(sh));
     if(mode === "ai" && ((sh.src && sh.src.pdf) || /^https:\/\/docs\.google\.com\/(document|presentation)\//i.test(sh.link||""))){ setStatus("#gateProgText","Looking at the pages for design and branding");
       try{ sh.kwExtra = sh.kwExtra.concat(await designProblems(sh)); }catch(e){ sh.kwExtra.push({sev:"Verify", tab:sh.name||"This file", where:"Whole file", check:"X12", src:"rule", done:false, kind:"other", rows:[], problem:`The design check did not run: ${e.message}`, fix:"Look over the layout and logo yourself, or run the QC again."}); } }
+    if(backlinkTables(sh).length) got.forEach(o => { if(Array.isArray(o.remarks)) o.remarks = o.remarks.filter(m => !LinkCore.RULE_ONLY.has(m.check)); });
     sh.results = sh.rows.map(r => { const o = got.find(x=>Number(x.id)===r.id), blank = {id:r.id,objection:"",evidence:"",page:null,done:false};
       return o ? Object.assign(blank, {res:o.res||{},remarks:Array.isArray(o.remarks)?o.remarks:[],summary:String(o.summary||""),opened:o.opened||{}})
                : Object.assign(blank, {res:{Q0:{s:"skip",note:"No result came back for this item."}},remarks:[],summary:"",opened:{}}); });
@@ -2457,16 +2500,23 @@ function textToAoa(t){ const lines = t.split(/\r?\n/);
   return lines.map(l=>l.split(",")); }
 // One worksheet as rows. Where a cell is linked text or a file chip, the address behind it is added to the cell.
 // base: the workbook's own address. A link to another tab of the same workbook ("#gid=12" or "#'Tab name'!A1") is turned into a full address the server can open.
+// FILLS: the cell colours of every row read from an Excel or Google Sheets copy, keyed by the row's text, so the
+// backlinks QC can compare a row's colour with its status. A CSV copy carries no colours; then there are none.
+const FILLS = new Map();
+function keepFills(ws, aoa){ try{ const rg = XLSX.utils.decode_range(ws["!ref"]); aoa.forEach((r,i) => { const k = rowKey(r); if(!k) return; const out = [];
+    r.forEach((_,j) => { const c = ws[XLSX.utils.encode_cell({r:rg.s.r+i, c:rg.s.c+j})], f = c && c.s && c.s.patternType && c.s.patternType !== "none" && c.s.fgColor;
+      out[j] = f ? (f.rgb ? String(f.rgb).slice(-6).toUpperCase() : f.theme != null ? `theme${f.theme}:${f.tint||0}` : "") : ""; });
+    if(out.some(Boolean)) FILLS.set(k, out); }); }catch(e){ /* no range or no styles */ } }
 function wsAoa(ws, base){ const aoa = XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",blankrows:true});
   const full = t => { if(/^https?:\/\//i.test(t)) return t; if(!base || t[0] !== "#") return "";
     if(/^#gid=\d+/.test(t)) return base + "/edit" + t; const m = t.slice(1).match(/^'((?:[^']|'')+)'!|^([^!]+)!/); return m ? base + "/edit#sheet=" + encodeURIComponent((m[1]||m[2]).replace(/''/g,"'")) : ""; };
   try{ const rg = XLSX.utils.decode_range(ws["!ref"]); Object.keys(ws).forEach(k => { const c = ws[k]; if(k[0]==="!" || !c || !c.l) return; const t = full(String(c.l.Target||"")); if(!t) return;
     const a = XLSX.utils.decode_cell(k), row = aoa[a.r-rg.s.r]; if(!row) return; const i = a.c-rg.s.c, cur = String(row[i]==null?"":row[i]); if(!/https?:\/\//i.test(cur)) row[i] = (cur ? cur+" " : "") + t; }); }catch(e){ /* an empty sheet has no range */ }
-  return aoa; }
+  keepFills(ws, aoa); return aoa; }
 const rowKey = r => (r||[]).map(c=>String(c==null?"":c).replace(/https?:\/\/\S+/g,"").trim()).filter(Boolean).join("|");
 // like: the header row of the tab the person meant, used to find that tab in a workbook with several.
 function bytesToAoa(bytes, like, base){ if(!window.XLSX) return textToAoa(new TextDecoder().decode(bytes));
-  const wb = XLSX.read(bytes,{type:"array"}), all = wb.SheetNames.map(n=>wsAoa(wb.Sheets[n], base));
+  const wb = XLSX.read(bytes,{type:"array",cellStyles:true}), all = wb.SheetNames.map(n=>wsAoa(wb.Sheets[n], base));
   return like ? all.find(a => a.slice(0,12).some(r => rowKey(r) === like)) || [] : all[0] || []; }
 // Reads files out of a zip with the browser's own decompressor. Word and PowerPoint files are zips.
 async function unzip(bytes, want){ const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {}; let e = bytes.length - 22;

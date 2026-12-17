@@ -578,5 +578,5 @@
   window.addEventListener("hashchange", () => { if (/^#(today|board|billing)/.test(location.hash)) sync().then(() => { if (S.user) render(); }); });
 
   window.opsBadge = () => { try { return models().filter((m) => m.setUp).flatMap((m) => m.actions).filter((a) => a.level === "critical").length; } catch (e) { return 0; } };
-  window.PerformIQOps = { model, models, scopes, sync, readScope, momOf, targetsOf, mine, addOp, saveOp, logEvent, siteFor, momBook, kpiShow, KPI_NAME };
+  window.PerformIQOps = { model, models, scopes, sync, readScope, momOf, targetsOf, mine, addOp, saveOp, logEvent, siteFor, momBook, kpiShow, KPI_NAME, askAnswer, ASK };
 })();
