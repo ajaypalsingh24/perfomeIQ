@@ -712,3 +712,7 @@ table.svc input[type=checkbox]{width:18px;height:18px}
 @media (max-width:640px){.pdim summary{grid-template-columns:1fr 60px 36px}.deptrow{grid-template-columns:1fr 1fr 32px}.pbar select,.pfilters select{min-width:0;width:100%}.pbar label,.pfilters label{flex:1 1 140px}}
 @media print{.pactions,.ptabs,.pbar,.pfilters{display:none!important}.pdim{break-inside:avoid}}
 .g4.p6{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+/* ---------- Leadership ---------- */
+.lbar{display:inline-block;width:90px;vertical-align:middle}
+.tile .n small{font-size:.55em;color:var(--muted);font-weight:600;margin-left:2px}
+.ptabs .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--accent,#cc0000);color:#fff;font-size:11px;line-height:18px;margin-left:4px}

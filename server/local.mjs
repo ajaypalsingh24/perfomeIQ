@@ -17,7 +17,8 @@ import { notify } from "../supabase/functions/_shared/notify.js";
 import { sendReport } from "../supabase/functions/_shared/mail.js";
 import { designCheck } from "../supabase/functions/_shared/design.js";
 import "../public/people-core.js";
-const PC = globalThis.PeopleCore;
+import "../public/lead-core.js";
+const PC = globalThis.PeopleCore, LC = globalThis.LeadCore;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "public");
@@ -238,11 +239,23 @@ async function api(req, res, url) {
       return send(res, 405, { error: "Method not allowed" });
     }
     // People and performance records: the same access rules as supabase/migrations/2026-12-17-people.sql.
-    if (table === "people" || table === "perf_entries" || table === "perf_settings") {
+    if (table === "people" || table === "perf_entries" || table === "perf_settings" || table === "lead_entries") {
       db.people = db.people || []; db.perf_entries = db.perf_entries || []; db.perf_settings = db.perf_settings || [];
       const today = now().slice(0, 10);
       const me = db.people.find((p) => p.email === String(user.email || "").toLowerCase() && PC.current(p, today) && (!p.user_id || p.user_id === user.id)) || null, ac = PC.access(me, db.people, today);
       if (me && !me.user_id) { me.user_id = user.id; save(); }   // the first sign-in claims the record, as garud_claim() does
+      if (table === "lead_entries") {
+        db.lead_entries = db.lead_entries || []; const la = LC.access(me, db.people, today);
+        if (req.method === "GET") return send(res, 200, db.lead_entries.filter((e) => la.sees(e, db.lead_entries)));
+        if (req.method === "POST" && !parts[3]) { const b = pick(await readBody(req), ["kind", "quarter", "plan_id", "leader_id", "person_id", "data"]);
+          if (!/^\d{4}-Q[1-4]$/.test(String(b.quarter || "")) || !db.people.some((p) => p.id === b.person_id)) return send(res, 400, { error: "Unknown quarter or person." });
+          const id = uid(); let row;
+          try { row = la.stamp(Object.assign({ id, plan_id: b.kind === "plan" ? id : b.plan_id, data: b.data && typeof b.data === "object" ? b.data : {} }, b, { id, plan_id: b.kind === "plan" ? id : b.plan_id }), db.lead_entries); }
+          catch (e) { return send(res, 400, { error: e.message }); }
+          if (!la.canAdd(row)) return send(res, 403, { error: "You cannot add this record." });
+          Object.assign(row, { author_id: me.id, author_name: me.name, created_at: now() }); db.lead_entries.push(row); save(); return send(res, 200, row); }
+        return send(res, 405, { error: "Leadership records are permanent." });
+      }
       if (table === "perf_settings") {
         if (req.method === "GET") return send(res, 200, db.perf_settings);
         if (req.method === "PUT") { if (!ac.canEditSettings) return send(res, 403, { error: "Only HR can change performance settings." });

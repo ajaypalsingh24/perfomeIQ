@@ -54,7 +54,8 @@
     // Only what this person may see goes into the score, so everyone who can see a score sees the same number.
     const ac = AC();
     return { today: today(), people: (S.people || []).filter((p) => ac.seesPerson(p)), items, runs, sev: sevOf, checkName: (c) => ckName(c), clients, recoveries, opps, invoices,
-      entries: (S.perf || []).filter((e) => ac.seesEntry(e)), settings: S.perfSettings };
+      entries: (S.perf || []).filter((e) => ac.seesEntry(e)), settings: S.perfSettings,
+      leadFinals: (S.lead || []).filter((e) => e.kind === "final").map((e) => ({ person_id: e.person_id, quarter: e.quarter, data: e.data, created_at: e.created_at })) };
   }
 
   /* ---------- small parts ---------- */
@@ -198,6 +199,7 @@
     <div class="card"><div class="row"><h2>Trend</h2><span class="small muted">${esc(PC.periodName(per[0]))} to ${esc(PC.periodName(L))}</span></div>
       ${chart([{ name: "Overall", color: COLORS[0], vals: tr.map((x) => x && x.score) }].concat(["quality", "delivery", "business"].map((k, i) => ({ name: PC.DIM_NAME[k], color: COLORS[i + 1], vals: tr.map((x) => x && (x.dims.find((d) => d.key === k) || {}).score) }))), per.map(PC.periodName))}
       ${improvementNote(p, entries, ctx)}</div>
+    ${window.GarudLead ? GarudLead.peopleCard(p) : ""}
     ${lateFiles.length ? `<div class="card noprint"><h2>Late files</h2><p class="small muted">If someone else held a file up (the client, a brief, another team), leave it out of the score. The reason is kept.</p>
       <ul class="plist">${lateFiles.map((f) => `<li><b>${esc(f.it.client)}: ${esc(f.it.name)}</b> <span class="small muted">due ${esc(PC.fmtDay(f.it.due))}${f.submitted ? `, handed in ${esc(PC.fmtDay(f.submitted))}` : ", not handed in"}</span> <button type="button" class="link" data-act="ppExclude" data-id="${esc(f.it.id)}" data-name="${esc(f.it.client + ": " + f.it.name)}">Held up by someone else</button></li>`).join("")}</ul></div>` : ""}
     <div class="card"><div class="row"><h2>Feedback and review history</h2><span class="small muted">records are permanent; a correction is a new record</span></div>${historyHtml(p, entries, ac)}</div>`;

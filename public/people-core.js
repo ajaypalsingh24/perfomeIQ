@@ -289,6 +289,12 @@
     if (makes) { qualitySignals(p, files, s).forEach((x) => add("quality", x)); deliverySignals(p, files, s).forEach((x) => add("delivery", x)); add("ownership", finishSignal(files, s)); }
     if (p.track === "execution") add("impact", cleanSentSignal(files, s, "Own files that reached the client clean", "they made"));
     add("ownership", actionSignal(p, ctx, w, s));
+    // Leadership: the quarterly plan score, once HR has approved it, for each quarter inside this period.
+    { const byQ = new Map(); (ctx.leadFinals || []).filter((f) => f.person_id === p.id && f.data && f.data.official && Number.isFinite(Number(f.data.score)) && f.quarter && inside(f.quarter, w))
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).forEach((f) => byQ.set(f.quarter, f));
+      const fs = [...byQ.values()];
+      if (fs.length) add("ownership", sig("quarterGoals", "Quarterly plan score (approved by HR)", fs.reduce((a, f) => a + Number(f.data.score), 0) / fs.length,
+        fs.map((f) => `${f.quarter.slice(-2)} ${f.quarter.slice(0, 4)}: ${Math.round(Number(f.data.score))}`).join(", ") + ", from Leadership.", fs.map((f) => ({ text: `${f.quarter}: ${Math.round(Number(f.data.score))} (approved ${fmtDay(f.created_at)})`, to: "lead" })), "manager")); }
     let clients = 0;
     if (p.track === "am") { const a = amSignals(p, ctx, w, s, excluded); clients = a.clients; Object.entries(a.sig).forEach(([k, xs]) => xs.forEach((x) => add(k, x))); }
     else { const up = upsellOf(p, ctx, w, false); if (up.won.length) add("business", sig("upsellRaised", "Upsells they raised that were won", 100, `${up.won.length} opportunit${up.won.length === 1 ? "y" : "ies"} they raised became new business.`, up.won.map(oppEv))); }

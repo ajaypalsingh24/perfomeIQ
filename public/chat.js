@@ -31,6 +31,10 @@
       a: "On <b>SEO pulse</b>, open the client card and edit the targets for overall, branded and non-branded clicks, impressions, CTR and position. Misses show on the card and lower the health score." },
     { q: "How do I download the GSC audit or the performance report?", k: "audit gsc audit report performance report pdf excel download mom month", to: "pulse",
       a: "On <b>SEO pulse</b>, open the client card. <b>Run GSC audit</b> builds the audit; the Performance report and the month-on-month pull are on the same card. Each downloads as a PDF with charts or as Excel." },
+    { q: "How does the quarterly leadership plan work?", k: "quarterly plan leadership goals okr targets leader team plan approve quarter monthly report", to: "lead",
+      a: "On <b>Leadership</b>, each team leader writes a quarterly plan before the quarter starts: department, team and individual goals, each with an owner, a target or KPI, a deadline and an outcome. Their manager approves it, and the approved plan is kept for comparison; a later change needs a reason and an approval. Each month the leader writes a progress report and team members update their own goals." },
+    { q: "What does the AI evaluation agent do?", k: "ai evaluation agent questions leader monthly review evaluate check claims", to: "lead",
+      a: "After each monthly report, GARUD compares the report with the approved plan and with its own records (QC results, files handed in, upsells, client health). It asks the owner of each goal about gaps, such as a claim that differs from the records or a goal behind schedule, collects their answers and writes a summary. Scores are recommendations: a manager approves the final score and HR makes it official." },
     { q: "How is an employee's performance score made?", k: "employee performance score appraisal staff people team member rating how calculated hr", to: "people",
       a: "On <b>People performance</b>, each person gets a score out of 100 from six parts: quality, timelines, ownership, client impact, business contribution, and collaboration and learning. GARUD reads its own records (QC results, deadlines, revisions, recovery actions, upsells, billing), and the manager's rating fills what records cannot show. Each role has its own measures and weights, set by HR. Every number links to its records. Doing more files earns nothing by itself." },
     { q: "Who can see my performance and feedback?", k: "who can see privacy confidential my performance feedback hr manager employee access", to: "people",
@@ -67,6 +71,7 @@
     history: ["How do I import a scope of work?", "How do I add a client email or call note?", "How do I connect Search Console?", "How is the health score worked out?"],
     risk: ["Which clients are at risk?", "How is the health score worked out?", "How do I create a recovery plan?", "What is overdue?"],
     upsell: ["Where can we upsell?", "How does Upsell Intelligence find opportunities?", "How do I set the rate card?", "Which clients are at risk?"],
+    lead: ["How does the quarterly leadership plan work?", "What does the AI evaluation agent do?", "Who can see my performance and feedback?"],
     people: ["How is an employee's performance score made?", "Who can see my performance and feedback?", "What happens when a score is below 50?", "Does GARUD send anything to clients by itself?"],
     rates: ["How do I set the rate card?", "How does Upsell Intelligence find opportunities?", "Where can we upsell?", "What is the Command Centre?"],
   };

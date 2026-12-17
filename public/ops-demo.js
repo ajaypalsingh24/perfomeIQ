@@ -89,7 +89,7 @@
         { id: "a2", text: "Refresh /blog/cloud-migration-guide and /services/managed-it", owner: "Priya Nair", due: fwd(5), done: false },
         { id: "a3", text: "Check indexing and canonicals on the pages that lost clicks", owner: "Rohan Mehta", due: ago(1), done: false }] });
     db.process_status = [];
-    Object.assign(db, peopleSeed(uid, T));
+    Object.assign(db, peopleSeed(uid, T)); db.lead_entries = leadSeed(T);
     return db;
     // A GSC audit for Global Tech, from a fictional 16 months of Search Console.
     function auditSample(site) {
@@ -199,5 +199,54 @@
     for (let k = 1; k <= 3; k++) CL.forEach((c, i) => invoices.push({ client: c, line: "SEO retainer", period: md(k, 1).slice(0, 7), ready_at: md(k, 1), raised_at: md(k, c === "XYZ Solutions" && k === 2 ? 7 : 2), stage: "raised" }));
     return { items, runs, opps, recoveries, invoices };
   }
-  root.OpsDemo = { seed, peopleSeed, peopleHistory };
+  // Leadership in the preview: this quarter's plans for Meera (department) and Rohan (team), two monthly reports each,
+  // the questions GARUD asked after month 2, a few answers, and one goal change waiting for approval.
+  function leadSeed(T) {
+    const y = +T.slice(0, 4), qn = Math.ceil(+T.slice(5, 7) / 3), q = `${y}-Q${qn}`, m0 = (qn - 1) * 3 + 1;
+    const day = (mo, d, h) => new Date(Date.UTC(y, m0 - 1 + mo, d, h || 9, 30)).toISOString(), end = new Date(Date.UTC(y, m0 + 2, 0)).toISOString().slice(0, 10);
+    const mid = new Date(Date.UTC(y, m0, 15)).toISOString().slice(0, 10);
+    let n = 0; const out = [], NAME = Object.fromEntries(TEAM.map((t) => [t[0], t[1]]));
+    const E = (kind, plan, leader, person, by, at, data) => { const id = kind === "plan" ? "lp-" + leader : "le" + (++n); out.push({ id, kind, quarter: q, plan_id: kind === "plan" ? id : plan, leader_id: pid(leader), person_id: pid(person), data, author_id: pid(by), author_name: NAME[by], created_at: at }); return id; };
+    const G = (plan, leader, key, owner, level, category, title, extra) => E("goal", plan, leader, owner, leader, day(-1, 20, 10), Object.assign({ key, level, category, title, owner_id: pid(owner), deadline: end, metric: "none" }, extra));
+    // Meera's department plan, approved by HR before the quarter.
+    const pm = E("plan", null, "meera", "meera", "meera", day(-1, 18), { title: `${q.slice(-2)} ${y} plan: SEO department` });
+    G(pm, "meera", "m-rev", "meera", "org", "revenue", "Grow monthly retainers by ₹1,00,000", { target: 100000, unit: "₹ a month", metric: "upsell", kpi: "New monthly revenue won", outcome: "Two clients take a second service." });
+    G(pm, "meera", "m-ai", "meera", "team", "ai", "Automate 3 monthly client reports", { target: 3, unit: "reports", kpi: "Reports built by GARUD with no manual export", outcome: "Ten hours a month back for the SEO leads." });
+    G(pm, "meera", "m-abc", "rohan", "individual", "client", "Bring ABC Technologies back to Healthy", { target: 85, unit: "health score", metric: "health", client: "ABC Technologies", kpi: "Client health score" });
+    G(pm, "meera", "m-kab", "kabir", "individual", "revenue", "Win one upsell worth ₹20,000 a month", { target: 20000, unit: "₹ a month", metric: "upsell", kpi: "Upsell value won" });
+    G(pm, "meera", "m-dev", "dev", "individual", "individual", "First-time QC pass of 70% on guest posts", { target: 70, unit: "%", metric: "first_pass", kpi: "First-time QC pass", deadline: mid });
+    G(pm, "meera", "m-lead", "meera", "team", "leader", "Monthly 1:1 with every direct report", { target: 9, unit: "meetings", kpi: "1:1s held" });
+    const sm = E("submit", pm, "meera", "meera", "meera", day(-1, 21), { goals: 6 }); E("approve", pm, "meera", "meera", "hr", day(-1, 24), { goals: 6, submit_id: sm });
+    // Rohan's team plan, approved by Meera before the quarter.
+    const pr = E("plan", null, "rohan", "rohan", "rohan", day(-1, 19), { title: `${q.slice(-2)} ${y} plan: Accounts and content` });
+    G(pr, "rohan", "r-rev", "rohan", "team", "process", "Cut revisions to one round per file", { target: 85, unit: "%", kpi: "Files that pass QC in one round" });
+    G(pr, "rohan", "r-pri", "priya", "individual", "individual", "Hand in 30 blogs", { target: 30, unit: "blogs", metric: "files", kpi: "Blogs handed in" });
+    G(pr, "rohan", "r-pri2", "priya", "individual", "learning", "Finish the schema markup course", { kpi: "Course certificate", outcome: "Priya reviews schema on the team's blogs." });
+    G(pr, "rohan", "r-san", "sana", "individual", "individual", "First-time QC pass of 90%", { target: 90, unit: "%", metric: "first_pass", kpi: "First-time QC pass" });
+    G(pr, "rohan", "r-isha", "isha", "individual", "learning", "Onboarding: hand in 5 blogs", { target: 5, unit: "blogs", metric: "files", kpi: "Blogs handed in" });
+    G(pr, "rohan", "r-coach", "rohan", "team", "leader", "Coach Sana back to on-time delivery", { kpi: "Sana's files on time", outcome: "Sana is back above 80% on time." });
+    const sr = E("submit", pr, "rohan", "rohan", "rohan", day(-1, 22), { goals: 6 }); E("approve", pr, "rohan", "rohan", "meera", day(-1, 26), { goals: 6, submit_id: sr });
+    // Month 1 and 2 reports, each in the first days of the next month.
+    E("report", pm, "meera", "meera", "meera", day(1, 3), { month: 1, goals: { "m-ai": { status: "in_progress", actual: 1, note: "SEO pulse report automated" }, "m-rev": { status: "in_progress", actual: 25000 }, "m-lead": { status: "in_progress", actual: 3 } },
+      achieved: "First report automated. ABC Technologies content upsell won.", pending: "Two report automations, Kabir's upsell.", ai: "SEO pulse report now built by GARUD.", next: "Automate the GSC audit report." });
+    E("report", pm, "meera", "meera", "meera", day(2, 4), { month: 2, goals: { "m-ai": { status: "in_progress", actual: 1, note: "Second report waiting on Search Console access for two clients" }, "m-rev": { status: "in_progress", actual: 75000 }, "m-lead": { status: "in_progress", actual: 6 }, "m-dev": { status: "blocked", note: "Briefs changed late" } },
+      achieved: "Global Tech technical audit won; Guest posts for XYZ won.", pending: "Two report automations.", blockers: "Search Console access for two clients.", delays: "Client access approvals took three weeks.", team: "Kabir closed his first upsell. Dev is behind on guest post quality.", next: "Finish the audit report automation; weekly reviews with Dev." });
+    E("report", pr, "rohan", "rohan", "rohan", day(1, 5), { month: 1, goals: { "r-rev": { status: "in_progress", actual: 70 }, "r-coach": { status: "in_progress", note: "Weekly check-ins started" } }, achieved: "Brief template in use.", next: "Pair Sana with Priya for two weeks." });
+    E("report", pr, "rohan", "rohan", "rohan", day(2, 9), { month: 2, goals: { "r-rev": { status: "in_progress", actual: 74 }, "r-coach": { status: "in_progress" }, "r-san": { status: "in_progress", actual: 85 } },
+      achieved: "ABC recovery plan done; ABC calendar agreed.", pending: "Revisions target, Sana's deadlines.", team: "Priya is ahead of plan. Sana's quality slipped in November.", blockers: "Two writers on leave in November.", next: "Daily stand-up for ABC blogs." });
+    E("progress", pr, "rohan", "priya", "priya", day(2, 1), { month: 2, goals: { "r-pri": { status: "in_progress", actual: 22, note: "Ahead of plan" }, "r-pri2": { status: "done", note: "Certificate received", evidence: "https://example.com/certificate" } } });
+    // A change waiting for Meera: Isha joined late in the quarter.
+    E("change", pr, "rohan", "rohan", "rohan", day(2, 10), { key: "r-isha", goal: { target: 3, title: "Onboarding: hand in 3 blogs" }, reason: "Isha joined in the last month of the quarter, so five blogs is not possible." });
+    // Questions GARUD asked after month 2, and the answers so far.
+    const q1 = E("question", pr, "rohan", "sana", "rohan", day(2, 9, 11), { goal: "r-san", goalTitle: "First-time QC pass of 90%", type: "mismatch", month: 2, text: "The report says 85% for “First-time QC pass of 90%”, but GARUD's records show a lower pass rate. Which is right, and what is the evidence?", why: "From GARUD Shield runs this quarter." });
+    E("question", pr, "rohan", "rohan", "rohan", day(2, 9, 11), { goal: "r-rev", goalTitle: "Cut revisions to one round per file", type: "behind", month: 2, text: "What progress has been made on “Cut revisions to one round per file”, what is slowing it down, and what is the revised completion timeline?", why: "74% by month 2 against a target of 85%." });
+    E("answer", pr, "rohan", "sana", "sana", day(2, 10, 15), { question_id: q1, text: "The 85% was for the files I handed in on time. Two late files from November had several revisions; I am redoing them this week." });
+    E("question", pm, "meera", "dev", "meera", day(2, 4, 12), { goal: "m-dev", goalTitle: "First-time QC pass of 70% on guest posts", type: "late", month: 2, text: "“First-time QC pass of 70% on guest posts” was due mid-quarter and is not complete. What happened, and what is the new completion date?", why: "Deadline passed; pass rate well below 70%." });
+    E("question", pm, "meera", "meera", "meera", day(2, 4, 12), { goal: "m-ai", goalTitle: "Automate 3 monthly client reports", type: "behind", month: 2, text: "Only 1 of 3 report automations is done by month 2. What is blocking the other two, and what is the revised date?", why: "1 of 3 by month 2; about 2 were expected." });
+    E("evaluation", pm, "meera", "dev", "meera", day(2, 4, 12), { month: 2, score: 44, summary: "Dev Malhotra, month 2: guest post quality is well below the 70% first-time pass goal, and the deadline has passed. His self-assessment says briefs changed late; one file was left out of his score for that reason.", strengths: ["Closed the ABC backlink gap list"], gaps: ["First-time QC pass on guest posts"], rules: true });
+    E("evaluation", pr, "rohan", "priya", "rohan", day(2, 9, 12), { month: 2, score: 90, summary: "Priya Nair, month 2: ahead of plan on blogs and finished the schema course; her first-time QC pass stays high.", strengths: ["Blogs ahead of plan", "Schema course done"], gaps: [], rules: true });
+    E("evaluation", pm, "meera", "rohan", "meera", day(2, 4, 13), { month: 2, score: 72, summary: "Rohan Mehta, month 2: ABC's recovery plan is resolved but ABC is not yet Healthy; revisions are improving (74% against 85%).", strengths: ["ABC recovery plan resolved"], gaps: ["ABC health still below 85", "Revisions target"], rules: true });
+    return out;
+  }
+  root.OpsDemo = { seed, peopleSeed, peopleHistory, leadSeed };
 })(typeof window !== "undefined" ? window : globalThis);
