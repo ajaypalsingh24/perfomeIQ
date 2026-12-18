@@ -342,8 +342,8 @@
     const clash = []; const byName = new Map(); ppl.filter((p) => p.active !== false).forEach((p) => [p.name].concat(p.aliases || []).forEach((n) => { const k = PC.norm(n); if (!k) return; const was = byName.get(k); if (was && was.id !== p.id) clash.push(`“${n}” is used for both ${was.name} and ${p.name}`); else byName.set(k, p); }));
     const e = S.pEdit;
     return `${clash.length ? `<div class="alertbox warn"><b>Fix these names</b><span class="small">${clash.map(esc).join("<br>")}. Each name should belong to one person, or the same work is counted for both.</span></div>` : ""}
-    <div class="card"><div class="row"><h2>Employees</h2><button type="button" class="primary" data-act="ppNew">Add an employee</button></div>
-      ${e && !e.id ? editHtml(e) : ""}
+    <div class="card"><div class="row"><h2>Employees</h2><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="primary" data-act="ppNew">Add an employee</button><label class="btn-like">Import the team from Excel<input type="file" id="ppImportFile" accept=".xlsx,.xls,.csv" hidden></label><button type="button" class="link" data-act="ppTemplate">Download the Excel template</button></div></div>
+      ${S.pImport ? teamImportHtml() : ""}${e && !e.id ? editHtml(e) : ""}
       <div class="scroll"><table class="ptable"><thead><tr><th>Name</th><th>Email</th><th>Department, designation</th><th>Role</th><th>Reports to</th><th>Access</th><th>Dates</th><th></th></tr></thead><tbody>
       ${ppl.map((p) => `<tr class="${p.active === false ? "muted" : ""}"><td><a href="#people?${esc(p.id)}"><b>${esc(p.name)}</b></a>${(p.aliases || []).length ? `<br><span class="small muted">also: ${esc(p.aliases.join(", "))}</span>` : ""}</td><td class="small">${esc(p.email)}</td>
         <td class="small">${esc([p.department, p.designation].filter(Boolean).join(", ") || "—")}</td><td class="small">${esc(PC.TRACKS[p.track] || p.track)}</td><td class="small">${esc(nameOf(p.manager_id) || "—")}</td>
@@ -382,6 +382,42 @@
     if (e.id) { const res = await api.update("people", e.id, o); if (Array.isArray(res) && !res.length) throw new Error("the change was not allowed."); const p = S.people.find((x) => x.id === e.id); Object.assign(p, o); }
     else { const row = await api.insert("people", o); S.people.push(Object.assign({ id: row && row.id }, o, row || {})); }
     S.pEdit = null; toast(`${o.name} saved.`);
+  }
+  /* ---------- the team from Excel (HR) ---------- */
+  function teamTemplateXlsx() {
+    if (!window.XLSX) { toast("Excel is still loading. Try again in a moment."); return; }
+    const t = SheetImport.teamTemplate({ TRACKS: PC.TRACKS }), wb = XLSX.utils.book_new();
+    const sh = (aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = w.map((x) => ({ wch: x })); return ws; };
+    XLSX.utils.book_append_sheet(wb, sh(t.team, [22, 30, 16, 20, 24, 22, 14, 12]), "Team");
+    XLSX.utils.book_append_sheet(wb, sh(t.help, [16, 100]), "How to fill");
+    XLSX.writeFile(wb, "GARUD team template.xlsx");
+  }
+  async function readTeamFile(file) {
+    if (!window.XLSX) throw new Error("Excel is still loading.");
+    if (file.size > 5e6) throw new Error("the file is over 5 MB.");
+    const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true }); let best = null;
+    for (const n of wb.SheetNames) { const r = SheetImport.teamFromSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }), { people: S.people || [], TRACKS: PC.TRACKS });
+      if (!best || r.people.length > best.people.length) best = Object.assign(r, { sheet: n }); if (r.people.length) break; }
+    S.pImport = Object.assign(best || { people: [], problems: [{ row: 1, text: "The file has no sheets." }], skipped: 0 }, { file: file.name }); S.pEdit = null; render();
+  }
+  function teamImportHtml() {
+    const im = S.pImport, n = im.people.length, ACC = { employee: "Employee", manager: "Manager", leadership: "Leadership" };
+    return `<div class="recform pform"><h3>From ${esc(im.file)}${im.sheet ? ", sheet " + esc(im.sheet) : ""}</h3>
+      <p class="small muted">Check the list. Nothing is added until you press the button. ${im.skipped ? `${im.skipped} ${im.skipped === 1 ? "person is" : "people are"} already in GARUD and ${im.skipped === 1 ? "was" : "were"} skipped, not changed.` : ""} Each person signs up with the email shown to see their own records.</p>
+      ${n ? `<div class="scroll"><table class="ptable"><thead><tr><th>Row</th><th>Name</th><th>Email</th><th>Department, designation</th><th>Role</th><th>Reports to</th><th>Access</th></tr></thead><tbody>${im.people.map((x) => `<tr><td class="small muted">${x.row}</td><td><b>${esc(x.name)}</b></td><td class="small">${esc(x.email)}</td>
+        <td class="small">${esc([x.department, x.designation].filter(Boolean).join(", ") || "—")}</td><td class="small">${esc(PC.TRACKS[x.track])}</td><td class="small">${esc(x.managerName || "—")}</td><td class="small">${esc(ACC[x.access])}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${im.problems.length ? `<div class="alertbox warn"><b>${im.problems.length} row${im.problems.length === 1 ? "" : "s"} not added</b><span class="small">${im.problems.slice(0, 30).map((p) => `Row ${p.row}: ${esc(p.text)}`).join("<br>")}${im.problems.length > 30 ? "<br>…" : ""}</span></div>` : ""}
+      <div class="row" style="justify-content:flex-start;gap:8px">${n ? `<button type="button" class="primary" data-act="ppImportGo">Add ${n} ${n === 1 ? "person" : "people"}</button>` : ""}<button type="button" data-act="ppImportCancel">${n ? "Cancel" : "Close"}</button></div></div>`;
+  }
+  async function teamImportGo() {
+    const im = S.pImport; if (!im || !im.people.length) return; const ids = {}; let done = 0;
+    try { for (const x of im.people) {
+      if ((S.people || []).some((p) => p.email === x.email)) continue;
+      const manager_id = x.manager ? (String(x.manager).startsWith("new:") ? ids[x.manager] || null : x.manager) : null;
+      const o = { name: x.name, email: x.email, department: x.department, designation: x.designation, track: x.track, manager_id, access: x.access, joined_on: x.joined_on || null, left_on: null, leave: [], aliases: [], active: true, updated_by: S.user.name };
+      const row = await api.insert("people", o); const p = Object.assign({ id: row && row.id }, o, row || {}); S.people.push(p); ids["new:" + x.email] = p.id; done++; } }
+    catch (e) { S.pImport = null; throw new Error(`${done} of ${im.people.length} were added, then: ${e.message}`); }
+    S.pImport = null; toast(`${done} ${done === 1 ? "person" : "people"} added to the team.`);
   }
   function wouldLoop(id, mgr) { if (!id) return false; let cur = mgr, n = 0; while (cur && n++ < 50) { if (cur === id) return true; cur = ((S.people || []).find((p) => p.id === cur) || {}).manager_id; } return false; }
 
@@ -439,6 +475,9 @@
     if (a === "ppPrint") { window.print(); return; }
     if (a === "ppCsv") { csv(); return; }
     if (a === "ppNew") { S.pEdit = { track: "execution", access: "employee" }; render(); return; }
+    if (a === "ppTemplate") { teamTemplateXlsx(); return; }
+    if (a === "ppImportCancel") { S.pImport = null; render(); return; }
+    if (a === "ppImportGo") { if (S.pBusy) return; S.pBusy = true; b.disabled = true; guard(async () => { try { await teamImportGo(); } finally { S.pBusy = false; } }); return; }
     if (a === "ppEdit") { S.pEdit = JSON.parse(JSON.stringify((S.people || []).find((p) => p.id === id) || {})); render(); return; }
     if (a === "ppCancelPerson") { S.pEdit = null; render(); return; }
     if (a === "ppSavePerson") { b.disabled = true; return guard(savePerson); }
@@ -455,6 +494,7 @@
       await api.upsert("perf_settings", { id: "org", data: d, updated_by: S.user.name, updated_at: new Date().toISOString() }); S.perfSettings = d; S.pSet = null; toast("Settings saved. Every score now uses them."); });
   });
   document.addEventListener("change", (ev) => {
+    if (ev.target.id === "ppImportFile" && ev.target.files && ev.target.files[0]) { const fl = ev.target.files[0]; ev.target.value = ""; readTeamFile(fl).catch((e) => toast("Could not read the file: " + e.message)); return; }
     const t = ev.target, m = { ppKind: "kind", ppLabel: "label", ppDept: "dept", ppDesig: "desig", ppMgr: "mgr", ppClient: "client", ppWho: "who", ppTrack: "track", ppRk: "rk" }[t.id];
     if (m) { S.pp[m] = t.value; if (m === "kind") S.pp.label = ""; renderSoon(); return; }
     if (t.id === "ppViewAs") { S.viewAs = t.value; S.pp.tab = "dash"; S.pForm = null; if (/^#people\?/.test(location.hash)) location.hash = "#people"; renderSoon(); return; }

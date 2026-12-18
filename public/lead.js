@@ -124,7 +124,8 @@
     const prev = plansOf(LC.prevQuarter(q)).filter((p) => p.leader_id === m.id).at(-1);
     return `<div class="card"><h2>No plan for ${esc(LC.quarterName(q))} yet</h2><p>Write the quarter's goals for yourself, your team and each team member. Every goal has an owner, a target or KPI, a deadline and an expected outcome. Your manager approves the plan before the quarter starts.</p>
       ${LC.monthIndex(q, today()) >= 1 ? `<p class="small">${pill("Late", "warn")} This quarter has started. You can still write the plan; it will be marked as approved late.</p>` : ""}
-      <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="ldNewPlan">Start the ${esc(LC.quarterName(q))} plan</button>${prev ? `<button type="button" data-act="ldCopyPlan" data-id="${esc(prev.id)}">Start from ${esc(LC.quarterName(LC.prevQuarter(q)))}'s goals</button>` : ""}</div></div>`;
+      ${S.lImport && !S.lImport.plan && S.lImport.quarter === q ? importHtml() : ""}
+      <div class="row" style="justify-content:flex-start;gap:8px"><button type="button" class="primary" data-act="ldNewPlan">Start the ${esc(LC.quarterName(q))} plan</button>${importButtons("", "Start from an Excel file")}${prev ? `<button type="button" data-act="ldCopyPlan" data-id="${esc(prev.id)}">Start from ${esc(LC.quarterName(LC.prevQuarter(q)))}'s goals</button>` : ""}</div></div>`;
   }
 
   /* ---------- one plan ---------- */
@@ -140,14 +141,14 @@
       <div class="stack" style="gap:4px"><h2 style="margin:0">${esc(st.title)} ${pill(...STATUS_PILL[st.status])}${st.approvedLate ? " " + pill("approved after the quarter started", "warn") : ""}</h2>
         <span class="small muted">${esc(LC.quarterName(q))} · leader <b>${esc(leader.name || "")}</b>${leader.department ? " · " + esc(leader.department) : ""} · ${st.goals.length} goals${st.approvedAt ? ` · approved by ${esc(st.approvedBy)} on ${esc(LC.fmtDay(st.approvedAt))}` : st.submittedAt ? ` · submitted ${esc(LC.fmtDay(st.submittedAt))}` : ""}</span></div>
       <div class="row noprint" style="gap:8px;flex-wrap:wrap">${embedded ? "" : `<a href="#lead" class="small">Back to Leadership</a>`}
-        ${editable ? `<button type="button" data-act="ldGoalForm" data-id="${esc(st.id)}">Add a goal</button>${st.status === "draft" && st.goals.length ? `<button type="button" class="primary" data-act="ldSubmit" data-id="${esc(st.id)}">Submit for approval</button>` : ""}` : ""}
+        ${editable ? `<button type="button" data-act="ldGoalForm" data-id="${esc(st.id)}">Add a goal</button>${importButtons(st.id)}${st.status === "draft" && st.goals.length ? `<button type="button" class="primary" data-act="ldSubmit" data-id="${esc(st.id)}">Submit for approval</button>` : ""}` : ""}
         ${canApprove && st.status === "submitted" ? `<button type="button" class="primary" data-act="ldApprove" data-id="${esc(st.id)}">Approve the plan</button><button type="button" data-act="ldReturn" data-id="${esc(st.id)}">Send back with a note</button>` : ""}
         ${isLeader && st.status === "approved" && nextReport ? `<button type="button" class="primary" data-act="ldReportForm" data-id="${esc(st.id)}" data-m="${nextReport}">Write the month ${nextReport} report</button>` : ""}
         ${isLeader && st.status === "approved" && st.goals.length ? `<button type="button" data-act="ldChangeForm" data-id="${esc(st.id)}">Request a goal change</button>` : ""}
         ${st.status === "approved" && Object.keys(st.reports).length && (isLeader || canApprove) ? `<button type="button" data-act="ldEval" data-id="${esc(st.id)}" title="Compares the report and GARUD's records with the plan, asks about the gaps and writes a summary for each person you may evaluate.">Run the AI evaluation</button>` : ""}</div></div>
       ${st.returnedNote ? `<div class="alertbox warn"><b>Sent back by ${esc(st.returnedBy)}</b><span class="small">${esc(st.returnedNote)}</span></div>` : ""}
       ${st.status === "draft" && isLeader && !st.goals.length ? `<p class="small muted">Add goals at three levels: organisation or department, team, and each team member. Include your own goals as leader.</p>` : ""}
-      ${f && (f.kind === "goal" || f.kind === "change" || f.kind === "report") ? formHtml(st, f) : ""}</div>
+      ${f && (f.kind === "goal" || f.kind === "change" || f.kind === "report") ? formHtml(st, f) : ""}${S.lImport && S.lImport.plan === st.id ? importHtml() : ""}</div>
     ${st.pendingChanges.length ? `<div class="card"><h2>Goal changes waiting for approval</h2><ul class="plist">${st.pendingChanges.map((ch) => { const g = st.goals.find((x) => x.key === ch.key) || {};
       return `<li><b>${esc(g.title || ch.key)}</b>: ${ch.remove ? "remove this goal" : esc(Object.entries(ch.goal || {}).map(([k, v]) => `new ${({ title: "wording", target: "target", deadline: "deadline" })[k] || k}: ${k === "deadline" ? LC.fmtDay(v) : v}`).join("; "))}. <span class="small">Reason: ${esc(ch.reason || "")}</span> <span class="small muted">${esc(ch.by)}, ${esc(when(ch.at))}</span>
         ${canApprove ? `<button type="button" class="link" data-act="ldChangeOk" data-id="${esc(ch.id)}" data-plan="${esc(st.id)}">Approve</button><button type="button" class="link" data-act="ldChangeNo" data-id="${esc(ch.id)}" data-plan="${esc(st.id)}">Reject</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
@@ -242,6 +243,55 @@
     if (f.kind === "final") return `<div class="recform pform"><p class="small muted">GARUD recommends ${esc(String(f.suggested ?? "—"))}.${f.manager != null ? ` The manager approved ${esc(String(f.manager))}.` : ""} ${AC().isHr ? "As HR, your score is official and goes into People performance." : "Your score waits for HR to make it official."}</p><div class="grid g3">${inp("score", "Final score (0 to 100)", "number", 'min="0" max="100" step="1"')}</div>${ta("note", "Why this score (kept with it)", 2)}${actions}</div>`;
     return "";
   }
+  /* ---------- a plan from Excel ---------- */
+  function importButtons(planId, label) {
+    return `<label class="btn-like">${esc(label || "Import goals from Excel")}<input type="file" id="ldImportFile" data-id="${esc(planId)}" accept=".xlsx,.xls,.csv" hidden></label><button type="button" class="link" data-act="ldTemplate">Download the Excel template</button>`;
+  }
+  function myTeam() { const ac = AC(), m = me(); return (S.people || []).filter((p) => p.active !== false && (p.id === m.id || ac.manages(p.id))); }
+  function templateXlsx() {
+    if (!window.XLSX) { toast("Excel is still loading. Try again in a moment."); return; }
+    const t = SheetImport.goalTemplate({ LC, quarter: Q(), me: me(), team: myTeam() }), wb = XLSX.utils.book_new();
+    const sh = (aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa); ws["!cols"] = w.map((x) => ({ wch: x })); return ws; };
+    XLSX.utils.book_append_sheet(wb, sh(t.goals, [34, 20, 14, 24, 26, 10, 12, 12, 14, 18, 34]), "Goals");
+    XLSX.utils.book_append_sheet(wb, sh(t.help, [16, 110]), "How to fill");
+    XLSX.writeFile(wb, `GARUD ${LC.quarterName(Q())} plan template.xlsx`);
+  }
+  // Each sheet in turn, until one has a Goal and an Owner column.
+  async function readPlanFile(file, planId) {
+    if (!window.XLSX) throw new Error("Excel is still loading.");
+    if (file.size > 5e6) throw new Error("the file is over 5 MB.");
+    const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
+    const st = planId ? stateOf(vis().find((e) => e.id === planId)) : null, q = st ? st.quarter : Q();
+    const opts = { LC, quarter: q, me: me(), team: myTeam(), all: AC().all, clients: S.clients || [], existing: st ? st.goals : [] };
+    let best = null;
+    for (const n of wb.SheetNames) { const r = SheetImport.goalsFromSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }), opts);
+      if (!best || r.goals.length > best.goals.length) best = Object.assign(r, { sheet: n }); if (r.goals.length) break; }
+    S.lImport = Object.assign(best || { goals: [], problems: [{ row: 1, text: "The file has no sheets." }], skipped: 0 }, { plan: planId, quarter: q, file: file.name }); S.lForm = null; render();
+  }
+  function importHtml() {
+    const im = S.lImport, n = im.goals.length;
+    return `<div class="recform pform"><h3>From ${esc(im.file)}${im.sheet ? ", sheet " + esc(im.sheet) : ""}</h3>
+      <p class="small muted">Check the goals below. Nothing is added until you press the button. ${im.skipped ? `${im.skipped} row${im.skipped === 1 ? " was" : "s were"} skipped: already in the plan or twice in the file.` : ""}</p>
+      ${n ? `<div class="scroll"><table class="ptable"><thead><tr><th>Row</th><th>Goal</th><th>Owner</th><th>Level</th><th>Target / KPI</th><th>Deadline</th></tr></thead><tbody>${im.goals.map((g) => `<tr><td class="small muted">${g.row}</td><td><b>${esc(g.title)}</b><br><span class="small muted">${esc(LC.CATEGORIES[g.category] || "")}${g.client ? " · " + esc(g.client) : ""}${g.metric !== "none" ? " · checked against GARUD" : ""}</span></td>
+        <td class="small">${esc(g.owner)}</td><td class="small">${esc(LC.LEVELS[g.level])}</td><td class="small">${g.target != null ? esc(Number(g.target).toLocaleString("en-IN")) + " " + esc(g.unit) : ""}${g.kpi ? `<br><span class="muted">${esc(g.kpi)}</span>` : ""}</td><td class="small">${esc(LC.fmtDay(g.deadline))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${im.problems.length ? `<div class="alertbox warn"><b>${im.problems.length} row${im.problems.length === 1 ? "" : "s"} not added</b><span class="small">${im.problems.slice(0, 30).map((p) => `Row ${p.row}: ${esc(p.text)}`).join("<br>")}${im.problems.length > 30 ? "<br>…" : ""}</span></div>` : ""}
+      <div class="row" style="justify-content:flex-start;gap:8px">${n ? `<button type="button" class="primary" data-act="ldImportGo">${im.plan ? `Add ${n} goal${n === 1 ? "" : "s"} to the plan` : `Start the plan with ${n} goal${n === 1 ? "" : "s"}`}</button>` : ""}<button type="button" data-act="ldImportCancel">${n ? "Cancel" : "Close"}</button></div></div>`;
+  }
+  async function importGo() {
+    const im = S.lImport; if (!im || !im.goals.length) return; const m = me();
+    let planId = im.plan;
+    if (!planId) { if (plansOf(im.quarter).some((p) => p.leader_id === m.id)) { toast("You already have a plan for this quarter. Import into it."); S.lImport = null; return; }
+      const row = await add({ kind: "plan", quarter: im.quarter, leader_id: m.id, person_id: m.id, data: { title: `${LC.quarterName(im.quarter)} plan: ${m.department || m.name}` } }); planId = row && row.id; }
+    const st = stateOf(vis().find((e) => e.id === planId)); if (!st) throw new Error("the plan was not found.");
+    if (st.status === "approved") { toast("This plan is approved. Request a goal change instead."); S.lImport = null; return; }
+    let done = 0;
+    try { for (const g of im.goals) {
+      await add({ kind: "goal", quarter: st.quarter, plan_id: st.id, leader_id: st.leader_id, person_id: g.owner_id, data: { key: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), level: g.level, category: g.category, title: g.title,
+        owner_id: g.owner_id, kpi: g.kpi, target: g.target, unit: g.unit, deadline: g.deadline, metric: g.metric, client: g.client, outcome: g.outcome } }); done++; } }
+    catch (e) { S.lImport = null; throw new Error(`${done} of ${im.goals.length} goals were added, then: ${e.message}`); }
+    S.lImport = null; if (!im.plan) location.hash = `#lead?plan=${planId}`;
+    toast(`${done} goal${done === 1 ? "" : "s"} added. Check them, then submit the plan for approval.`);
+  }
   async function save() {
     const f = S.lForm; if (!f) return; const v = f.values, st = f.plan ? stateOf(vis().find((e) => e.id === f.plan)) : null;
     if (f.kind === "goal") {
@@ -323,6 +373,9 @@
     const a = b.dataset.act, id = b.dataset.id, plan = () => stateOf(vis().find((e) => e.id === (b.dataset.plan || id)));
     if (a === "ldTab") { S.lq.tab = id; S.lForm = null; render(); return; }
     if (a === "ldCancel") { S.lForm = null; render(); return; }
+    if (a === "ldTemplate") { templateXlsx(); return; }
+    if (a === "ldImportCancel") { S.lImport = null; render(); return; }
+    if (a === "ldImportGo") { if (S.lBusy) return; S.lBusy = true; b.disabled = true; return guard(async () => { try { await importGo(); } finally { S.lBusy = false; } }); }
     if (a === "ldSave") { b.disabled = true; return guard(save); }
     if ((a === "ldNewPlan" || a === "ldCopyPlan") && S.lBusy) return;
     if (a === "ldNewPlan" || a === "ldCopyPlan") { S.lBusy = true; b.disabled = true; }
@@ -362,7 +415,8 @@
     if (a === "ldFinal") { const mgr = b.dataset.manager || ""; S.lForm = { kind: "final", plan: id, person: b.dataset.person, suggested: b.dataset.score === "" ? null : Number(b.dataset.score), manager: mgr === "" ? null : Number(mgr), values: { score: mgr !== "" ? mgr : b.dataset.score } }; render(); return; }
   });
   document.addEventListener("change", (ev) => { const t = ev.target;
-    if (t.id === "ldQuarter") { S.lq.quarter = t.value; S.lForm = null; renderSoon(); return; }
+    if (t.id === "ldImportFile" && t.files && t.files[0]) { const fl = t.files[0]; t.value = ""; readPlanFile(fl, t.dataset.id || "").catch((e) => toast("Could not read the file: " + e.message)); return; }
+    if (t.id === "ldQuarter") { S.lq.quarter = t.value; S.lForm = null; S.lImport = null; renderSoon(); return; }
     if (t.id === "ldViewAs") { S.viewAs = t.value; S.lForm = null; S.lq.tab = ""; if (/^#lead\?/.test(location.hash)) location.hash = "#lead"; renderSoon(); return; }
     if (t.dataset && t.dataset.lf && S.lForm) S.lForm.values[t.dataset.lf] = t.type === "checkbox" ? t.checked : t.value; });
   document.addEventListener("input", (ev) => { const t = ev.target; if (t.dataset && t.dataset.lf && S.lForm && t.type !== "checkbox") S.lForm.values[t.dataset.lf] = t.value; });
