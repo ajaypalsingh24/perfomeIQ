@@ -154,7 +154,7 @@
         ${canApprove ? `<button type="button" class="link" data-act="ldChangeOk" data-id="${esc(ch.id)}" data-plan="${esc(st.id)}">Approve</button><button type="button" class="link" data-act="ldChangeNo" data-id="${esc(ch.id)}" data-plan="${esc(st.id)}">Reject</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
     ${levels.map((l) => `<div class="card"><h2>${esc(LC.LEVELS[l])} goals</h2><div class="scroll"><table class="ptable"><thead><tr><th>Goal</th><th>Owner</th><th>Target</th><th>Deadline</th><th>Progress (month ${mm})</th></tr></thead><tbody>
       ${st.goals.filter((g) => g.level === l).map((g) => { const r = st.status === "approved" ? LC.goalResult(st, g, mm, c, t) : null, was = st.approved && st.approved.find((x) => x.key === g.key);
-        return `<tr><td><b>${esc(g.title)}</b><br><span class="small muted">${esc(LC.CATEGORIES[g.category] || "")}${g.client ? " · " + esc(g.client) : ""}${g.kpi ? " · KPI: " + esc(g.kpi) : ""}</span>${g.outcome ? `<br><span class="small">Outcome: ${esc(g.outcome)}</span>` : ""}
+        return `<tr><td>${g.priority ? pill(String(g.priority), /^P0$/.test(g.priority) ? "crit" : "") + " " : ""}<b>${esc(g.title)}</b><br><span class="small muted">${esc(g.area || LC.CATEGORIES[g.category] || "")}${g.client ? " · " + esc(g.client) : ""}${g.kpi ? " · KPI: " + esc(g.kpi) : ""}</span>${g.outcome ? `<br><span class="small">Outcome: ${esc(g.outcome)}</span>` : ""}${g.with ? `<br><span class="small muted">With ${esc(g.with)}</span>` : ""}${g.baseline ? `<br><span class="small muted">Starting point: ${esc(g.baseline)}</span>` : ""}
           ${g.changed ? `<br><span class="small">${pill("changed", "warn")} ${esc(g.changeReason || "")}${was ? ` · approved plan: ${esc(was.title)}, target ${esc(String(was.target ?? "—"))}` : " · added after approval"}</span>` : ""}</td>
           <td class="small">${esc(nameOf(g.owner_id))}</td><td class="small mono">${esc(String(g.target ?? ""))} ${esc(g.unit || "")}<br><span class="muted">${esc(LC.METRICS[g.metric || "none"].split(" (")[0])}</span></td><td class="small">${esc(LC.fmtDay(g.deadline))}</td>
           <td>${r ? `${bar(r.achievement)} <b class="mono">${pct(r.achievement)}</b> ${r.status ? pill(LC.STATUS[r.status] || r.status) : ""}${r.late ? " " + pill("late", "crit") : ""}${r.mismatch ? " " + pill("claim differs from records", "crit") : ""}
@@ -262,18 +262,29 @@
     if (file.size > 5e6) throw new Error("the file is over 5 MB.");
     const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
     const st = planId ? stateOf(vis().find((e) => e.id === planId)) : null, q = st ? st.quarter : Q();
-    const opts = { LC, quarter: q, me: me(), team: myTeam(), all: AC().all, clients: S.clients || [], existing: st ? st.goals : [] };
-    let best = null;
-    for (const n of wb.SheetNames) { const r = SheetImport.goalsFromSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" }), opts);
-      if (!best || r.goals.length > best.goals.length) best = Object.assign(r, { sheet: n }); if (r.goals.length) break; }
-    S.lImport = Object.assign(best || { goals: [], problems: [{ row: 1, text: "The file has no sheets." }], skipped: 0 }, { plan: planId, quarter: q, file: file.name }); S.lForm = null; render();
+    const sheets = wb.SheetNames.map((n) => { const aoa = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" });
+      return { name: n, aoa, code: SheetImport.quarterCode(n) || SheetImport.quarterCode((aoa.find((r) => r.some((c) => String(c).trim())) || []).join(" ")) }; });
+    if (!sheets.length) throw new Error("the file has no sheets.");
+    S.lImport = { plan: planId, quarter: q, file: file.name, sheets }; S.lForm = null;
+    // The sheet named for this quarter (OND for Q4…); otherwise the one with the most goals.
+    const want = q.slice(5), named = sheets.find((x) => x.code === want);
+    if (named) parseSheet(named.name); else { let best = sheets[0].name, most = -1; sheets.forEach((x) => { parseSheet(x.name); if (S.lImport.goals.length > most) { most = S.lImport.goals.length; best = x.name; } }); parseSheet(best); }
+    render();
+  }
+  function parseSheet(name) {
+    const im = S.lImport, sh = im.sheets.find((x) => x.name === name) || im.sheets[0], st = im.plan ? stateOf(vis().find((e) => e.id === im.plan)) : null;
+    const r = SheetImport.goalsFromSheet(sh.aoa, { LC, quarter: im.quarter, me: me(), team: myTeam(), all: AC().all, clients: S.clients || [], existing: st ? st.goals : [] });
+    Object.assign(im, r, { sheet: sh.name, sheetCode: sh.code });
   }
   function importHtml() {
     const im = S.lImport, n = im.goals.length;
-    return `<div class="recform pform"><h3>From ${esc(im.file)}${im.sheet ? ", sheet " + esc(im.sheet) : ""}</h3>
+    const other = im.sheetCode && im.sheetCode !== im.quarter.slice(5);
+    return `<div class="recform pform"><h3>From ${esc(im.file)}</h3>
+      ${im.sheets && im.sheets.length > 1 ? `<label class="small" style="max-width:320px">Sheet<select id="ldImportSheet">${im.sheets.map((x) => `<option value="${esc(x.name)}" ${x.name === im.sheet ? "selected" : ""}>${esc(x.name.trim())}${x.code ? ` (${esc(x.code)})` : ""}</option>`).join("")}</select></label>` : ""}
+      ${other ? `<div class="alertbox warn"><b>This sheet is for ${esc(im.sheetCode)}</b><span class="small">You are importing into ${esc(LC.quarterName(im.quarter))}. Dates in it that fall outside this quarter are not used; those goals get the quarter's last day as the deadline.</span></div>` : ""}
       <p class="small muted">Check the goals below. Nothing is added until you press the button. ${im.skipped ? `${im.skipped} row${im.skipped === 1 ? " was" : "s were"} skipped: already in the plan or twice in the file.` : ""}</p>
-      ${n ? `<div class="scroll"><table class="ptable"><thead><tr><th>Row</th><th>Goal</th><th>Owner</th><th>Level</th><th>Target / KPI</th><th>Deadline</th></tr></thead><tbody>${im.goals.map((g) => `<tr><td class="small muted">${g.row}</td><td><b>${esc(g.title)}</b><br><span class="small muted">${esc(LC.CATEGORIES[g.category] || "")}${g.client ? " · " + esc(g.client) : ""}${g.metric !== "none" ? " · checked against GARUD" : ""}</span></td>
-        <td class="small">${esc(g.owner)}</td><td class="small">${esc(LC.LEVELS[g.level])}</td><td class="small">${g.target != null ? esc(Number(g.target).toLocaleString("en-IN")) + " " + esc(g.unit) : ""}${g.kpi ? `<br><span class="muted">${esc(g.kpi)}</span>` : ""}</td><td class="small">${esc(LC.fmtDay(g.deadline))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      ${n ? `<div class="scroll"><table class="ptable"><thead><tr><th>Row</th><th>Goal</th><th>Owner</th><th>Level</th><th>Target / KPI</th><th>Deadline</th></tr></thead><tbody>${im.goals.map((g) => `<tr><td class="small muted">${g.row}</td><td>${g.priority ? pill(g.priority, g.priority === "P0" ? "crit" : "") + " " : ""}<b>${esc(g.title)}</b><br><span class="small muted">${esc(g.area || LC.CATEGORIES[g.category] || "")}${g.client ? " · " + esc(g.client) : ""}${g.metric !== "none" ? " · checked against GARUD" : ""}</span>${g.outcome ? `<br><span class="small">${esc(g.outcome.slice(0, 160))}${g.outcome.length > 160 ? "…" : ""}</span>` : ""}</td>
+        <td class="small">${esc(g.owner)}${g.with ? `<br><span class="muted">with ${esc(g.with)}</span>` : ""}</td><td class="small">${esc(LC.LEVELS[g.level])}</td><td class="small">${g.target != null ? esc(Number(g.target).toLocaleString("en-IN")) + " " + esc(g.unit) : ""}${g.kpi ? `<br><span class="muted">${esc(g.kpi.slice(0, 200))}${g.kpi.length > 200 ? "…" : ""}</span>` : ""}</td><td class="small">${esc(LC.fmtDay(g.deadline))}</td></tr>`).join("")}</tbody></table></div>` : ""}
       ${im.problems.length ? `<div class="alertbox warn"><b>${im.problems.length} row${im.problems.length === 1 ? "" : "s"} not added</b><span class="small">${im.problems.slice(0, 30).map((p) => `Row ${p.row}: ${esc(p.text)}`).join("<br>")}${im.problems.length > 30 ? "<br>…" : ""}</span></div>` : ""}
       <div class="row" style="justify-content:flex-start;gap:8px">${n ? `<button type="button" class="primary" data-act="ldImportGo">${im.plan ? `Add ${n} goal${n === 1 ? "" : "s"} to the plan` : `Start the plan with ${n} goal${n === 1 ? "" : "s"}`}</button>` : ""}<button type="button" data-act="ldImportCancel">${n ? "Cancel" : "Close"}</button></div></div>`;
   }
@@ -287,7 +298,8 @@
     let done = 0;
     try { for (const g of im.goals) {
       await add({ kind: "goal", quarter: st.quarter, plan_id: st.id, leader_id: st.leader_id, person_id: g.owner_id, data: { key: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), level: g.level, category: g.category, title: g.title,
-        owner_id: g.owner_id, kpi: g.kpi, target: g.target, unit: g.unit, deadline: g.deadline, metric: g.metric, client: g.client, outcome: g.outcome } }); done++; } }
+        owner_id: g.owner_id, kpi: g.kpi, target: g.target, unit: g.unit, deadline: g.deadline, metric: g.metric, client: g.client, outcome: g.outcome,
+        area: g.area || "", with: g.with || "", priority: g.priority || "", baseline: g.baseline || "", note: g.note || "", source: `${im.file} · ${String(im.sheet || "").trim()} · row ${g.row}`.slice(0, 200) } }); done++; } }
     catch (e) { S.lImport = null; throw new Error(`${done} of ${im.goals.length} goals were added, then: ${e.message}`); }
     S.lImport = null; if (!im.plan) location.hash = `#lead?plan=${planId}`;
     toast(`${done} goal${done === 1 ? "" : "s"} added. Check them, then submit the plan for approval.`);
@@ -416,6 +428,7 @@
   });
   document.addEventListener("change", (ev) => { const t = ev.target;
     if (t.id === "ldImportFile" && t.files && t.files[0]) { const fl = t.files[0]; t.value = ""; readPlanFile(fl, t.dataset.id || "").catch((e) => toast("Could not read the file: " + e.message)); return; }
+    if (t.id === "ldImportSheet" && S.lImport) { parseSheet(t.value); render(); return; }
     if (t.id === "ldQuarter") { S.lq.quarter = t.value; S.lForm = null; S.lImport = null; renderSoon(); return; }
     if (t.id === "ldViewAs") { S.viewAs = t.value; S.lForm = null; S.lq.tab = ""; if (/^#lead\?/.test(location.hash)) location.hash = "#lead"; renderSoon(); return; }
     if (t.dataset && t.dataset.lf && S.lForm) S.lForm.values[t.dataset.lf] = t.type === "checkbox" ? t.checked : t.value; });

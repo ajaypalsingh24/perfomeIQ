@@ -19,7 +19,6 @@ const aoa = [
   ["Hand in 30 blogs", "asha@x.com", "", "", "Blogs handed in", "30 blogs", "", "15/03/2027", "Files", "", "More traffic"],
   ["Cut revisions", "Lena Lead", "Team", "Process improvement", "One-round files", "85%", "", "", "", "abc technologies", ""],
   ["Company revenue", "Lena Lead", "Organisation", "Revenue", "", 100000, "₹ a month", "", "", "", ""],
-  ["", "", "", "", "", "", "", "", "", "", ""],
   ["Ravi's goal", "Ravi", "", "", "Something", "", "", "", "", "", ""],
   ["Stranger's goal", "eve@x.com", "", "", "KPI", "", "", "", "", "", ""],
   ["No measure", "AR", "", "", "", "", "", "", "", "", ""],
@@ -36,7 +35,7 @@ const [b, c] = g.goals;
 assert.deepEqual([b.owner_id, b.level, b.category, b.target, b.unit, b.deadline, b.metric, b.outcome, b.row], ["a", "individual", "individual", 30, "blogs", "2027-03-15", "files", "More traffic", 3]);
 assert.deepEqual([c.owner_id, c.level, c.category, c.target, c.unit, c.deadline, c.client], ["l", "team", "process", 85, "%", "2027-03-31", "ABC Technologies"]);
 const say = g.problems.map((p) => p.row + " " + p.text).join("\n");
-for (const [row, bit] of [[5, "organisation goals"], [7, "more than one person"], [8, "not you or someone in your team"], [9, "target number or a measurable KPI"], [10, "not a date"], [11, "outside"], [12, "level"], [13, "not a number"]]) assert.ok(g.problems.some((p) => p.row === row && p.text.includes(bit)), `row ${row}: ${say}`);
+for (const [row, bit] of [[5, "organisation goals"], [6, "more than one person"], [7, "not you or someone in your team"], [8, "target number or a measurable KPI"], [9, "not a date"], [10, "outside"], [11, "level"], [12, "not a number"]]) assert.ok(g.problems.some((p) => p.row === row && p.text.includes(bit)), `row ${row}: ${say}`);
 assert.equal(g.skipped, 2);   // already in the plan, and twice in the file
 assert.equal(I.goalsFromSheet(aoa, Object.assign({}, opts, { all: true })).goals.length, 3);   // leadership can add organisation goals
 assert.ok(I.goalsFromSheet([["a", "b"], [1, 2]], opts).problems[0].text.includes("No header"));
@@ -65,4 +64,26 @@ assert.equal(t.skipped, 1);
 const ts = t.problems.map((p) => p.row + " " + p.text).join("\n");
 for (const [row, bit] of [[5, "HR access"], [6, "not an email"], [7, "not in GARUD"], [8, "loop"], [9, "loop"], [10, "manager's row"], [11, "twice"], [12, "not a date"]]) assert.ok(t.problems.some((p) => p.row === row && p.text.includes(bit)), `row ${row}: ${ts}`);
 { const tt = I.teamTemplate({ TRACKS: PC.TRACKS }); assert.equal(I.teamFromSheet(tt.team, { people: [], TRACKS: PC.TRACKS }).people.length, 3); }
+// The board plan format: Focus Area, Committed Target, Measurement & Deadline, "A + B" owners, a second table below.
+{ const ajay = { id: "aj", name: "Ajaypal Singh Rathore", email: "ajay@x.com" }, atik = { id: "at", name: "Atik Khan", email: "atik@x.com" };
+  const bp = [["Next Quarter Plan – OND"], ["Quarter Theme: Stabilize"],
+    ["S.No.", "Category", "Focus Area", "Current Status / JAS Exit", "OND Committed Target", "Measurement & Deadline", "Owner", "Priority", "Status", "Notes"],
+    [1, "AI Products", "Negative Thread Tracker", "Concept initiated", "Make it production-ready", "Internal launch + 2 live client use cases by 31 Oct", "Ajaypal + Tech/Atik", "P0", "", "needs work"],
+    [2, "", "Account Health Manager", "Manual", "Build a health score", "MVP by 30 Nov; live use across Reddit Ops by Dec", "Atik + Sankalp Team", "PO", "", ""],
+    [3, "Community", "Community Governance", "Done in JAS", "Operationalize governance", "100% audited monthly", "Atik", "P1", "", ""],
+    [4, "Brand", "Third-Party Credibility", "", "Strengthen trust", "20 new reviews", "Shivendra + BGO", "P1", "", ""],
+    [], ["OND Quarterly Success Metrics"], ["KPI", "JAS Exit / Baseline", "OND Target"], ["Total Reddit IDs", 766, "1,500+"]];
+  const r = I.goalsFromSheet(bp, { LC, quarter: "2026-Q4", me: ajay, team: [ajay, atik], all: false, clients: [], existing: [] });
+  assert.equal(r.goals.length, 3, JSON.stringify(r, null, 1)); assert.equal(r.problems.length, 1); assert.ok(r.problems[0].text.includes("Shivendra"));   // the metrics table below is not read
+  const [n1, n2, n3] = r.goals;
+  assert.deepEqual([n1.owner_id, n1.with, n1.deadline, n1.priority, n1.area, n1.category, n1.outcome, n1.baseline, n1.note, n1.level], ["aj", "Tech, Atik", "2026-10-31", "P0", "AI Products", "ai", "Make it production-ready", "Concept initiated", "needs work", "team"]);
+  assert.deepEqual([n2.owner_id, n2.deadline, n2.priority, n2.category, n2.level], ["at", "2026-12-31", "P0", "ai", "individual"]);   // "by Dec" → 31 Dec; the merged Category cell carries down
+  assert.deepEqual([n3.area, n3.category, n3.deadline], ["Community", "individual", "2026-12-31"]);
+  assert.equal(I.quarterCode("Next Quarter Plan – OND"), "Q4"); assert.equal(I.quarterCode(" JAS"), "Q3"); assert.equal(I.quarterCode("Sheet7"), "");
+  assert.deepEqual(I.datesIn("Lock by 20 July, clear 100% by 31 August; 5th Sept review", "2026-07-01", "2026-09-30"), ["2026-07-20", "2026-08-31", "2026-09-05"]);
+  assert.deepEqual(I.datesIn("Launched 15 May; due 15/08/2026", "2026-07-01", "2026-09-30"), ["2026-08-15"]);
+  assert.deepEqual(I.datesIn("100% tracked from 1 Oct; weekly review", "2026-10-01", "2026-12-31"), []);   // a start date is not a deadline
+  assert.deepEqual(I.datesIn("Track 100% from 1 August; 2 case studies by 30 September", "2026-07-01", "2026-09-30"), ["2026-09-30"]);
+  assert.deepEqual(I.datesIn("Clear 100% by 31 August and zero overdue through September", "2026-07-01", "2026-09-30"), ["2026-08-31", "2026-09-30"]);
+  assert.deepEqual(I.datesIn("May the team grow", "2026-04-01", "2026-06-30"), []); }   // "May" alone is not a date
 console.log("import tests passed");

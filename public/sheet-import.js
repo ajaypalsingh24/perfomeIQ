@@ -36,8 +36,12 @@
     const rows = (aoa || []).map((r) => (Array.isArray(r) ? r : []));
     for (let h = 0; h < Math.min(10, rows.length); h++) {
       const map = {}; rows[h].forEach((cell, i) => { const k = key(cell); if (!k) return;
-        for (const [name, aliases] of Object.entries(columns)) if (map[name] == null && aliases.some((a) => k === a || (a.length > 4 && k.startsWith(a)))) { map[name] = i; break; } });
-      if (Object.keys(map).length >= 2) return { map, header: h, body: rows.slice(h + 1).map((r, i) => ({ n: h + i + 2, r })).filter(({ r }) => r.some((c) => text(c))) };
+        for (const [name, aliases] of Object.entries(columns)) if (map[name] == null && aliases.some((a) => (a[0] === "*" ? k.includes(a.slice(1)) : k === a || (a.length > 4 && k.startsWith(a))))) { map[name] = i; break; } });
+      if (Object.keys(map).length >= 2) {
+        // The table ends at the first empty row after it starts: a sheet often has a second table below (success metrics, checkpoints).
+        const body = []; for (let i = h + 1; i < rows.length; i++) { const r = rows[i]; if (!r.some((c) => text(c))) { if (body.length) break; continue; } body.push({ n: i + 1, r }); }
+        return { map, header: h, body };
+      }
     }
     return null;
   }
@@ -61,19 +65,43 @@
     return first.length === 1 ? first[0] : first.length > 1 ? "many" : undefined;
   }
 
+  const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+  // Dates written inside a sentence ("Clear 100% by 31 August", "MVP by 30 Nov; live by Dec"), kept only when they fall in the quarter.
+  function datesIn(str, startDay, endDay) {
+    // A date after "from", "since" or "starting" is when work starts, not a deadline: blank those out first.
+    const s = String(str || "").replace(new RegExp(`\\b(?:from|since|starting(?:\\s+from)?|beginning|w\\.?e\\.?f\\.?)\\s+(?:the\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH_RE}|${MONTH_RE}(?:\\s+\\d{1,2})?|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4})`, "gi"), " ");
+    const y0 = +startDay.slice(0, 4), out = [], put = (m, d) => { const v = valid(y0, m, d); if (v && v >= startDay && v <= endDay) out.push(v); };
+    const endOfMonth = (m) => new Date(Date.UTC(y0, m, 0)).getUTCDate();
+    let m; const a = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH_RE}\\b`, "gi"), b = new RegExp(`\\b${MONTH_RE}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\s*,?\\s*\\d{3})`, "gi"), c = new RegExp(`\\b(?:by|through|thru|till|until|in|during)\\s+(?:the\\s+)?(?:end\\s+of\\s+)?${MONTH_RE}\\b(?!\\s+\\d)`, "gi");
+    while ((m = a.exec(s))) put(MONTHS[m[2].toLowerCase().slice(0, 3)], +m[1]);
+    while ((m = b.exec(s))) put(MONTHS[m[1].toLowerCase().slice(0, 3)], +m[2]);
+    while ((m = c.exec(s))) { const mo = MONTHS[m[1].toLowerCase().slice(0, 3)]; put(mo, endOfMonth(mo)); }
+    for (const x of s.matchAll(/\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/g)) { const v = toDay(x[0]); if (v && v >= startDay && v <= endDay) out.push(v); }
+    return out.sort();
+  }
+  // A sheet named for its quarter: JFM, AMJ, JAS, OND (or Q1 to Q4).
+  function quarterCode(name) {
+    const s = String(name || "").toUpperCase(), m = s.match(/\b(JFM|AMJ|JAS|OND)\b/) || s.match(/\bQ([1-4])\b/);
+    return m ? (m[1].length === 1 ? "Q" + m[1] : "Q" + ({ JFM: 1, AMJ: 2, JAS: 3, OND: 4 })[m[1]]) : "";
+  }
+  const PRIORITY = (v) => { const k = key(v).replace(/o/g, "0"); return /^p[0-3]$/.test(k) ? k.toUpperCase() : text(v).slice(0, 20); };
+
   /* ---------- the quarterly plan ---------- */
   const GOAL_COLUMNS = {
-    title: ["goal", "goals", "goaltitle", "title", "objective", "goalobjective", "task"],
+    title: ["goal", "goals", "goaltitle", "title", "objective", "goalobjective", "task", "focusarea", "focus", "actionable"],
     level: ["level", "goallevel", "planlevel"],
     category: ["type", "category", "goaltype", "kind"],
-    owner: ["owner", "goalowner", "assignedto", "responsible", "person", "employee", "name", "owneremail"],
-    kpi: ["kpi", "measurablekpi", "measure", "metricname", "successmeasure"],
+    owner: ["owner", "owners", "goalowner", "assignedto", "responsible", "personresponsible", "person", "employee", "name", "owneremail"],
+    kpi: ["kpi", "measurablekpi", "measure", "metricname", "successmeasure", "*measurement"],
+    baseline: ["*currentstatus", "baseline", "currentbaseline", "startingpoint"],
+    priority: ["priority", "prio"],
+    note: ["notes", "note", "remarks", "comments", "comment"],
     target: ["target", "targetvalue", "goaltarget"],
     unit: ["unit", "units", "targetunit"],
     deadline: ["deadline", "duedate", "due", "enddate", "date", "by"],
     metric: ["checkagainst", "checkit", "garudcheck", "source", "verifiedby", "garuddata"],
     client: ["client", "clientname", "account"],
-    outcome: ["outcome", "expectedoutcome", "result", "impact"],
+    outcome: ["outcome", "expectedoutcome", "result", "impact", "*committedtarget", "*committed"],
   };
   const LEVEL_WORDS = { org: ["org", "organi", "department", "dept", "company"], team: ["team", "group"], individual: ["individual", "person", "self", "employee", "personal"] };
   const CAT_WORDS = { client: ["client", "deliverable"], initiative: ["initiative"], process: ["process", "improvement"], ai: ["ai", "automation", "automate"], strategy: ["strateg"], revenue: ["revenue", "sales", "upsell"],
@@ -87,11 +115,16 @@
     if (t.map.owner == null) problems.push({ row: t.header + 1, text: "There is no Owner column." });
     if (problems.length) return { goals, problems, skipped: 0 };
     const end = LC.endOf(opts.quarter), start = LC.startOf(opts.quarter), seen = new Set((opts.existing || []).map((g) => norm(g.title) + "|" + g.owner_id));
-    let skipped = 0;
+    let skipped = 0, lastArea = "";
     t.body.slice(0, MAX_ROWS).forEach(({ n, r }) => {
       const bad = (s) => problems.push({ row: n, text: s });
       const title = text(cell(t, r, "title")).slice(0, 160); if (!title) return bad("No goal written.");
-      const who = findPerson(cell(t, r, "owner"), opts.team);
+      // "Ajaypal + Atik": the first name that is in the team owns the goal; the others are listed with it.
+      const ownerRaw = text(cell(t, r, "owner")), names = ownerRaw.split(/\s*(?:\+|,|&|\/|\band\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+      let who = names.length > 1 ? null : findPerson(ownerRaw, opts.team), alsoWith = "";
+      if (names.length > 1) { for (const nm of names) { const f = findPerson(nm, opts.team); if (f && f !== "many") { who = f; break; } }
+        if (!who) who = names.some((nm) => findPerson(nm, opts.team) === "many") ? "many" : undefined;
+        else alsoWith = names.filter((nm) => findPerson(nm, opts.team) !== who).join(", "); }
       if (who === null) return bad(`“${title}”: no owner.`);
       if (who === "many") return bad(`“${title}”: “${text(cell(t, r, "owner"))}” matches more than one person. Use their email.`);
       if (!who) return bad(`“${title}”: “${text(cell(t, r, "owner"))}” is not you or someone in your team.`);
@@ -99,22 +132,24 @@
       if (level === undefined) return bad(`“${title}”: level “${text(cell(t, r, "level"))}” is not Organisation, Team or Individual.`);
       if (!level) level = who.id === opts.me.id ? "team" : "individual";
       if (level === "org" && !opts.all) return bad(`“${title}”: only HR or leadership can add organisation goals.`);
-      let category = pick(cell(t, r, "category"), LC.CATEGORIES, CAT_WORDS);
+      const areaRaw = text(cell(t, r, "category")) || lastArea; lastArea = areaRaw;   // a merged Category cell is empty below its first row
+      let category = pick(areaRaw, LC.CATEGORIES, CAT_WORDS);
       if (!category) category = level === "individual" ? "individual" : "objective";
       let metric = pick(cell(t, r, "metric"), LC.METRICS, METRIC_WORDS); if (!metric) metric = "none";
       const target = toNum(cell(t, r, "target"));
       if (Number.isNaN(target)) return bad(`“${title}”: target “${text(cell(t, r, "target"))}” is not a number.`);
-      const kpi = text(cell(t, r, "kpi")).slice(0, 160);
+      const kpi = text(cell(t, r, "kpi")).slice(0, 400);
       if (target == null && !kpi) return bad(`“${title}”: add a target number or a measurable KPI.`);
       const raw = cell(t, r, "deadline"); let deadline = toDay(raw);
       if (raw != null && text(raw) && !deadline) return bad(`“${title}”: deadline “${text(raw)}” is not a date. Write it as 31/03/2027.`);
-      if (!deadline) deadline = end;
+      if (!deadline) { const found = datesIn(kpi + " " + text(cell(t, r, "outcome")), start, end); deadline = found.length ? found.at(-1) : end; }
       if (deadline < start || deadline > end) return bad(`“${title}”: deadline ${deadline} is outside ${LC.quarterName(opts.quarter)}.`);
       const clientRaw = text(cell(t, r, "client")), client = clientRaw ? (opts.clients || []).find((c) => norm(c) === norm(clientRaw)) || clientRaw : "";
       const unitRaw = text(cell(t, r, "unit")), unitIn = String(text(cell(t, r, "target"))).replace(/[\d.,\s-]+/g, " ").trim();
       const dup = norm(title) + "|" + who.id;
       if (seen.has(dup)) { skipped++; return; } seen.add(dup);
-      goals.push({ row: n, level, category, title, owner_id: who.id, owner: who.name, kpi, target, unit: (unitRaw || unitIn).slice(0, 30), deadline, metric, client: client.slice(0, 120), outcome: text(cell(t, r, "outcome")).slice(0, 600) });
+      goals.push({ row: n, level, category, title, owner_id: who.id, owner: who.name, kpi, target, unit: (unitRaw || unitIn).slice(0, 30), deadline, metric, client: client.slice(0, 120), outcome: text(cell(t, r, "outcome")).slice(0, 600),
+        area: key(areaRaw) === key(LC.CATEGORIES[category]) ? "" : areaRaw.slice(0, 80), with: alsoWith.slice(0, 200), priority: PRIORITY(cell(t, r, "priority")), baseline: text(cell(t, r, "baseline")).slice(0, 400), note: text(cell(t, r, "note")).slice(0, 400) });
     });
     if (t.body.length > MAX_ROWS) problems.push({ row: t.header + 1 + MAX_ROWS + 1, text: `Only the first ${MAX_ROWS} rows are read.` });
     return { goals, problems, skipped };
@@ -203,5 +238,5 @@
     };
   }
 
-  root.SheetImport = { toDay, toNum, table, findPerson, goalsFromSheet, goalTemplate, teamFromSheet, teamTemplate, MAX_ROWS };
+  root.SheetImport = { toDay, toNum, table, datesIn, quarterCode, findPerson, goalsFromSheet, goalTemplate, teamFromSheet, teamTemplate, MAX_ROWS };
 })(typeof window !== "undefined" ? window : globalThis);
